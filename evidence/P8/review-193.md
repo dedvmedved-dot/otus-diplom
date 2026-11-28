@@ -1,0 +1,9 @@
+# Review #193 — PR #184: REQUEST_CHANGES
+
+Head `a9991f9e6786739d1998213eaf2f9f8163d8436a`, база `53dcd7fc91e53979df687f43578bd75e0ff9c9cc`. Замечания #191 по render и §§3/7 сняты. Осталась регрессия в соседнем шаге операторской инструкции.
+
+- Повторный запуск `offline_verify.py` с локальными scaffold и gate: 60 PASS, 0 FAIL, 0 SKIP, 1 STOP. Три независимые мутации stdout Helm из review #191 также поданы в `check_render`: по одному FAIL. При удалении mount у rekor-server и fulcio соответствующие volume остались объявлены; упали только проверки mount. Подмена пустого CT URL уронила только проверку точного аргумента. Trillian address/port проверяются как элементы args, Service — в sigstore.
+- Rollback: §3 и скрипт §7 подключают один `rollback-inventory.sh`; §7 вызывает скрипт напрямую. Заглушка: CLEAN=0, PRESENT=1, ошибки list/named get=2. При независимом запуске извлечённых блоков в `/bin/sh` с окружением только `PATH=/nonexistent` §3 сообщает `INVENTORY API ERROR kind=deploy rc=127`, статус блока **1** (последний `test`); §7 сообщает `RELEASE_RESIDUE=API_ERROR (deploy rc=127)`, статус **127**. Ни один не сообщает CLEAN.
+- **Исправить до принятия:** `manifests/sigstore/rollback.md:38–42` — при переносе переменных из §0 первым подключением inventory стал §3, но переменные нужны уже в §2. В чистой оболочке извлечённый блок §2 с функцией `helm() { printf 'arg=<%s>\n' "$@"; }` передал `-n`, пустую строку, `uninstall`, пустую строку. Настоящий Helm не вызывался. Подключить существующий inventory до использования в §2, указать рабочий каталог; добавить офлайн-тест документированного блока с подставным Helm и проверкой точного argv `-n sigstore uninstall sigstore`. §§3/7 оставить самодостаточными.
+
+TLS-маршрут в rework не менялся: Service 443 и Ingress TLS отсутствуют. HTTPS/SAN/SCT — STOP; live BLOCKED. Решение не разрешает merge, bootstrap, dispatch или выпуск B.
