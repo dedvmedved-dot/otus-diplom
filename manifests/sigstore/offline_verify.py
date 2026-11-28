@@ -77,7 +77,13 @@ Checks (each labelled, aggregate exit code fail-closed):
                        from rollback.md and run each individually from a clean
                        shell (`env`-empty, PATH=/nonexistent) — absence of kubectl
                        must NOT yield CLEAN (§7 -> API_ERROR, §3 -> INVENTORY API
-                       ERROR). The named Secrets are addressed as `secret/<name>`
+                       ERROR). The DOCUMENTED §2 block is also run from a clean
+                       shell with a stub `helm` (the ONLY `helm` on PATH) that
+                       echoes each argv as `arg=<...>`; the EXACT argv must be
+                       `-n sigstore uninstall sigstore` (namespace/release from
+                       rollback-inventory.sh, never empty — review-193), and the
+                       real `helm uninstall` is NEVER executed. The named Secrets
+                       are addressed as `secret/<name>`
                        (never a bare name) and absence is detected with
                        `--ignore-not-found -o name` (empty stdout + rc=0), never
                        by grepping stderr for `NotFound`.
@@ -904,8 +910,9 @@ def check_rollback() -> None:
                    r.returncode, "OK" if ok else "MISMATCH",
                    r.stdout.strip().replace("\n", " | ")))
 
-        # (3) the DOCUMENTED §3 and §7 commands, run individually from a clean
-        #     shell (review-191: absence of kubectl must NOT yield CLEAN).
+        # (3) the DOCUMENTED §2/§3/§7 commands, run individually from a clean
+        #     shell (review-191: absence of kubectl must NOT yield CLEAN;
+        #     review-193: §2 must populate namespace/release from inventory).
         md = (HERE / "rollback.md").read_text(encoding="utf-8")
         repo = d / "repo"
         sig = repo / "manifests" / "sigstore"
@@ -913,6 +920,29 @@ def check_rollback() -> None:
         (sig / "rollback-inventory.sh").write_text(inventory.read_text(encoding="utf-8"))
         (sig / "rollback-residue-check.sh").write_text(script.read_text(encoding="utf-8"))
         (sig / "rollback-residue-check.sh").chmod(0o755)
+
+        # §2 — stub helm on a clean PATH; the block must source the inventory
+        # BEFORE using $NS/$RELEASE, producing the EXACT argv
+        # `-n sigstore uninstall sigstore` (never empty). Real uninstall is NOT
+        # run: the stub only echoes its argv.
+        sec2 = _md_code_block_after(md, "### 2.")
+        if sec2 is None:
+            record("ROLLBACK", "FAIL", "rollback.md §2 ```sh block not found")
+        else:
+            helm_stub = d / "helm"
+            helm_stub.write_text("#!/bin/sh\nprintf 'arg=<%s>\\n' \"$@\"\n")
+            helm_stub.chmod(0o755)
+            sec2f = d / "section2.sh"
+            sec2f.write_text(sec2)
+            r = _run(["/bin/sh", str(sec2f)], env={"PATH": str(d)}, cwd=str(repo))
+            argv_lines = [ln for ln in r.stdout.splitlines() if ln]
+            expected = ["arg=<-n>", "arg=<sigstore>", "arg=<uninstall>", "arg=<sigstore>"]
+            ok = (r.returncode == 0 and argv_lines == expected)
+            record("ROLLBACK", "PASS" if ok else "FAIL",
+                   "doc §2 clean-shell stub helm -> argv=[%s] (expect [%s]) (%s) [%s]" % (
+                       ",".join(argv_lines), ",".join(expected),
+                       "OK" if ok else "MISMATCH",
+                       r.stdout.strip().replace("\n", " | ")))
 
         sec3 = _md_code_block_after(md, "### 3.")
         if sec3 is None:

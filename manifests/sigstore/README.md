@@ -14,7 +14,7 @@ trust evidence — **BLOCKED** до admission с оператором по #162.
 | `trusted-root.json.example` | Структура `trustedroot v0.1` (публичные корни, плейсхолдеры байтов) |
 | `bootstrap.md` | Генерация корней (CA-профиль), изоляция root key, Rekor IDs, пиннинг (материалы vs env-пины) |
 | `rollback.md` | Процедура отката (fail-closed инвентаризация, CLEAN/PRESENT/API_ERROR, именованные объекты) |
-| `rollback-inventory.sh` | **Единственный** исполняемый источник inventory (RELEASE/NS/KUBECTL/LABEL/NAMED_SECRETS/NAMED_OBJECTS/INVENTORY_KINDS); подключается через `.` в §3 и §7 |
+| `rollback-inventory.sh` | **Единственный** исполняемый источник inventory (RELEASE/NS/KUBECTL/LABEL/NAMED_SECRETS/NAMED_OBJECTS/INVENTORY_KINDS); подключается через `.` в §2, §3 и §7 |
 | `rollback-residue-check.sh` | Канонический скрипт §7 rollback.md (подтверждение отсутствия остатков), прогоняется офлайн-проверкой с kubectl-заглушкой и в чистом shell |
 | `trust-verification.md` | Проверка доверия cosign v3.1.3 (парные sign/attest/verify + матрица P1/N1–N6; STOP по CT) |
 | `offline_verify.py` | Воспроизводимая офлайн-проверка пакета, включая прогон ЗАКРЕПЛЁННОГО гейта (см. ниже) |
@@ -132,8 +132,9 @@ SAN enforced на стороне верификации (точное равен
 6. `ROLLBACK` — прогон канонического `rollback-residue-check.sh` (§7 rollback.md)
    с kubectl-заглушкой: **точный rc** CLEAN=0 / одиночный Secret PRESENT=1 /
    ошибки list и named-get API_ERROR=2; затем в чистом shell БЕЗ kubectl —
-   API_ERROR (rc=127, НЕ CLEAN); и документированные §3/§7 команды из чистого
-   shell по отдельности (без kubectl §3 → INVENTORY API ERROR, §7 → API_ERROR).
+   API_ERROR (rc=127, НЕ CLEAN); и документированные §2/§3/§7 команды из чистого
+   shell по отдельности (§2 → точный argv `-n sigstore uninstall sigstore` с
+   подставным helm; §3 → INVENTORY API ERROR; §7 → API_ERROR).
 7. `SECRET_SCAN` — PEM/JWT/token отсутствуют.
 
 Отсутствие `--chart-dir`/`--gate-path` даёт статус **SKIP** и ненулевой exit

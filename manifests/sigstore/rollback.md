@@ -11,13 +11,13 @@
 
 ЕДИНСТВЕННЫЙ исполняемый источник инвентаризации — `manifests/sigstore/rollback-inventory.sh`
 (RELEASE, NS, KUBECTL, LABEL, NAMED_SECRETS, NAMED_OBJECTS, INVENTORY_KINDS). Его
-подключают через `.` (source) и §3, и канонический скрипт §7
+подключают через `.` (source) и §2, и §3, и канонический скрипт §7
 (`rollback-residue-check.sh`) — списки НЕ дублируются нигде ниже.
 
 - ИМЕНОВАННЫЕ объекты (создаются bootstrap.md §4/§5): Secret — с типом `secret/`,
   иначе `kubectl get "$obj"` трактует голое имя как ТИП ресурса (review-189 п.3).
 - `NAMED_SECRETS`, `NAMED_OBJECTS`, `INVENTORY_KINDS` заданы ТОЛЬКО в
-  `rollback-inventory.sh` и ОБЩИЕ для §3 и §7.
+  `rollback-inventory.sh` и ОБЩИЕ для §2, §3 и §7.
 
 ## Порядок (обратный развёртыванию)
 
@@ -37,7 +37,13 @@ review-187 (строка 9): снятие ДВУХ **МАТЕРИАЛОВ** ос
 
 ### 2. Удалить Helm-релиз
 
+`helm uninstall` снимает релиз; namespace (`$NS`) и release (`$RELEASE`) берутся из
+inventory (раздел 0), который подключается ДО первого использования. Запускать из
+корня репозитория `otus-diplom`.
+
 ```sh
+. manifests/sigstore/rollback-inventory.sh
+
 helm -n "$NS" uninstall "$RELEASE"
 ```
 

@@ -1,0 +1,67 @@
+FULCIO_CONFIG    PASS  issuer active
+FULCIO_CONFIG    PASS  audience ClientID active
+FULCIO_CONFIG    PASS  type active
+FULCIO_CONFIG    PASS  exact SAN literal (enforcement)
+FULCIO_CONFIG    PASS  issuance STOP present (ARCHITECT DECISION REQUIRED)
+ALLOWLIST        PASS  identity exact-match + foreign-refused
+ALLOWLIST        PASS  issuer exact-match + foreign-refused
+ALLOWLIST        PASS  audience exact-match + foreign-refused
+JSON_EXAMPLES    PASS  signing-config mediaType v0.2
+JSON_EXAMPLES    PASS  caUrls == exactly private Fulcio
+JSON_EXAMPLES    PASS  oidcUrls == source-confirmed issuer
+JSON_EXAMPLES    PASS  rekorTlogUrls == exactly private Rekor
+JSON_EXAMPLES    PASS  tsaConfig empty (no TSA)
+JSON_EXAMPLES    PASS  trusted-root mediaType v0.1
+JSON_EXAMPLES    PASS  ctlogs/timestampAuthorities empty (no CT/TSA)
+JSON_EXAMPLES    PASS  CA uri == private Fulcio
+JSON_EXAMPLES    PASS  tlog baseUrl == private Rekor
+GATE_NEGATIVES   PASS  gate blob == pinned 2e425cca17b327c1cbf2d2ca5fd675db7a25aac0 (tools 365464c39e9244414a01ce9dd8d1beefd6cadf46)
+GATE_NEGATIVES   PASS  network denial confirmed via unshare -n
+GATE_NEGATIVES   PASS  POSITIVE approved+matching pins -> keyless_trust=True
+GATE_NEGATIVES   PASS  N4a foreign trusted-root CA URI -> EXACT trusted-root refusal (EXACT) [keyless trust: trusted root CA URI is not the approved private Fulcio origin]
+GATE_NEGATIVES   PASS  N4b malformed cert -> PARSE refusal (PARSE) [keyless trust: trusted root CA certificate is not a readable certificate (unfit)]
+GATE_NEGATIVES   PASS  N5 public sigstore origin -> POLICY refusal (POLICY) [keyless trust: Rekor URL is a public sigstore host (no public fallback)]
+GATE_NEGATIVES   PASS  SHA mismatch -> AUTHENTICITY refusal (AUTHENTICITY) [keyless trust: private trust root SHA-256 mismatch (not authentic)]
+GATE_NEGATIVES   PASS  foreign issuer -> POLICY refusal (POLICY) [keyless trust: OIDC issuer is not the source-confirmed Forgejo Actions issuer]
+RENDER           PASS  service fulcio identity (Service/sigstore/fulcio)
+RENDER           PASS  service rekor identity (Service/sigstore/rekor)
+RENDER           PASS  fulcio svc port 80->5555 (fulcio Service port 80 targetPort 5555)
+RENDER           PASS  rekor svc port 80->3000 (rekor Service port 80 targetPort 3000)
+RENDER           PASS  no legacy svc fulcio-server (Service fulcio-server absent)
+RENDER           PASS  no legacy svc rekor-server (Service rekor-server absent)
+RENDER           PASS  fulcio vol fulcio-cert -> secret (fulcio-cert secret fulcio-server-secret keys private/cert)
+RENDER           PASS  fulcio mounts fulcio-cert (container fulcio mounts fulcio-cert at /var/run/fulcio-secrets)
+RENDER           PASS  fulcio vol fulcio-config -> configMap (fulcio-config configMap name fulcio-config)
+RENDER           PASS  fulcio mounts fulcio-config (container fulcio mounts fulcio-config at /etc/fulcio-config)
+RENDER           PASS  fulcio password env (fulcio env PASSWORD from fulcio-server-secret key password)
+RENDER           PASS  fulcio arg --ca=fileca (--ca=fileca exact element)
+RENDER           PASS  fulcio arg --ct-log-url= empty (--ct-log-url= exact empty value)
+RENDER           PASS  fulcio arg --config-path (--config-path=/etc/fulcio-config/config.json exact)
+RENDER           PASS  rekor vol rekor-signer-volume -> secret (rekor-signer-volume secret rekor-signer key rekor.key)
+RENDER           PASS  rekor-server mounts rekor-signer-volume (container rekor-server mounts rekor-signer-volume at /var/run/rekor-signer)
+RENDER           PASS  rekor arg signer (--rekor_server.signer=/var/run/rekor-signer/rekor.key exact)
+RENDER           PASS  rekor arg trillian addr (--trillian_log_server.address=trillian-logserver.sigstore exact)
+RENDER           PASS  rekor arg trillian port (--trillian_log_server.port=8091 exact)
+RENDER           PASS  trillian logserver svc in sigstore (Service trillian-logserver ns=sigstore port 8091)
+RENDER           PASS  no trillian-system (no object in namespace trillian-system)
+RENDER           PASS  no createcerts (no createcerts resource/job)
+RENDER           PASS  no ctlog/tuf/tsa (no ctlog/tuf/tsa resources)
+RENDER           PASS  single namespace sigstore (namespaces: sigstore)
+RENDER           STOP  HTTPS route to .svc.cluster.local NOT provided (Service 443=False, Ingress tls=False); approved https:// origins require TLS termination — ARCHITECT DECISION REQUIRED (TLS NOT verified offline/live)
+RENDER_NEGATIVES PASS  REKOR_SIGNER_MOUNT -> target 'rekor-server mounts rekor-signer-volume' FAIL=True flipped=['rekor-server mounts rekor-signer-volume']
+RENDER_NEGATIVES PASS  FULCIO_CONFIG_MOUNT -> target 'fulcio mounts fulcio-config' FAIL=True flipped=['fulcio mounts fulcio-config']
+RENDER_NEGATIVES PASS  CT_LOG_URL_VALUE -> target 'fulcio arg --ct-log-url= empty' FAIL=True flipped=['fulcio arg --ct-log-url= empty']
+ROLLBACK         PASS  CLEAN -> rc=0 (expect 0) RELEASE_RESIDUE=CLEAN (OK) [RELEASE_RESIDUE=CLEAN]
+ROLLBACK         PASS  SINGLE_SECRET -> rc=1 (expect 1) RELEASE_RESIDUE=PRESENT (OK) [RELEASE_RESIDUE=PRESENT (secret/fulcio-server-secret)]
+ROLLBACK         PASS  LIST_ERROR -> rc=2 (expect 2) RELEASE_RESIDUE=API_ERROR (OK) [RELEASE_RESIDUE=API_ERROR (deploy rc=2)]
+ROLLBACK         PASS  NAMED_GET_ERROR -> rc=2 (expect 2) RELEASE_RESIDUE=API_ERROR (OK) [RELEASE_RESIDUE=API_ERROR (secret/fulcio-root-key rc=2)]
+ROLLBACK         PASS  NO_KUBECTL -> rc=127 (API_ERROR, not CLEAN) (OK) [RELEASE_RESIDUE=API_ERROR (deploy rc=127)]
+ROLLBACK         PASS  doc §2 clean-shell stub helm -> argv=[arg=<-n>,arg=<sigstore>,arg=<uninstall>,arg=<sigstore>] (expect [arg=<-n>,arg=<sigstore>,arg=<uninstall>,arg=<sigstore>]) (OK) [arg=<-n> | arg=<sigstore> | arg=<uninstall> | arg=<sigstore>]
+ROLLBACK         PASS  doc §3 clean-shell (no kubectl) -> rc=1 INVENTORY API ERROR (OK) [== deploy == | INVENTORY API ERROR kind=deploy rc=127 — STOP (не считаем пустоту за успех)]
+ROLLBACK         PASS  doc §7 clean-shell (no kubectl) -> rc=127 API_ERROR (not CLEAN) (OK) [RELEASE_RESIDUE=API_ERROR (deploy rc=127)]
+SECRET_SCAN      PASS  no PEM/JWT/token in package
+
+---- SUMMARY ----
+checks=62 passed=61 failed=0 skipped=0 stopped=1
+STOP (design boundary, NOT verified — architect decision required): RENDER: HTTPS route to .svc.cluster.local NOT provided (Service 443=False, Ingress tls=False); approved https:// origins require TLS termination — ARCHITECT DECISION REQUIRED (TLS NOT verified offline/live)
+OFFLINE_PACKAGE_VERIFICATION = PASS (static wiring; STOP markers above are NOT TLS-verified)
