@@ -121,3 +121,58 @@ _PARTIAL_KEY_OFF_CURVE_B64 = (
     "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE//////////////////////////////////"
     "///////////////////////////////////////////////////w=="
 )
+
+
+# ---------------------------------------------------------------------------
+# review #176 blocker 1: the offline decoder must agree with the Go x509 loader
+# (cosign root.NewTrustedRootFromPath -> crypto/x509) on REFUSALS. Each fixture
+# below is derived from the VALID P-256 material above with exactly ONE
+# loader-visible defect, and the REAL cosign v3.1.3 loader rejects each with the
+# quoted error (verified with the pinned binary — see test_cosign_cli_flags.py).
+# ---------------------------------------------------------------------------
+# 1. A cert whose OUTER signatureAlgorithm OID (ecdsa-with-SHA384) differs from
+#    the INNER (ecdsa-with-SHA256) — Go requires the two AlgorithmIdentifiers to
+#    be byte-identical: "inner and outer signature algorithm identifiers don't
+#    match". The OLD parser decoded each separately and never compared them.
+_MISMATCH_AI_CERT_B64 = (
+    "MIIBvTCCAWOgAwIBAgIUA4mu9P0Dyf9AyFiEgrAvmTe889kwCgYIKoZIzj0EAwIw"
+    "NDEYMBYGA1UEAwwPcHJpdmF0ZS5leGFtcGxlMRgwFgYDVQQKDA9wcml2YXRlLmV4"
+    "YW1wbGUwHhcNMjYxMTI4MTUyMDUxWhcNMzYxMTI1MTUyMDUxWjA0MRgwFgYDVQQD"
+    "DA9wcml2YXRlLmV4YW1wbGUxGDAWBgNVBAoMD3ByaXZhdGUuZXhhbXBsZTBZMBMG"
+    "ByqGSM49AgEGCCqGSM49AwEHA0IABJusn7cgCX5FALBVg9i5XoZ1S/J3aCL+tmZH"
+    "to7EfWk1+V/7fz8WIu/rTIKTqTNQINKooAl+oM6lEOR2p+yHtsyjUzBRMB0GA1Ud"
+    "DgQWBBTOabdZNUsAJ8O29oW7OnqwYp6o3zAfBgNVHSMEGDAWgBTOabdZNUsAJ8O2"
+    "9oW7OnqwYp6o3zAPBgNVHRMBAf8EBTADAQH/MAoGCCqGSM49BAMDA0gAMEUCIACk"
+    "7dJhzJYlDPOy/sItvlhbAsao3cK6suCcbHmjsbpuAiEAzR4hW3N67qSZE4A6p13H"
+    "AYOti+DaQQR2/1f/ZJKN3yI="
+)
+# 2. A cert whose notBefore UTCTime is month 13 ("261328152051Z") — an invalid
+#    calendar value. The OLD parser only checked the tag + non-emptiness; Go
+#    DECODES the time and rejects it: "x509: malformed UTCTime".
+_BAD_VALIDITY_CERT_B64 = (
+    "MIIBvTCCAWOgAwIBAgIUA4mu9P0Dyf9AyFiEgrAvmTe889kwCgYIKoZIzj0EAwIw"
+    "NDEYMBYGA1UEAwwPcHJpdmF0ZS5leGFtcGxlMRgwFgYDVQQKDA9wcml2YXRlLmV4"
+    "YW1wbGUwHhcNMjYxMzI4MTUyMDUxWhcNMzYxMTI1MTUyMDUxWjA0MRgwFgYDVQQD"
+    "DA9wcml2YXRlLmV4YW1wbGUxGDAWBgNVBAoMD3ByaXZhdGUuZXhhbXBsZTBZMBMG"
+    "ByqGSM49AgEGCCqGSM49AwEHA0IABJusn7cgCX5FALBVg9i5XoZ1S/J3aCL+tmZH"
+    "to7EfWk1+V/7fz8WIu/rTIKTqTNQINKooAl+oM6lEOR2p+yHtsyjUzBRMB0GA1Ud"
+    "DgQWBBTOabdZNUsAJ8O29oW7OnqwYp6o3zAfBgNVHSMEGDAWgBTOabdZNUsAJ8O2"
+    "9oW7OnqwYp6o3zAPBgNVHRMBAf8EBTADAQH/MAoGCCqGSM49BAMCA0gAMEUCIACk"
+    "7dJhzJYlDPOy/sItvlhbAsao3cK6suCcbHmjsbpuAiEAzR4hW3N67qSZE4A6p13H"
+    "AYOti+DaQQR2/1f/ZJKN3yI="
+)
+# 3. RSA SPKI whose rsaEncryption AlgorithmIdentifier carries NO parameters
+#    (the NULL is absent). RFC 3279 §2.3.1 requires the NULL; Go rejects it:
+#    "x509: RSA key missing NULL parameters".
+_RSA_NO_NULL_B64 = "MB4wCwYJKoZIhvcNAQEBAw8AMAwCBQEjRWeJAgMBAAE="
+# 4. RSA SPKI with a valid NULL but a ZERO modulus — Go rejects the modulus as
+#    not strictly positive: "x509: RSA modulus is not a positive number".
+_RSA_ZERO_MOD_B64 = "MBwwDQYJKoZIhvcNAQEBBQADCwAwCAIBAAIDAQAB"
+# 5. RSA SPKI with a valid NULL but a ZERO public exponent — Go rejects the
+#    exponent as not strictly positive: "x509: RSA public exponent is not a
+#    positive number".
+_RSA_ZERO_EXP_B64 = "MB4wDQYJKoZIhvcNAQEBBQADDQAwCgIFASNFZ4kCAQA="
+# 6. A VALID RSA SPKI (NULL present, strictly-positive modulus + exponent) — the
+#    decoder must ACCEPT it (the loader accepts it too). Proves the RSA
+#    strictness is a real parse, not a blanket RSA refusal.
+_RSA_VALID_B64 = "MCMwDQYJKoZIhvcNAQEBBQADEgAwDwIIEjRWeJq83vACAwEAAQ=="

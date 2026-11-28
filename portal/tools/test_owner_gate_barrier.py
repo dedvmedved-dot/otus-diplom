@@ -24,6 +24,7 @@ exactly one validation implementation (no parallel re-implementation).
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import subprocess
@@ -652,6 +653,144 @@ class TestKeylessTrustConfig(unittest.TestCase):
         ok, reason = self._check(tr=tr_path, tr_sha=tr_sha)
         self.assertFalse(ok)
         self.assertIn("wrong type", reason)
+
+    # --- review #176 blocker 2: explicit JSON null is a WRONG TYPE ----------
+
+    def test_signing_config_tsa_urls_null_rejected(self):
+        # An explicit JSON null is a PRESENT field of the WRONG TYPE (not a
+        # list), distinct from an ABSENT field. The OLD ``is not None`` guard
+        # treated null as absence and skipped the type check.
+        sc = fixtures.make_signing_config()
+        sc["tsaUrls"] = None
+        sc_path, sc_sha = self._write(sc)
+        ok, reason = self._check(sc=sc_path, sc_sha=sc_sha)
+        self.assertFalse(ok)
+        self.assertIn("wrong type", reason)
+
+    def test_signing_config_tsa_config_null_rejected(self):
+        # A PRESENT tsaConfig == null is not an object, so it must be refused as
+        # wrong-type (the OLD ``is not None`` guard skipped it).
+        sc = fixtures.make_signing_config()
+        sc["tsaConfig"] = None
+        sc_path, sc_sha = self._write(sc)
+        ok, reason = self._check(sc=sc_path, sc_sha=sc_sha)
+        self.assertFalse(ok)
+        self.assertIn("wrong type", reason)
+
+    def test_trusted_root_ctlogs_null_rejected(self):
+        # A PRESENT ctlogs == null is not a list, so it must be refused as
+        # wrong-type (the OLD ``is not None`` guard skipped it).
+        tr = fixtures.make_trusted_root()
+        tr["ctlogs"] = None
+        tr_path, tr_sha = self._write(tr)
+        ok, reason = self._check(tr=tr_path, tr_sha=tr_sha)
+        self.assertFalse(ok)
+        self.assertIn("wrong type", reason)
+
+    def test_trusted_root_timestamp_authorities_null_rejected(self):
+        # A PRESENT timestampAuthorities == null is not a list, so it must be
+        # refused as wrong-type (the OLD ``is not None`` guard skipped it).
+        tr = fixtures.make_trusted_root()
+        tr["timestampAuthorities"] = None
+        tr_path, tr_sha = self._write(tr)
+        ok, reason = self._check(tr=tr_path, tr_sha=tr_sha)
+        self.assertFalse(ok)
+        self.assertIn("wrong type", reason)
+
+    def test_optional_service_absent_and_empty_accepted(self):
+        # review #176 blocker 2: ABSENCE and a valid EMPTY value are BOTH the
+        # canonical "no additional service" shape and must be accepted, distinct
+        # from a wrong-typed (or null) value. tsaUrls absent + tsaConfig {} +
+        # ctlogs [] + timestampAuthorities [] (the fixture defaults) pass, and an
+        # explicit empty tsaUrls list also passes.
+        sc, sc_sha = self._write(fixtures.make_signing_config())
+        tr, tr_sha = self._write(fixtures.make_trusted_root())
+        ok, reason = self._check(sc=sc, tr=tr, sc_sha=sc_sha, tr_sha=tr_sha)
+        self.assertTrue(ok, reason)
+        sc2 = fixtures.make_signing_config()
+        sc2["tsaUrls"] = []
+        sc2_path, sc2_sha = self._write(sc2)
+        ok2, reason2 = self._check(sc=sc2_path, sc_sha=sc2_sha)
+        self.assertTrue(ok2, reason2)
+
+    # --- review #176 blocker 1: decoder agrees with the Go loader ------------
+
+    def test_mismatched_signature_algorithm_certificate_rejected(self):
+        # A cert whose OUTER signatureAlgorithm differs from the INNER one — Go
+        # requires them byte-identical. The OLD parser decoded each separately
+        # and never compared them; the full gate must refuse it as unreadable.
+        tr = fixtures.make_trusted_root()
+        tr["certificateAuthorities"][0]["certChain"]["certificates"][0]["rawBytes"] = (
+            fixtures._MISMATCH_AI_CERT_B64)
+        tr_path, tr_sha = self._write(tr)
+        ok, reason = self._check(tr=tr_path, tr_sha=tr_sha)
+        self.assertFalse(ok)
+        self.assertIn("readable certificate", reason)
+
+    def test_malformed_validity_certificate_rejected(self):
+        # A cert whose notBefore UTCTime is an invalid calendar value (month 13).
+        # The OLD parser only checked the tag + non-emptiness; the fixed parser
+        # DECODES the time and refuses it as unreadable.
+        tr = fixtures.make_trusted_root()
+        tr["certificateAuthorities"][0]["certChain"]["certificates"][0]["rawBytes"] = (
+            fixtures._BAD_VALIDITY_CERT_B64)
+        tr_path, tr_sha = self._write(tr)
+        ok, reason = self._check(tr=tr_path, tr_sha=tr_sha)
+        self.assertFalse(ok)
+        self.assertIn("readable certificate", reason)
+
+    def test_rsa_tlog_key_missing_null_rejected(self):
+        # An RSA tlog public key whose AlgorithmIdentifier omits the NULL
+        # parameters — Go refuses it ("RSA key missing NULL parameters"). The OLD
+        # code accepted an absent NULL; the gate must refuse it as unreadable.
+        tr = fixtures.make_trusted_root()
+        tr["tlogs"][0]["publicKey"]["rawBytes"] = fixtures._RSA_NO_NULL_B64
+        tr_path, tr_sha = self._write(tr)
+        ok, reason = self._check(tr=tr_path, tr_sha=tr_sha)
+        self.assertFalse(ok)
+        self.assertIn("readable", reason)
+
+
+class TestX509SpkiReadability(unittest.TestCase):
+    """review #176 blocker 1: the offline DER decoder (forgejo_lock_gate) must
+    agree with the Go x509 loader on ACCEPT/REFUSE for the supported profile.
+    Direct decoder-level tests with the fixtures the REAL cosign v3.1.3 loader
+    also rejects/accepts (see test_cosign_cli_flags.py)."""
+
+    def test_positive_p256_material_readable(self):
+        # The supported profile (EC P-256) stays readable: the valid CA cert and
+        # tlog key must both be accepted.
+        self.assertTrue(gate._is_readable_x509_certificate(
+            base64.b64decode(fixtures._CA_CERT_B64)))
+        self.assertTrue(gate._is_readable_public_key(
+            base64.b64decode(fixtures._TLOG_PUBKEY_B64)))
+
+    def test_mismatched_algorithm_identifiers_rejected(self):
+        self.assertFalse(gate._is_readable_x509_certificate(
+            base64.b64decode(fixtures._MISMATCH_AI_CERT_B64)))
+
+    def test_malformed_validity_time_rejected(self):
+        self.assertFalse(gate._is_readable_x509_certificate(
+            base64.b64decode(fixtures._BAD_VALIDITY_CERT_B64)))
+
+    def test_rsa_missing_null_rejected(self):
+        self.assertFalse(gate._is_readable_public_key(
+            base64.b64decode(fixtures._RSA_NO_NULL_B64)))
+
+    def test_rsa_zero_modulus_rejected(self):
+        self.assertFalse(gate._is_readable_public_key(
+            base64.b64decode(fixtures._RSA_ZERO_MOD_B64)))
+
+    def test_rsa_zero_exponent_rejected(self):
+        self.assertFalse(gate._is_readable_public_key(
+            base64.b64decode(fixtures._RSA_ZERO_EXP_B64)))
+
+    def test_rsa_valid_positive_accepted(self):
+        # RSA strictness is a real parse, not a blanket refusal: a valid RSA
+        # SPKI (NULL + strictly-positive modulus/exponent) is accepted, matching
+        # the loader.
+        self.assertTrue(gate._is_readable_public_key(
+            base64.b64decode(fixtures._RSA_VALID_B64)))
 
 
 class TestSpdxAttestation(unittest.TestCase):

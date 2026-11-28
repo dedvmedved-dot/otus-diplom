@@ -637,6 +637,24 @@ def _decode_ec_point(curve_name, size, point):
     return x, y
 
 
+def _decode_positive_integer(raw, what):
+    """Reproduce Go's ReadASN1Integer + Sign()>0 for a DER INTEGER: a non-empty,
+    minimally-encoded INTEGER whose VALUE is strictly positive. Go rejects a
+    negative (leading high bit), a zero, and a non-minimal positive encoding."""
+    if not raw:
+        raise _DerError("%s is an empty INTEGER" % what)
+    # Go checkASN1Integer: a leading 0x00 before a byte whose high bit is clear
+    # is a non-minimal (positive) encoding.
+    if len(raw) > 1 and raw[0] == 0 and raw[1] & 0x80 == 0:
+        raise _DerError("%s is not minimally encoded" % what)
+    # Go readASN1BigInt: a leading high bit is a NEGATIVE number.
+    if raw[0] & 0x80:
+        raise _DerError("%s is negative" % what)
+    # Go Sign() <= 0: zero (and negative, already rejected) is not positive.
+    if not any(raw):
+        raise _DerError("%s is not a positive number" % what)
+
+
 def _decode_rsa_public_key(key):
     """Parse an RSAPublicKey (SEQUENCE of modulus + publicExponent INTEGERs)."""
     tag, body, nxt = _der_read_tlv(key, 0)
@@ -644,11 +662,13 @@ def _decode_rsa_public_key(key):
         raise _DerError("RSA public key is not a SEQUENCE")
     off = 0
     m_tag, m, off = _der_read_tlv(body, off)
-    if m_tag != _TAG_INTEGER or not m or m[0] & 0x80:
-        raise _DerError("RSA modulus is not a positive INTEGER")
+    if m_tag != _TAG_INTEGER:
+        raise _DerError("RSA modulus is not an INTEGER")
+    _decode_positive_integer(m, "RSA modulus")
     e_tag, e, off = _der_read_tlv(body, off)
-    if e_tag != _TAG_INTEGER or not e or e[0] & 0x80:
-        raise _DerError("RSA public exponent is not a positive INTEGER")
+    if e_tag != _TAG_INTEGER:
+        raise _DerError("RSA public exponent is not an INTEGER")
+    _decode_positive_integer(e, "RSA public exponent")
     if off != len(body):
         raise _DerError("trailing bytes in RSA public key")
 
@@ -686,10 +706,12 @@ def _parse_spki(spki_body):
             raise _DerError("EC key uses an unsupported curve")
         _decode_ec_point(_OID_EC_CURVES[curve_oid][0], _OID_EC_CURVES[curve_oid][1], key)
     elif oid == _OID_RSA_ENCRYPTION:
-        if params:
-            p_tag, p_body, p_end = _der_read_tlv(params, 0)
-            if p_tag != _TAG_NULL or p_body or p_end != len(params):
-                raise _DerError("RSA key parameters are not NULL")
+        # RFC 3279 §2.3.1: rsaEncryption parameters MUST be the NULL (present).
+        # Go requires bytes.Equal(params.FullBytes, asn1.NullBytes) — an ABSENT
+        # or non-NULL parameter set is refused ("RSA key missing NULL
+        # parameters"), so a missing NULL is NOT accepted (review #176 blocker 1).
+        if params != b"\x05\x00":
+            raise _DerError("RSA key parameters are not NULL (absent or non-NULL)")
         _decode_rsa_public_key(key)
     elif oid == _OID_ED25519:
         if params:
@@ -741,13 +763,79 @@ def _parse_name(name_body):
     return count
 
 
+# ASN.1 time decoding (Go x509 readASN1Time -> time.Parse with a strict
+# round-trip re-format). UTCTime accepts "YYMMDDHHMMSS"/"YYMMDDHHMM" plus a
+# "Z" (UTC) or a numeric +/-hhmm offset; GeneralizedTime accepts
+# "YYYYMMDDHHMMSS" plus the same zone. Only canonical, fully-numeric, in-range
+# values decode, so a malformed "time" (bad month/day, wrong width, trailing
+# bytes) is refused, matching the loader (review #176 blocker 1).
+_UTC_SECOND_RE = re.compile(r"\A(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(Z|[+-]\d{4})\Z")
+_UTC_MINUTE_RE = re.compile(r"\A(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(Z|[+-]\d{4})\Z")
+_GEN_TIME_RE = re.compile(r"\A(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(Z|[+-]\d{4})\Z")
+
+
+def _check_time_fields(year, month, day, hour, minute, second, zone):
+    if not 1 <= month <= 12:
+        raise _DerError("invalid ASN.1 time month")
+    if not 0 <= hour <= 23:
+        raise _DerError("invalid ASN.1 time hour")
+    if not 0 <= minute <= 59 or not 0 <= second <= 59:
+        raise _DerError("invalid ASN.1 time minute/second")
+    dim = [31, 29 if (year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)) else 28,
+           31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+    if not 1 <= day <= dim[month - 1]:
+        raise _DerError("invalid ASN.1 time day")
+    if zone != "Z":
+        zh, zm = int(zone[1:3]), int(zone[3:5])
+        if zh > 23 or zm > 59:
+            raise _DerError("invalid ASN.1 time zone offset")
+        if zh == 0 and zm == 0:
+            # Go's time.Parse + Format round-trip re-renders a zero offset as
+            # "Z", so a numeric "+0000"/"-0000" is non-canonical and refused.
+            raise _DerError("non-canonical ASN.1 time zone offset")
+
+
+def _decode_asn1_time(tag, t_val):
+    """Decode an ASN.1 Time VALUE as Go x509 does; _DerError if malformed."""
+    try:
+        ts = t_val.decode("ascii")
+    except (UnicodeDecodeError, ValueError):
+        raise _DerError("invalid ASN.1 time encoding")
+    if tag == _TAG_UTC_TIME:
+        m = _UTC_SECOND_RE.match(ts)
+        if m:
+            yy, mo, dd, hh, mi, ss, zone = m.groups()
+            # Go time.Parse "06" pivot: 00-68 -> 20xx, 69-99 -> 19xx.
+            yyyy = 2000 + int(yy) if int(yy) <= 68 else 1900 + int(yy)
+            _check_time_fields(yyyy, int(mo), int(dd), int(hh), int(mi), int(ss), zone)
+            return
+        m = _UTC_MINUTE_RE.match(ts)
+        if m:
+            yy, mo, dd, hh, mi, zone = m.groups()
+            yyyy = 2000 + int(yy) if int(yy) <= 68 else 1900 + int(yy)
+            _check_time_fields(yyyy, int(mo), int(dd), int(hh), int(mi), 0, zone)
+            return
+        raise _DerError("malformed UTCTime")
+    if tag == _TAG_GENERALIZED_TIME:
+        m = _GEN_TIME_RE.match(ts)
+        if not m:
+            raise _DerError("malformed GeneralizedTime")
+        yyyy, mo, dd, hh, mi, ss, zone = m.groups()
+        _check_time_fields(int(yyyy), int(mo), int(dd), int(hh), int(mi), int(ss), zone)
+        return
+    raise _DerError("invalid validity time tag")
+
+
 def _parse_validity(val_body):
-    """Parse a Validity CONTENT (SEQUENCE of notBefore + notAfter Time)."""
+    """Parse a Validity CONTENT (SEQUENCE of notBefore + notAfter Time). Both
+    times are DECODED as time (not merely tag-checked), so a malformed time
+    (bad month/day, wrong width, trailing bytes) is refused, like Go x509."""
     off = 0
     for _ in range(2):
         t_tag, t_val, off = _der_read_tlv(val_body, off)
         if t_tag not in (_TAG_UTC_TIME, _TAG_GENERALIZED_TIME) or not t_val:
             raise _DerError("invalid validity time")
+        _decode_asn1_time(t_tag, t_val)
     if off != len(val_body):
         raise _DerError("trailing bytes in validity")
 
@@ -846,6 +934,12 @@ def _is_readable_x509_certificate(der):
         if sa_tag != _TAG_SEQUENCE:
             return False
         _parse_algorithm_identifier(sa_body)
+        # Go x509 requires the inner (tbsCertificate) and outer signature
+        # AlgorithmIdentifier to be byte-identical ("inner and outer signature
+        # algorithm identifiers don't match"). They are parsed separately above
+        # and MUST now be compared (review #176 blocker 1).
+        if sa_body != sig_body:
+            return False
         # 3) signatureValue (outer, non-empty BIT STRING)
         sv_tag, sv, off = _der_read_tlv(body, off)
         if sv_tag != _TAG_BIT_STRING or not sv:
@@ -913,17 +1007,20 @@ def _validate_signing_config(sc, fulcio_url, rekor_url, oidc_issuer):
     # ONLY the three approved private services (Fulcio / OIDC / Rekor). ANY
     # additional service — e.g. a Timestamp Authority via a non-empty ``tsaUrls``
     # or a non-empty ``tsaConfig`` selector — is unapproved and refused
-    # fail-closed even when the digest matches the pin. review #174 item 3: for a
-    # PRESENT field the TYPE is checked BEFORE the policy — a ``tsaUrls`` that is
-    # not a list (e.g. a bare URL string) and a ``tsaConfig`` that is not an
-    # object are refused as wrong-type, not silently accepted.
-    if "tsaUrls" in sc and sc["tsaUrls"] is not None:
+    # fail-closed even when the digest matches the pin. review #174 item 3 +
+    # review #176 blocker 2: for a PRESENT field the TYPE is checked BEFORE the
+    # policy — a ``tsaUrls`` that is not a list (e.g. a bare URL string or an
+    # explicit JSON null) and a ``tsaConfig`` that is not an object are refused
+    # as wrong-type. Field ABSENCE (``"tsaUrls" not in sc``) is distinct from a
+    # PRESENT wrong-typed value and is the only case that skips the check; an
+    # explicit ``null`` is a present wrong type, never treated as absence.
+    if "tsaUrls" in sc:
         tsa = sc["tsaUrls"]
         if not isinstance(tsa, list):
             return False, "keyless trust: signing config tsaUrls is not a list (wrong type)"
         if tsa:
             return False, "keyless trust: signing config specifies an unapproved additional service (TSA)"
-    if "tsaConfig" in sc and sc["tsaConfig"] is not None:
+    if "tsaConfig" in sc:
         tsa_cfg = sc["tsaConfig"]
         if not isinstance(tsa_cfg, dict):
             return False, "keyless trust: signing config tsaConfig is not an object (wrong type)"
@@ -979,11 +1076,13 @@ def _validate_trusted_root(tr, fulcio_url, rekor_url):
         return False, "keyless trust: trusted root has no transparency log (unusable)"
     # review #172 item 1: forbid unapproved ADDITIONAL services in the trusted
     # root too — a non-empty ctlogs (CT log) or timestampAuthorities (TSA) list
-    # carries services the private chain does not approve. review #174 item 3:
-    # for a PRESENT field the TYPE is checked BEFORE the policy — a non-list
-    # (e.g. a bare string / object) is refused as wrong-type, not accepted.
+    # carries services the private chain does not approve. review #174 item 3 +
+    # review #176 blocker 2: for a PRESENT field the TYPE is checked BEFORE the
+    # policy — a non-list (e.g. a bare string / object, or an explicit JSON
+    # null) is refused as wrong-type, not accepted. Field ABSENCE is the only
+    # skip; an explicit ``null`` is a present wrong type, never absence.
     for label, key in (("CT log", "ctlogs"), ("timestamp authority", "timestampAuthorities")):
-        if key in tr and tr[key] is not None:
+        if key in tr:
             extra = tr[key]
             if not isinstance(extra, list):
                 return False, "keyless trust: trusted root %s is not a list (wrong type)" % key

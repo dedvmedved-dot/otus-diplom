@@ -265,6 +265,53 @@ class TestCosignLoaderRuntime(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("loading trusted root", out)
 
+    # --- review #176 blocker 1: loader refusal agreement ---------------------
+    # The gate's offline decoder and the REAL cosign loader must AGREE on these
+    # refusals. Each fixture below is also refused by the gate (see
+    # test_owner_gate_barrier.py), so a green run proves the decoder is
+    # loader-compatible, not merely self-consistent.
+
+    def test_loader_rejects_mismatched_signature_algorithm(self):
+        # The REAL loader (Go x509.ParseCertificate) requires the inner and
+        # outer signature AlgorithmIdentifiers to be identical.
+        sc = self._write(fixtures.make_signing_config())
+        bad = fixtures.make_trusted_root()
+        bad["certificateAuthorities"][0]["certChain"]["certificates"][0]["rawBytes"] = (
+            fixtures._MISMATCH_AI_CERT_B64)
+        tr = self._write(bad)
+        r = self._run("sign", "--signing-config", sc, "--trusted-root", tr,
+                      "--new-bundle-format", "--yes", self.IMG)
+        out = (r.stderr or "") + (r.stdout or "")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("inner and outer signature algorithm identifiers don't match", out)
+
+    def test_loader_rejects_malformed_validity_time(self):
+        # The REAL loader DECODES the validity time and rejects an invalid
+        # calendar value (month 13).
+        sc = self._write(fixtures.make_signing_config())
+        bad = fixtures.make_trusted_root()
+        bad["certificateAuthorities"][0]["certChain"]["certificates"][0]["rawBytes"] = (
+            fixtures._BAD_VALIDITY_CERT_B64)
+        tr = self._write(bad)
+        r = self._run("sign", "--signing-config", sc, "--trusted-root", tr,
+                      "--new-bundle-format", "--yes", self.IMG)
+        out = (r.stderr or "") + (r.stdout or "")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("malformed UTCTime", out)
+
+    def test_loader_rejects_rsa_key_missing_null(self):
+        # The REAL loader requires the RSA NULL parameters and rejects an SPKI
+        # whose rsaEncryption AlgorithmIdentifier omits them.
+        sc = self._write(fixtures.make_signing_config())
+        bad = fixtures.make_trusted_root()
+        bad["tlogs"][0]["publicKey"]["rawBytes"] = fixtures._RSA_NO_NULL_B64
+        tr = self._write(bad)
+        r = self._run("sign", "--signing-config", sc, "--trusted-root", tr,
+                      "--new-bundle-format", "--yes", self.IMG)
+        out = (r.stderr or "") + (r.stdout or "")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("RSA key missing NULL parameters", out)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
