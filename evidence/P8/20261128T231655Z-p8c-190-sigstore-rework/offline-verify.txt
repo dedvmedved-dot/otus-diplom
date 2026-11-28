@@ -1,0 +1,52 @@
+FULCIO_CONFIG    PASS  issuer active
+FULCIO_CONFIG    PASS  audience ClientID active
+FULCIO_CONFIG    PASS  type active
+FULCIO_CONFIG    PASS  exact SAN literal (enforcement)
+FULCIO_CONFIG    PASS  issuance STOP present (ARCHITECT DECISION REQUIRED)
+ALLOWLIST        PASS  identity exact-match + foreign-refused
+ALLOWLIST        PASS  issuer exact-match + foreign-refused
+ALLOWLIST        PASS  audience exact-match + foreign-refused
+JSON_EXAMPLES    PASS  signing-config mediaType v0.2
+JSON_EXAMPLES    PASS  caUrls == exactly private Fulcio
+JSON_EXAMPLES    PASS  oidcUrls == source-confirmed issuer
+JSON_EXAMPLES    PASS  rekorTlogUrls == exactly private Rekor
+JSON_EXAMPLES    PASS  tsaConfig empty (no TSA)
+JSON_EXAMPLES    PASS  trusted-root mediaType v0.1
+JSON_EXAMPLES    PASS  ctlogs/timestampAuthorities empty (no CT/TSA)
+JSON_EXAMPLES    PASS  CA uri == private Fulcio
+JSON_EXAMPLES    PASS  tlog baseUrl == private Rekor
+GATE_NEGATIVES   PASS  gate blob == pinned 2e425cca17b327c1cbf2d2ca5fd675db7a25aac0 (tools 365464c39e9244414a01ce9dd8d1beefd6cadf46)
+GATE_NEGATIVES   PASS  network denial confirmed via unshare -n
+GATE_NEGATIVES   PASS  POSITIVE approved+matching pins -> keyless_trust=True
+GATE_NEGATIVES   PASS  N4a foreign trusted-root CA URI -> EXACT trusted-root refusal (EXACT) [keyless trust: trusted root CA URI is not the approved private Fulcio origin]
+GATE_NEGATIVES   PASS  N4b malformed cert -> PARSE refusal (PARSE) [keyless trust: trusted root CA certificate is not a readable certificate (unfit)]
+GATE_NEGATIVES   PASS  N5 public sigstore origin -> POLICY refusal (POLICY) [keyless trust: Rekor URL is a public sigstore host (no public fallback)]
+GATE_NEGATIVES   PASS  SHA mismatch -> AUTHENTICITY refusal (AUTHENTICITY) [keyless trust: private trust root SHA-256 mismatch (not authentic)]
+GATE_NEGATIVES   PASS  foreign issuer -> POLICY refusal (POLICY) [keyless trust: OIDC issuer is not the source-confirmed Forgejo Actions issuer]
+RENDER           PASS  Service fulcio present in ns sigstore
+RENDER           PASS  Service rekor present in ns sigstore
+RENDER           PASS  fulcio Service port 80 -> targetPort 5555
+RENDER           PASS  rekor Service port 80 -> targetPort 3000
+RENDER           PASS  no legacy service name: fulcio-server
+RENDER           PASS  no legacy service name: rekor-server
+RENDER           PASS  fulcio mounts secret fulcio-server-secret keys private/cert
+RENDER           PASS  fulcio password env from fulcio-server-secret key password
+RENDER           PASS  rekor mounts secret rekor-signer key rekor.key
+RENDER           PASS  fulcio args: fileca + ct-log-url empty + config-path
+RENDER           PASS  fulcio mounts /var/run/fulcio-secrets (cert volume)
+RENDER           PASS  rekor args: file signer + trillian address in sigstore
+RENDER           PASS  trillian addresses in namespace sigstore (no trillian-system)
+RENDER           PASS  no createcerts resource/job
+RENDER           PASS  no ctlog/tuf/tsa resources
+RENDER           PASS  single namespace sigstore: sigstore
+RENDER           STOP  HTTPS route to .svc.cluster.local NOT provided (Service 443=False, Ingress tls=False); approved https:// origins require TLS termination — ARCHITECT DECISION REQUIRED (TLS NOT verified offline/live)
+ROLLBACK         PASS  CLEAN -> rc=0 marker=CLEAN (OK) [RELEASE_RESIDUE=CLEAN]
+ROLLBACK         PASS  SINGLE_SECRET -> rc=1 marker=PRESENT (OK) [RELEASE_RESIDUE=PRESENT (secret/fulcio-server-secret)]
+ROLLBACK         PASS  LIST_ERROR -> rc=2 marker=API_ERROR (OK) [RELEASE_RESIDUE=API_ERROR (deploy rc=2)]
+ROLLBACK         PASS  NAMED_GET_ERROR -> rc=2 marker=API_ERROR (OK) [RELEASE_RESIDUE=API_ERROR (secret/fulcio-root-key rc=2)]
+SECRET_SCAN      PASS  no PEM/JWT/token in package
+
+---- SUMMARY ----
+checks=47 passed=46 failed=0 skipped=0 stopped=1
+STOP (design boundary, NOT verified — architect decision required): RENDER: HTTPS route to .svc.cluster.local NOT provided (Service 443=False, Ingress tls=False); approved https:// origins require TLS termination — ARCHITECT DECISION REQUIRED (TLS NOT verified offline/live)
+OFFLINE_PACKAGE_VERIFICATION = PASS (static wiring; STOP markers above are NOT TLS-verified)

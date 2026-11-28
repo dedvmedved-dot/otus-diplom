@@ -1,7 +1,7 @@
 # Приватный Sigstore — значения Helm для umbrella chart `scaffold`
 # (sigstore/scaffold) v0.6.125.
 #
-# Роль: engineer. Наряд #188 (rework #184 по review-187.md). Статус: подготовка —
+# Роль: engineer. Наряд #190 (rework #184 по review-189.md). Статус: подготовка —
 # НЕ применяется к кластеру до admission с оператором по #162.
 #
 # ЗАКРЕПЛЕНИЕ (НЕ «resolve at deploy time»): chart + subcharts + образы закреплены
@@ -21,6 +21,14 @@
 # (требует SCT при IgnoreSCT=false) — STOP, без флагов обхода. См.
 # fulcio-config.yaml и trust-verification.md §7. Развёртывание до решения
 # архитектора НЕ выполняет функцию доверия для требуемого SAN.
+#
+# ВНИМАНИЕ (review-189 п.2): HTTPS-МАРШРУТ. Services `fulcio`/`rekor` рендерятся
+# HTTP-only (порт 80 -> targetPort 5555/3000), порта 443/TLS на них НЕТ; Ingress
+# `fulcio.<contour>`/`rekor.<contour>` идут на порт 80 и имеют tls: []. Approved
+# origins `https://fulcio.sigstore.svc.cluster.local` и
+# `https://rekor.sigstore.svc.cluster.local` требуют ТЕРМИНАЦИИ TLS на маршруте
+# `.svc.cluster.local`, которая здесь НЕ задана и НЕ проверяется офлайн/живо —
+# STOP, ARCHITECT DECISION REQUIRED (HTTP или смена origins НЕ разрешаются).
 
 # --- Контур: единый namespace `sigstore` (создаётся оператором, create=false) ---
 # Scaffold chart по умолчанию разносит компоненты по отдельным namespaces

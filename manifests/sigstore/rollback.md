@@ -1,6 +1,6 @@
 # Откат развёртывания приватного Sigstore
 
-Роль: engineer. Наряд #188 (rework #184 по review-187.md). Статус: подготовка.
+Роль: engineer. Наряд #190 (rework #184 по review-189.md). Статус: подготовка.
 Исполняется оператором после admission; здесь — процедура.
 
 Цель отката: вернуть кластер и release-путь в состояние «приватный Sigstore
@@ -13,9 +13,13 @@
 RELEASE=sigstore
 NS=sigstore
 LABEL="app.kubernetes.io/instance=${RELEASE}"
-# ИМЕНОВАННЫЕ объекты (создаются bootstrap.md §4/§5), не полагаться только на label.
-NAMED_SECRETS="fulcio-server-secret fulcio-root-key rekor-signer"
+# ИМЕНОВАННЫЕ объекты (создаются bootstrap.md §4/§5): Secret — с типом `secret/`,
+# иначе `kubectl get "$obj"` трактует голое имя как ТИП ресурса (review-189 п.3).
+NAMED_SECRETS="secret/fulcio-server-secret secret/fulcio-root-key secret/rekor-signer"
 NAMED_OBJECTS="deploy/fulcio deploy/rekor svc/fulcio svc/rekor svc/trillian-logserver svc/trillian-logsigner svc/trillian-mysql"
+# Типы ресурсов для label-выборки — ОБЩИЕ для §3 и §7 (НЕ переопределять ниже;
+# §3 завершается `exit`, §7 выполняется в новом shell и берёт список отсюда).
+INVENTORY_KINDS="deploy statefulset svc ingress secret configmap pvc job sa role rolebinding"
 ```
 
 ## Порядок (обратный развёртыванию)
@@ -48,13 +52,12 @@ helm -n "$NS" uninstall "$RELEASE"
 review-187 п.5).
 
 ```sh
-INVENTORY_KINDS="deploy statefulset svc ingress secret configmap pvc job sa role rolebinding"
 rc=0
 for kind in $INVENTORY_KINDS; do
   echo "== $kind =="
-  if ! out=$(kubectl -n "$NS" get "$kind" -l "$LABEL" -o name 2>&1); then
-    echo "INVENTORY API ERROR kind=$kind rc=$? — STOP (не считаем пустоту за успех)"
-    rc=1
+  out=$(kubectl -n "$NS" get "$kind" -l "$LABEL" -o name 2>&1); rc=$?
+  if [ "$rc" -ne 0 ]; then
+    echo "INVENTORY API ERROR kind=$kind rc=$rc — STOP (не считаем пустоту за успех)"
     break
   fi
   [ -z "$out" ] && echo "(none)" || echo "$out"
@@ -81,7 +84,8 @@ kubectl -n "$NS" delete jobs -l "$LABEL"
 ### 5. Секреты-носители ключей (ИМЕНОВАННЫЕ, см. bootstrap.md §4)
 
 ```sh
-kubectl -n "$NS" delete secret $NAMED_SECRETS
+# Для delete — голые имена (тип `secret` задан явно; префикс `secret/` здесь не нужен).
+kubectl -n "$NS" delete secret fulcio-server-secret fulcio-root-key rekor-signer
 # + внешний секрет пароля админки Fulcio (оператор)
 ```
 
@@ -98,40 +102,44 @@ kubectl get ns "$NS" -o name   # читаем, не удаляем
 
 ### 7. Подтверждение отсутствия остатков (CLEAN / PRESENT / API_ERROR)
 
-review-187 п.5: различать ТРИ исхода, ненулевой rc в двух последних. Проверяются
+review-189 п.3: различать ТРИ исхода, ненулевой rc в двух последних. Проверяются
 И label-выборка (все ресурсы релиза), И именованные объекты (секреты/ключевые
 Deployments/Services — чтобы поймать созданные ВРУЧНУЮ объекты без label).
+Именованные Secret адресуются как `secret/<name>` (не голым именем); отсутствие
+проверяется через `--ignore-not-found -o name` (пустой stdout при rc=0 →
+отсутствует, непустой → PRESENT, любой rc≠0 → API_ERROR); stderr НЕ разбирается
+по подстроке `NotFound`; сохраняется НАСТОЯЩИЙ rc команды. Каноническая
+реализация — `rollback-residue-check.sh` (прогоняется офлайн-проверкой
+`offline_verify.py` с kubectl-заглушкой); ниже тот же код inline.
 
 ```sh
 rc=0
 
-# (a) Label-выборка по всем типам.
+# (a) Label-выборка по всем типам (реальный rc, не `$?` после `!`).
 for kind in $INVENTORY_KINDS; do
-  if ! out=$(kubectl -n "$NS" get "$kind" -l "$LABEL" -o name 2>&1); then
-    echo "RELEASE_RESIDUE=API_ERROR ($kind rc=$?)"; rc=1; break
+  out=$(kubectl -n "$NS" get "$kind" -l "$LABEL" -o name 2>/dev/null); rc=$?
+  if [ "$rc" -ne 0 ]; then
+    echo "RELEASE_RESIDUE=API_ERROR ($kind rc=$rc)"; exit "$rc"
   fi
   if [ -n "$out" ]; then
-    echo "RELEASE_RESIDUE=PRESENT ($kind: $out)"; rc=1; break
+    echo "RELEASE_RESIDUE=PRESENT ($kind: $out)"; exit 1
   fi
 done
 
-# (b) Именованные объекты (вне label-выборки).
-if [ "$rc" -eq 0 ]; then
-  for obj in $NAMED_SECRETS $NAMED_OBJECTS; do
-    if ! out=$(kubectl -n "$NS" get "$obj" -o name 2>&1); then
-      if echo "$out" | grep -q 'NotFound'; then
-        :  # отсутствует — ожидаемо
-      else
-        echo "RELEASE_RESIDUE=API_ERROR ($obj rc=$?)"; rc=1; break
-      fi
-    else
-      echo "RELEASE_RESIDUE=PRESENT ($obj)"; rc=1; break
-    fi
-  done
-fi
+# (b) Именованные объекты (вне label-выборки): `secret/<name>`, отсутствие —
+#     `--ignore-not-found -o name`, любой rc!=0 -> API_ERROR.
+for obj in $NAMED_SECRETS $NAMED_OBJECTS; do
+  out=$(kubectl -n "$NS" get "$obj" --ignore-not-found -o name 2>/dev/null); rc=$?
+  if [ "$rc" -ne 0 ]; then
+    echo "RELEASE_RESIDUE=API_ERROR ($obj rc=$rc)"; exit "$rc"
+  fi
+  if [ -n "$out" ]; then
+    echo "RELEASE_RESIDUE=PRESENT ($obj)"; exit 1
+  fi
+done
 
-if [ "$rc" -eq 0 ]; then echo "RELEASE_RESIDUE=CLEAN"; fi
-exit "$rc"
+echo "RELEASE_RESIDUE=CLEAN"
+exit 0
 ```
 
 ## Откат по причинам компрометации ключей

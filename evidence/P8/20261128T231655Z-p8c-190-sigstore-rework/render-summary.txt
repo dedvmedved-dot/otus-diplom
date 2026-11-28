@@ -1,0 +1,88 @@
+# Helm render summary — scaffold v0.6.125, values.yaml (rework #190 / review-189)
+# helm v3.17.1+g980d8ac
+# chart digest sha256=2f6b5f4da8d699ad57d4ef9604f88026b65f2a239ed0dbd415fa5f48c19da1e6
+
+## Service (kind: Service) — name / namespace / ports
+  fulcio               ns=sigstore  ports: http:80->5555, grpc:5554->5554, 2112-tcp:2112->2112
+  rekor                ns=sigstore  ports: 3000-tcp:80->3000, 2112-tcp:2112->2112
+  rekor-redis          ns=sigstore  ports: 6379-tcp:6379->6379
+  trillian-logserver   ns=sigstore  ports: 8091-tcp:8091->8091, 8090-tcp:8090->8090
+  trillian-logsigner   ns=sigstore  ports: 8091-tcp:8091->8091
+  trillian-mysql       ns=sigstore  ports: 3306-tcp:3306->3306
+
+## Secret projections (Deployment volumes -> secret / keys)
+  fulcio volume fulcio-cert -> secret fulcio-server-secret keys {'private': 'key.pem', 'cert': 'cert.pem'}
+  rekor volume rekor-signer-volume -> secret rekor-signer keys {'rekor.key': 'rekor.key'}
+  fulcio env PASSWORD -> secretKeyRef fulcio-server-secret key password
+
+## Container args (Fulcio / Rekor)
+  fulcio:
+    serve
+    --port=5555
+    --grpc-port=5554
+    --ca=fileca
+    --fileca-key
+    /var/run/fulcio-secrets/key.pem
+    --fileca-cert
+    /var/run/fulcio-secrets/cert.pem
+    --fileca-key-passwd
+    $(PASSWORD)
+    --ct-log-url=
+    --config-path=/etc/fulcio-config/config.json
+  rekor:
+    serve
+    --trillian_log_server.address=trillian-logserver.sigstore
+    --trillian_log_server.port=8091
+    --trillian_log_server.sharding_config=/sharding/sharding-config.yaml
+    --redis_server.address=rekor-redis
+    --redis_server.port=6379
+    --rekor_server.address=0.0.0.0
+    --rekor_server.signer=/var/run/rekor-signer/rekor.key
+    --enable_retrieve_api=true
+    --trillian_log_server.tlog_id=$(TREE_ID)
+    --enable_attestation_storage
+    --attestation_storage_bucket=file:///var/run/attestations
+
+## Trillian references (must be namespace sigstore, no trillian-system)
+  name: trillian-mysql
+  name: trillian-mysql
+  name: trillian-mysql
+  name: trillian-mysql
+  command: ["sh", "-c", "until curl --max-time 10 http://trillian-logserver.sigstore:8090; do echo waiting for trillian-logserver; sleep 5; done;"]
+  - "--trillian_log_server.address=trillian-logserver.sigstore"
+  name: trillian-mysql
+  serviceAccountName: trillian-mysql
+  - name: trillian-mysql
+  name: trillian-mysql
+  name: trillian-mysql
+  claimName: trillian-mysql
+  command: ["sh", "-c", "until nc -z -w 10 trillian-mysql 3306; do echo waiting for trillian-mysql; sleep 5; done;"]
+  name: trillian-mysql
+  name: trillian-mysql
+  name: trillian-mysql
+  value: trillian-mysql
+  command: ["sh", "-c", "until nc -z -w 10 trillian-mysql 3306; do echo waiting for trillian-mysql; sleep 5; done;"]
+  name: trillian-mysql
+  name: trillian-mysql
+  name: trillian-mysql
+  value: trillian-mysql
+  "--admin_server=trillian-logserver.sigstore:8091",
+  name: trillian-mysql
+  name: trillian-mysql
+  name: trillian-mysql
+  value: trillian-mysql
+
+## createcerts resources (must be absent)
+  (none — createcerts disabled)
+
+## ctlog/tuf/tsa resources (must be absent)
+  (none)
+
+## Namespaces (must be exactly sigstore)
+  sigstore
+
+## HTTPS / TLS route (STOP — must be absent from static wiring)
+  Service port 443 / name=https present: False
+  Ingress tls entries: (none)
+  => approved https://*.svc.cluster.local origins need TLS termination —
+     NOT provided, NOT verified offline/live. ARCHITECT DECISION REQUIRED.

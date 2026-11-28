@@ -1,0 +1,26 @@
+# Rollback residue check — offline kubectl-stub verification (review-189 п.3)
+# Canonical script: manifests/sigstore/rollback-residue-check.sh (§7 rollback.md)
+
+## CLEAN (expect CLEAN, rc 0)
+  exit code: 0
+  stdout: RELEASE_RESIDUE=CLEAN
+  verdict: PASS
+
+## SINGLE_SECRET (expect PRESENT, rc non-zero)
+  exit code: 1
+  stdout: RELEASE_RESIDUE=PRESENT (secret/fulcio-server-secret)
+  verdict: PASS
+
+## LIST_ERROR (expect API_ERROR, rc non-zero)
+  exit code: 2
+  stdout: RELEASE_RESIDUE=API_ERROR (deploy rc=2)
+  verdict: PASS
+
+## NAMED_GET_ERROR (expect API_ERROR, rc non-zero)
+  exit code: 2
+  stdout: RELEASE_RESIDUE=API_ERROR (secret/fulcio-root-key rc=2)
+  verdict: PASS
+
+Named Secrets are addressed as `secret/<name>`; absence is detected via
+`--ignore-not-found -o name` (empty stdout + rc=0), never by grepping stderr
+for `NotFound`; the real command rc is preserved (not `$?` after `!`).

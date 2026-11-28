@@ -1,6 +1,6 @@
 # Fulcio OIDC configuration — mounted into Fulcio as `config.json`.
 #
-# Роль: engineer. Наряд #188 (rework #184 по review-187.md). Статус: подготовка —
+# Роль: engineer. Наряд #190 (rework #184 по review-189.md). Статус: подготовка —
 # НЕ применяется к кластеру до admission с оператором по #162.
 #
 # Этот файл есть ТОЧНОЕ содержимое `fulcio.config.contents` (scaffold chart

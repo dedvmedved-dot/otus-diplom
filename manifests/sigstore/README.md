@@ -1,6 +1,6 @@
 # Приватный Sigstore (Fulcio/Rekor/TUF) — пакет развёртывания
 
-Роль: engineer. Наряд: #188 (rework #184 по review-187.md). Статус: **подготовка**
+Роль: engineer. Наряд: #190 (rework #184 по review-189.md). Статус: **подготовка**
 (см. `docs/architecture/P8C_PRIVATE_SIGSTORE_TIER3_182.md`). Развёртывание и живое
 trust evidence — **BLOCKED** до admission с оператором по #162.
 
@@ -14,6 +14,7 @@ trust evidence — **BLOCKED** до admission с оператором по #162.
 | `trusted-root.json.example` | Структура `trustedroot v0.1` (публичные корни, плейсхолдеры байтов) |
 | `bootstrap.md` | Генерация корней (CA-профиль), изоляция root key, Rekor IDs, пиннинг (материалы vs env-пины) |
 | `rollback.md` | Процедура отката (fail-closed инвентаризация, CLEAN/PRESENT/API_ERROR, именованные объекты) |
+| `rollback-residue-check.sh` | Канонический скрипт §7 rollback.md (подтверждение отсутствия остатков), прогоняется офлайн-проверкой с kubectl-заглушкой |
 | `trust-verification.md` | Проверка доверия cosign v3.1.3 (парные sign/attest/verify + матрица P1/N1–N6; STOP по CT) |
 | `offline_verify.py` | Воспроизводимая офлайн-проверка пакета, включая прогон ЗАКРЕПЛЁННОГО гейта (см. ниже) |
 
@@ -66,7 +67,7 @@ SAN enforced на стороне верификации (точное равен
 3. Chart + образы закреплены (см. выше); рендер проверен офлайн (`offline_verify.py`).
 4. Решение архитектора по STOP (SAN-выдача и CT-free) — см. ниже.
 
-## STOP (review-187 п.1/п.2 — НЕ ослабление политики)
+## STOP (review-187 п.1/п.2 + review-189 п.2 — НЕ ослабление политики)
 
 - **SAN-выдача**: стандартный Fulcio `github-workflow` НЕ выдаёт требуемый SAN
   (`repo:aiopslab/otus-diplom:ref:refs/heads/main`), а URI-SAN
@@ -75,6 +76,13 @@ SAN enforced на стороне верификации (точное равен
 - **CT-free**: cosign v3.1.3 при keyless bundle и `IgnoreSCT=false` требует SCT;
   пустой `ctlogs` этого не отменяет, Rekor не заменяет. Без CT log штатная
   верификация несовместима; флаги обхода запрещены. → ARCHITECT DECISION REQUIRED.
+- **HTTPS-маршрут** (review-189 п.2): Services `fulcio`/`rekor` рендерятся
+  HTTP-only (порт 80 → targetPort 5555/3000), порта 443/TLS нет; Ingress
+  `fulcio.<contour>`/`rekor.<contour>` → порт 80, `tls: []`. Approved origins
+  `https://*.svc.cluster.local` требуют терминации TLS на `.svc.cluster.local`,
+  которая здесь не задана и не проверяется. → ARCHITECT DECISION REQUIRED;
+  HTTP или смена origins НЕ разрешаются. Статический wiring сверяется офлайн,
+  проверка TLS — отдельно (live BLOCKED).
 
 ## Порядок развёртывания (исполняет оператор после admission, НЕ этим нарядом)
 
@@ -94,15 +102,25 @@ SAN enforced на стороне верификации (точное равен
 
 1. `FULCIO_CONFIG` / `ALLOWLIST` — граница выдачи, точные литералы, наличие STOP.
 2. `JSON_EXAMPLES` — mediaType, ровно приватные origins, пустые ctlogs/tsa.
-3. `GATE_NEGATIVES` — **прогон ЗАКРЕПЛЁННОГО гейта** `keyless-trust-check` на
-   сгенерированных fixtures (сеть запрещена через `unshare -n`): позитив +
-   N4a (POLICY: чужой origin), N4b (PARSE: битый cert), N5 (POLICY: публичный
+3. `GATE_NEGATIVES` — **прогон ЗАКРЕПЛЁННОГО гейта** `keyless-trust-check`
+   (blob `git hash-object` == `2e425cca…` сверяется ДО запуска) на сгенерированных
+   fixtures с **подтверждённым** запретом сети (`unshare -n`, иначе
+   `strace -e inject=socket/connect=EPERM`; без подтверждения — SKIP, не PASS):
+   позитив + N4a (POLICY: чужой **trusted-root CA URI**, signing config остаётся
+   положительным → точная причина `trusted root CA URI is not the approved
+   private Fulcio origin`), N4b (PARSE: битый cert), N5 (POLICY: публичный
    origin), SHA-mismatch (AUTHENTICITY), чужой issuer (POLICY). N3 (выдача) —
    LIVE BLOCKED, офлайн не проверяется.
-4. `RENDER` — `helm template` закреплённого chart: имена Service == origins,
-   Rekor file signer, trillian в `sigstore`, config.json смонтирован, CT
-   отключён, единый namespace. **Без `--chart-dir` — SKIP (не PASS).**
-5. `SECRET_SCAN` — PEM/JWT/token отсутствуют.
+4. `RENDER` — `helm template` закреплённого chart, разбор **по kind/name/namespace**:
+   имена Service == origins, порты 80→5555/3000, Secret-проекции
+   (`fulcio-server-secret` keys private/cert/password, `rekor-signer` key
+   rekor.key), args/mounts контейнеров, trillian в `sigstore`, НЕТ createcerts,
+   НЕТ ctlog/tsa/tuf, единый namespace. **HTTPS-маршрут — явный STOP** (порта
+   443/TLS нет), отделён от статического wiring. **Без `--chart-dir` — SKIP.**
+5. `ROLLBACK` — прогон канонического `rollback-residue-check.sh` (§7 rollback.md)
+   с kubectl-заглушкой: CLEAN (rc=0), одиночный Secret без label (PRESENT, rc≠0),
+   ошибка list и ошибка именованного get (API_ERROR, rc≠0); Secret — `secret/<name>`.
+6. `SECRET_SCAN` — PEM/JWT/token отсутствуют.
 
 Отсутствие `--chart-dir`/`--gate-path` даёт статус **SKIP** и ненулевой exit
 (INCOMPLETE), а НЕ зелёный PASS. Это — НЕ live evidence (BLOCKED отдельно).
