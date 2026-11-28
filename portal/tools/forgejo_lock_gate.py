@@ -468,26 +468,79 @@ def _parse_sigstore_json(path, label):
 
 
 # ---------------------------------------------------------------------------
-# Readable X.509 / public-key material (review #172 item 1)
+# Readable X.509 / public-key material (review #172 item 1, reworked by #174)
 # ---------------------------------------------------------------------------
 # The Sigstore trusted root stores crypto material as ``rawBytes`` = base64 DER.
-# A non-empty string is NOT enough: the exact SHA only fixes the TRANSMITTED
-# bytes, so an unreadable certificate / public key at the correct digest must
-# still be refused BEFORE any push/sign. The pinned loader (cosign
-# ``root.NewTrustedRootFromPath``) parses these DER structures — a garbage
-# certificate is refused with "x509: malformed certificate" and a garbage tlog
-# key with "failed to parse public key". These helpers perform the SAME
-# structural parse in pure Python (no network, no signing, no extra deps), so a
-# structurally-correct root with an unreadable cert/key is rejected fail-closed
-# even when its SHA-256 matches the pin.
+# A non-empty string is NOT enough, and a SKELETON tag check is NOT enough: the
+# exact SHA only fixes the TRANSMITTED bytes, so an unreadable certificate /
+# public key at the correct digest must still be refused BEFORE any push/sign.
+# The pinned loader (cosign ``root.NewTrustedRootFromPath`` -> Go crypto/x509)
+# performs a FULL DER parse — a truncated certificate is refused with
+# "x509: malformed certificate" and a garbage tlog key with "failed to parse
+# public key". These helpers reproduce that parse in pure Python (no network,
+# no signing, no extra deps): the WHOLE certificate (tbsCertificate AND the
+# outer signature fields) and the WHOLE SubjectPublicKeyInfo (algorithm OID +
+# parameters + the DECODED key content) are parsed to the end, so a
+# structurally-correct root whose cert/key only looks right at the outer tags
+# is rejected fail-closed even when its SHA-256 matches the pin.
+
+
+# DER universal tag numbers used by the X.509 / SPKI parser.
+_TAG_INTEGER = 0x02
+_TAG_BIT_STRING = 0x03
+_TAG_OCTET_STRING = 0x04
+_TAG_NULL = 0x05
+_TAG_OID = 0x06
+_TAG_SEQUENCE = 0x30
+_TAG_SET = 0x31
+_TAG_UTC_TIME = 0x17
+_TAG_GENERALIZED_TIME = 0x18
+
+# Algorithm / named-curve object identifiers.
+_OID_EC_PUBLIC_KEY = "1.2.840.10045.2.1"
+_OID_RSA_ENCRYPTION = "1.2.840.113549.1.1.1"
+_OID_ED25519 = "1.3.101.112"
+# named curve OID -> (curve name, field size in bytes).
+_OID_EC_CURVES = {
+    "1.2.840.10045.3.1.7": ("P-256", 32),
+    "1.3.132.0.33": ("P-224", 28),
+    "1.3.132.0.34": ("P-384", 48),
+    "1.3.132.0.35": ("P-521", 66),
+}
+# short-Weierstrass curve parameters (y^2 = x^3 + ax + b mod p) for the on-curve
+# check the Go loader performs (elliptic.Unmarshal). ``a`` is -3 (== p - 3) for
+# every NIST P-curve.
+_EC_CURVE_PARAMS = {
+    "P-256": {
+        "p": 0xffffffff00000001000000000000000000000000ffffffffffffffffffffffff,
+        "b": 0x5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604b,
+    },
+    "P-384": {
+        "p": 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeffffffff0000000000000000ffffffff,
+        "b": 0xb3312fa7e23ee7e4988e056be3f82d19181d9c6efe8141120314088f5013875ac656398d8a2ed19d2a85c8edd3ec2aef,
+    },
+    "P-521": {
+        "p": 0x01ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff,
+        "b": 0x0051953eb9618e1c9a1f929a21a0b68540eea2da725b99b315f3b8b489918ef109e156193951ec7e937b1652c0bd3bb1bf073573df883d2c34f1ef451fd46b503f00,
+    },
+    "P-224": {
+        "p": 0xffffffffffffffffffffffffffffffff000000000000000000000001,
+        "b": 0xb4050a850c04b3abf54132565044b0b7d7bfd8ba270b39432355ffb4,
+    },
+}
+
+
+class _DerError(ValueError):
+    """A DER structure is malformed (truncated / non-DER / invalid)."""
 
 
 def _der_read_tlv(data, off):
     """(tag, value_bytes, next_offset) for one DER TLV at ``off``.
 
-    Raises ValueError on any truncation or a non-DER (indefinite) length."""
+    Strict DER: definite lengths only, minimal length encoding. Raises
+    ``_DerError`` (a ValueError) on any truncation or non-DER form."""
     if off + 2 > len(data):
-        raise ValueError("truncated")
+        raise _DerError("truncated header")
     tag = data[off]
     off += 1
     length = data[off]
@@ -495,67 +548,324 @@ def _der_read_tlv(data, off):
     if length & 0x80:
         n = length & 0x7F
         if n == 0:
-            raise ValueError("indefinite length is not DER")
+            raise _DerError("indefinite length is not DER")
+        if n > 8:
+            raise _DerError("length too large")
         if off + n > len(data):
-            raise ValueError("truncated long-form length")
+            raise _DerError("truncated long-form length")
         length = int.from_bytes(data[off:off + n], "big")
+        if length < 0x80:
+            raise _DerError("non-minimal long-form length")
         off += n
     if off + length > len(data):
-        raise ValueError("truncated value")
+        raise _DerError("truncated value")
     return tag, data[off:off + length], off + length
 
 
-def _is_readable_x509_certificate(der):
-    """True only for a DER X.509 certificate skeleton (a real, readable cert).
+def _decode_oid(oid_bytes):
+    """Dotted-string OBJECT IDENTIFIER from its DER contents, or _DerError."""
+    if not oid_bytes:
+        raise _DerError("empty OID")
+    first = oid_bytes[0]
+    if first < 40:
+        arcs = [0, first]
+    elif first < 80:
+        arcs = [1, first - 40]
+    else:
+        arcs = [2, first - 80]
+    value = 0
+    pending = False
+    for byte in oid_bytes[1:]:
+        value = (value << 7) | (byte & 0x7F)
+        if byte & 0x80:
+            pending = True
+        else:
+            arcs.append(value)
+            value = 0
+            pending = False
+    if pending:
+        raise _DerError("truncated OID sub-identifier")
+    return ".".join(str(a) for a in arcs)
 
-    Verifies the outer SEQUENCE wraps a tbsCertificate SEQUENCE whose leading
-    elements are [0] (optional version) + INTEGER (serial) + five SEQUENCEs
-    (signature / issuer / validity / subject / subjectPublicKeyInfo). Garbage
-    bytes (not DER, not a certificate skeleton) are refused."""
+
+def _parse_algorithm_identifier(alg_body):
+    """(oid, params_bytes) — parse the CONTENT of an AlgorithmIdentifier
+    SEQUENCE (OBJECT IDENTIFIER + optional parameters). _DerError if malformed."""
+    off = 0
+    oid_tag, oid_bytes, off = _der_read_tlv(alg_body, off)
+    if oid_tag != _TAG_OID:
+        raise _DerError("algorithm identifier OID missing")
+    oid = _decode_oid(oid_bytes)
+    params = b""
+    if off < len(alg_body):
+        _, _, end = _der_read_tlv(alg_body, off)
+        if end != len(alg_body):
+            raise _DerError("trailing bytes after algorithm parameters")
+        params = alg_body[off:end]
+    return oid, params
+
+
+def _decode_ec_point(curve_name, size, point):
+    """Decode a P-* ECPoint (uncompressed/compressed) and verify it is ON the
+    curve (the Go loader's elliptic.Unmarshal check). _DerError otherwise."""
+    if not point:
+        raise _DerError("empty EC point")
+    p = _EC_CURVE_PARAMS[curve_name]["p"]
+    b = _EC_CURVE_PARAMS[curve_name]["b"]
+    a = p - 3
+    tag = point[0]
+    if tag == 0x04:  # uncompressed
+        if len(point) != 1 + 2 * size:
+            raise _DerError("invalid uncompressed EC point length")
+        x = int.from_bytes(point[1:1 + size], "big")
+        y = int.from_bytes(point[1 + size:], "big")
+    elif tag in (0x02, 0x03):  # compressed
+        if len(point) != 1 + size:
+            raise _DerError("invalid compressed EC point length")
+        x = int.from_bytes(point[1:], "big")
+        rhs = (pow(x, 3, p) + a * x + b) % p
+        # every NIST P-curve has p == 3 (mod 4), so y = rhs^((p+1)//4).
+        y = pow(rhs, (p + 1) // 4, p)
+        if (y * y) % p != rhs:
+            raise _DerError("compressed EC point not on curve")
+        if (y & 1) != (tag & 1):
+            y = p - y
+    else:
+        raise _DerError("invalid EC point encoding")
+    if (y * y - (x * x * x + a * x + b)) % p != 0:
+        raise _DerError("EC point not on curve")
+    return x, y
+
+
+def _decode_rsa_public_key(key):
+    """Parse an RSAPublicKey (SEQUENCE of modulus + publicExponent INTEGERs)."""
+    tag, body, nxt = _der_read_tlv(key, 0)
+    if tag != _TAG_SEQUENCE or nxt != len(key):
+        raise _DerError("RSA public key is not a SEQUENCE")
+    off = 0
+    m_tag, m, off = _der_read_tlv(body, off)
+    if m_tag != _TAG_INTEGER or not m or m[0] & 0x80:
+        raise _DerError("RSA modulus is not a positive INTEGER")
+    e_tag, e, off = _der_read_tlv(body, off)
+    if e_tag != _TAG_INTEGER or not e or e[0] & 0x80:
+        raise _DerError("RSA public exponent is not a positive INTEGER")
+    if off != len(body):
+        raise _DerError("trailing bytes in RSA public key")
+
+
+def _parse_spki(spki_body):
+    """Fully decode the CONTENT of a SubjectPublicKeyInfo SEQUENCE: algorithm
+    OID + parameters + the DECODED subjectPublicKey BIT STRING content (EC point
+    on the curve / RSA modulus+exponent / Ed25519 raw key). _DerError if the
+    structure is partial or the key material does not decode."""
+    off = 0
+    alg_tag, alg_body, off = _der_read_tlv(spki_body, off)
+    if alg_tag != _TAG_SEQUENCE:
+        raise _DerError("SPKI algorithm is not a SEQUENCE")
+    oid, params = _parse_algorithm_identifier(alg_body)
+    bit_tag, bit, off = _der_read_tlv(spki_body, off)
+    if bit_tag != _TAG_BIT_STRING:
+        raise _DerError("SPKI subjectPublicKey is not a BIT STRING")
+    if off != len(spki_body):
+        raise _DerError("trailing bytes after SPKI subjectPublicKey")
+    if not bit:
+        raise _DerError("SPKI subjectPublicKey is empty")
+    if bit[0] != 0:
+        raise _DerError("SPKI subjectPublicKey has non-zero unused bits")
+    key = bit[1:]
+    if not key:
+        raise _DerError("SPKI subjectPublicKey has no key material")
+    if oid == _OID_EC_PUBLIC_KEY:
+        if not params:
+            raise _DerError("EC key missing curve parameters")
+        p_tag, p_body, p_end = _der_read_tlv(params, 0)
+        if p_tag != _TAG_OID or p_end != len(params):
+            raise _DerError("EC key curve parameters are not an OID")
+        curve_oid = _decode_oid(p_body)
+        if curve_oid not in _OID_EC_CURVES:
+            raise _DerError("EC key uses an unsupported curve")
+        _decode_ec_point(_OID_EC_CURVES[curve_oid][0], _OID_EC_CURVES[curve_oid][1], key)
+    elif oid == _OID_RSA_ENCRYPTION:
+        if params:
+            p_tag, p_body, p_end = _der_read_tlv(params, 0)
+            if p_tag != _TAG_NULL or p_body or p_end != len(params):
+                raise _DerError("RSA key parameters are not NULL")
+        _decode_rsa_public_key(key)
+    elif oid == _OID_ED25519:
+        if params:
+            raise _DerError("Ed25519 key must not carry parameters")
+        if len(key) != 32:
+            raise _DerError("Ed25519 key must be 32 bytes")
+    else:
+        raise _DerError("unsupported public key algorithm: %s" % oid)
+    return oid
+
+
+def _parse_spki_tlv(spki_der):
+    """Fully decode a DER SubjectPublicKeyInfo (outer SEQUENCE + _parse_spki)."""
+    tag, body, nxt = _der_read_tlv(spki_der, 0)
+    if tag != _TAG_SEQUENCE or nxt != len(spki_der):
+        raise _DerError("SubjectPublicKeyInfo is not a SEQUENCE")
+    _parse_spki(body)
+
+
+def _parse_name(name_body):
+    """Validate an X.509 Name (RDNSequence: SEQUENCE OF SET OF SEQUENCE{OID,
+    value}) CONTENT and return the number of RDNs. _DerError if malformed."""
+    count = 0
+    off = 0
+    while off < len(name_body):
+        rdn_tag, rdn, off = _der_read_tlv(name_body, off)
+        if rdn_tag != _TAG_SET:
+            raise _DerError("Name RDN is not a SET")
+        roff = 0
+        attrs = 0
+        while roff < len(rdn):
+            attr_tag, attr, roff = _der_read_tlv(rdn, roff)
+            if attr_tag != _TAG_SEQUENCE:
+                raise _DerError("Name attribute is not a SEQUENCE")
+            aoff = 0
+            type_tag, type_bytes, aoff = _der_read_tlv(attr, aoff)
+            if type_tag != _TAG_OID:
+                raise _DerError("Name attribute type is not an OID")
+            _decode_oid(type_bytes)
+            if aoff >= len(attr):
+                raise _DerError("Name attribute value missing")
+            _, _, aoff = _der_read_tlv(attr, aoff)
+            if aoff != len(attr):
+                raise _DerError("trailing bytes in Name attribute")
+            attrs += 1
+        if attrs == 0:
+            raise _DerError("empty Name RDN")
+        count += 1
+    return count
+
+
+def _parse_validity(val_body):
+    """Parse a Validity CONTENT (SEQUENCE of notBefore + notAfter Time)."""
+    off = 0
+    for _ in range(2):
+        t_tag, t_val, off = _der_read_tlv(val_body, off)
+        if t_tag not in (_TAG_UTC_TIME, _TAG_GENERALIZED_TIME) or not t_val:
+            raise _DerError("invalid validity time")
+    if off != len(val_body):
+        raise _DerError("trailing bytes in validity")
+
+
+def _is_readable_x509_certificate(der):
+    """True only for a FULLY-parseable DER X.509 certificate.
+
+    Reproduces the Go x509.ParseCertificate parse to the END: the outer SEQUENCE
+    must contain exactly tbsCertificate + signatureAlgorithm + signatureValue;
+    the tbsCertificate must parse fully (version / serial / inner signature /
+    issuer / validity / subject / SPKI / optional extensions); the SPKI inside
+    the certificate is fully decoded (algorithm + key content); and the outer
+    signatureAlgorithm and signatureValue are parsed. Garbage, truncated, or
+    partially-readable DER is refused."""
     try:
         tag, body, nxt = _der_read_tlv(der, 0)
-        if tag != 0x30 or nxt != len(der):
+        if tag != _TAG_SEQUENCE or nxt != len(der):
             return False
         off = 0
+        # 1) tbsCertificate
         tbs_tag, tbs, off = _der_read_tlv(body, off)
-        if tbs_tag != 0x30:
+        if tbs_tag != _TAG_SEQUENCE:
             return False
         toff = 0
-        first, _, after = _der_read_tlv(tbs, toff)
-        if first == 0xA0:  # [0] EXPLICIT version (v3 certs)
-            toff = after
-        serial, _, toff = _der_read_tlv(tbs, toff)
-        if serial != 0x02:  # serialNumber INTEGER
-            return False
-        for _ in range(5):  # signature / issuer / validity / subject / SPKI
-            elem, _, toff = _der_read_tlv(tbs, toff)
-            if elem != 0x30:
+        first_tag, first_val, after = _der_read_tlv(tbs, toff)
+        if first_tag == 0xA0:  # [0] EXPLICIT version (v3)
+            v_tag, _, v_end = _der_read_tlv(first_val, 0)
+            if v_tag != _TAG_INTEGER or v_end != len(first_val):
                 return False
+            toff = after
+        serial_tag, serial_val, toff = _der_read_tlv(tbs, toff)
+        if serial_tag != _TAG_INTEGER or not serial_val:
+            return False
+        # signature (inner AlgorithmIdentifier)
+        sig_tag, sig_body, toff = _der_read_tlv(tbs, toff)
+        if sig_tag != _TAG_SEQUENCE:
+            return False
+        _parse_algorithm_identifier(sig_body)
+        # issuer (non-empty Name)
+        iss_tag, iss_body, toff = _der_read_tlv(tbs, toff)
+        if iss_tag != _TAG_SEQUENCE:
+            return False
+        if _parse_name(iss_body) == 0:
+            return False
+        # validity
+        val_tag, val_body, toff = _der_read_tlv(tbs, toff)
+        if val_tag != _TAG_SEQUENCE:
+            return False
+        _parse_validity(val_body)
+        # subject (Name, may be empty)
+        sub_tag, sub_body, toff = _der_read_tlv(tbs, toff)
+        if sub_tag != _TAG_SEQUENCE:
+            return False
+        _parse_name(sub_body)
+        # subjectPublicKeyInfo (fully decoded)
+        spki_tag, spki_body, toff = _der_read_tlv(tbs, toff)
+        if spki_tag != _TAG_SEQUENCE:
+            return False
+        _parse_spki(spki_body)
+        # optional [1]/[2] unique IDs and [3] extensions
+        while toff < len(tbs):
+            ext_tag, ext_val, toff = _der_read_tlv(tbs, toff)
+            if ext_tag == 0xA3:  # [3] EXPLICIT extensions
+                x_tag, x_body, x_end = _der_read_tlv(ext_val, 0)
+                if x_tag != _TAG_SEQUENCE or x_end != len(ext_val):
+                    return False
+                xoff = 0
+                while xoff < len(x_body):
+                    e_tag, e_body, xoff = _der_read_tlv(x_body, xoff)
+                    if e_tag != _TAG_SEQUENCE:
+                        return False
+                    eoff = 0
+                    oid_tag, oid_bytes, eoff = _der_read_tlv(e_body, eoff)
+                    if oid_tag != _TAG_OID:
+                        return False
+                    _decode_oid(oid_bytes)
+                    if eoff < len(e_body):
+                        n_tag, n_val, n_end = _der_read_tlv(e_body, eoff)
+                        if n_tag == 0x01:  # critical BOOLEAN
+                            eoff = n_end
+                            v_tag, _, eoff = _der_read_tlv(e_body, eoff)
+                            if v_tag != _TAG_OCTET_STRING:
+                                return False
+                        else:
+                            if n_tag != _TAG_OCTET_STRING:
+                                return False
+                            eoff = n_end
+                    if eoff != len(e_body):
+                        return False
+            elif ext_tag in (0x81, 0x82):  # [1]/[2] IMPLICIT unique IDs
+                pass
+            else:
+                return False
+        # 2) signatureAlgorithm (outer)
+        sa_tag, sa_body, off = _der_read_tlv(body, off)
+        if sa_tag != _TAG_SEQUENCE:
+            return False
+        _parse_algorithm_identifier(sa_body)
+        # 3) signatureValue (outer, non-empty BIT STRING)
+        sv_tag, sv, off = _der_read_tlv(body, off)
+        if sv_tag != _TAG_BIT_STRING or not sv:
+            return False
+        if sv[0] != 0 or not sv[1:]:
+            return False
+        if off != len(body):
+            return False
         return True
     except (ValueError, IndexError):
         return False
 
 
 def _is_readable_public_key(der):
-    """True only for a DER SubjectPublicKeyInfo skeleton (a real, readable key).
-
-    Verifies the outer SEQUENCE wraps an AlgorithmIdentifier SEQUENCE (whose
-    first element is an OID) followed by a non-empty subjectPublicKey BIT
-    STRING."""
+    """True only for a FULLY-decoded DER SubjectPublicKeyInfo (a real, readable
+    key): the algorithm OID and its parameters AND the subjectPublicKey BIT
+    STRING content (EC point on the curve / RSA modulus+exponent / Ed25519 raw
+    key) are all decoded. Garbage or partially-readable DER is refused."""
     try:
-        tag, body, nxt = _der_read_tlv(der, 0)
-        if tag != 0x30 or nxt != len(der):
-            return False
-        off = 0
-        alg_tag, alg, off = _der_read_tlv(body, off)
-        if alg_tag != 0x30:
-            return False
-        oid_tag, _, _ = _der_read_tlv(alg, 0)
-        if oid_tag != 0x06:
-            return False
-        bit_tag, bit, _ = _der_read_tlv(body, off)
-        if bit_tag != 0x03 or not bit:
-            return False
+        _parse_spki_tlv(der)
         return True
     except (ValueError, IndexError):
         return False
@@ -599,17 +909,26 @@ def _validate_signing_config(sc, fulcio_url, rekor_url, oidc_issuer):
     tlog = sc.get("rekorTlogUrls")
     if not isinstance(tlog, list) or len(tlog) != 1:
         return False, "keyless trust: signing config rekorTlogUrls must list exactly one tlog"
-    # review #172 item 1: the agreed signing config may carry ONLY the three
-    # approved private services (Fulcio / OIDC / Rekor). ANY additional service
-    # — e.g. a Timestamp Authority via a non-empty ``tsaUrls``, or a non-empty
-    # ``tsaConfig`` selector — is unapproved and refused fail-closed even when
-    # the digest matches the pin (the private chain uses no TSA).
-    tsa = sc.get("tsaUrls")
-    if isinstance(tsa, list) and tsa:
-        return False, "keyless trust: signing config specifies an unapproved additional service (TSA)"
-    tsa_cfg = sc.get("tsaConfig")
-    if isinstance(tsa_cfg, dict) and tsa_cfg and tsa_cfg.get("selector"):
-        return False, "keyless trust: signing config selects an unapproved additional service (TSA selector)"
+    # review #172 item 1 (reworked by #174): the agreed signing config may carry
+    # ONLY the three approved private services (Fulcio / OIDC / Rekor). ANY
+    # additional service — e.g. a Timestamp Authority via a non-empty ``tsaUrls``
+    # or a non-empty ``tsaConfig`` selector — is unapproved and refused
+    # fail-closed even when the digest matches the pin. review #174 item 3: for a
+    # PRESENT field the TYPE is checked BEFORE the policy — a ``tsaUrls`` that is
+    # not a list (e.g. a bare URL string) and a ``tsaConfig`` that is not an
+    # object are refused as wrong-type, not silently accepted.
+    if "tsaUrls" in sc and sc["tsaUrls"] is not None:
+        tsa = sc["tsaUrls"]
+        if not isinstance(tsa, list):
+            return False, "keyless trust: signing config tsaUrls is not a list (wrong type)"
+        if tsa:
+            return False, "keyless trust: signing config specifies an unapproved additional service (TSA)"
+    if "tsaConfig" in sc and sc["tsaConfig"] is not None:
+        tsa_cfg = sc["tsaConfig"]
+        if not isinstance(tsa_cfg, dict):
+            return False, "keyless trust: signing config tsaConfig is not an object (wrong type)"
+        if tsa_cfg.get("selector"):
+            return False, "keyless trust: signing config selects an unapproved additional service (TSA selector)"
     if not isinstance(ca[0], dict) or ca[0].get("url") != fulcio_url:
         return False, "keyless trust: signing config Fulcio URL is not the approved private origin"
     if not isinstance(oidc[0], dict) or oidc[0].get("url") != oidc_issuer:
@@ -621,43 +940,55 @@ def _validate_signing_config(sc, fulcio_url, rekor_url, oidc_issuer):
 
 def _validate_trusted_root(tr, fulcio_url, rekor_url):
     """(ok, reason). The pinned trusted root must be a USABLE Sigstore
-    TrustedRoot: trustedroot v0.1 mediaType, at least one tlog with a public
-    key, at least one certificate authority with a non-empty cert chain, and
-    every CA URI / tlog baseUrl bound to the approved private origin."""
+    TrustedRoot: trustedroot v0.1 mediaType, at least one tlog with a readable
+    public key, EVERY certificate authority with a non-empty, fully-readable
+    cert chain, and every CA URI / tlog baseUrl bound to the approved private
+    origin (no unapproved additional service, no wrong-typed field)."""
     if tr.get("mediaType") != TRUSTED_ROOT_MEDIA_TYPE:
         return False, "keyless trust: trusted root mediaType not trustedroot v0.1"
     cas = tr.get("certificateAuthorities")
     if not isinstance(cas, list) or not cas:
         return False, "keyless trust: trusted root has no certificate authority (unusable)"
-    usable_ca = False
+    # review #174 item 2: the requirement applies to EVERY passed chain — a
+    # usable_ca flag ("at least one readable chain") let an empty or unreadable
+    # NEIGHBORING chain of the same origin pass. Each CA entry must be a dict
+    # with a non-empty certChain whose EVERY certificate rawBytes is a READABLE
+    # X.509 certificate; any malformed / empty / unreadable chain fails the WHOLE
+    # root, regardless of its neighbours.
     for ca in cas:
         if not isinstance(ca, dict):
-            continue
+            return False, "keyless trust: trusted root has a malformed certificate authority entry"
         if ca.get("uri") != fulcio_url:
             return False, "keyless trust: trusted root CA URI is not the approved private Fulcio origin"
-        chain = ca.get("certChain") or {}
-        certs = chain.get("certificates") if isinstance(chain, dict) else None
+        chain = ca.get("certChain")
+        if not isinstance(chain, dict):
+            return False, "keyless trust: trusted root CA certChain is not an object (unfit)"
+        certs = chain.get("certificates")
         if not (isinstance(certs, list) and certs):
-            continue
-        # review #172 item 1: every certificate rawBytes must be a READABLE
-        # X.509 certificate (base64 DER), not merely a non-empty string. The
-        # SHA-256 pin fixes the transmitted bytes, so an unreadable certificate
-        # at the correct digest must still be refused BEFORE any push/sign.
-        if all(isinstance(c, dict) and _readable_cert_bytes(c.get("rawBytes"))
-               for c in certs):
-            usable_ca = True
-    if not usable_ca:
-        return False, "keyless trust: trusted root has no readable certificate chain (unfit)"
+            return False, "keyless trust: trusted root CA has no readable certificate chain (unfit)"
+        # review #172 item 1 (reworked by #174): every certificate rawBytes must
+        # be a FULLY-parseable X.509 certificate (base64 DER), not merely a
+        # non-empty string or a DER skeleton. The SHA-256 pin fixes the
+        # transmitted bytes, so an unreadable certificate at the correct digest
+        # must still be refused BEFORE any push/sign.
+        for c in certs:
+            if not isinstance(c, dict) or not _readable_cert_bytes(c.get("rawBytes")):
+                return False, "keyless trust: trusted root CA certificate is not a readable certificate (unfit)"
     tlogs = tr.get("tlogs")
     if not isinstance(tlogs, list) or not tlogs:
         return False, "keyless trust: trusted root has no transparency log (unusable)"
     # review #172 item 1: forbid unapproved ADDITIONAL services in the trusted
     # root too — a non-empty ctlogs (CT log) or timestampAuthorities (TSA) list
-    # carries services the private chain does not approve.
+    # carries services the private chain does not approve. review #174 item 3:
+    # for a PRESENT field the TYPE is checked BEFORE the policy — a non-list
+    # (e.g. a bare string / object) is refused as wrong-type, not accepted.
     for label, key in (("CT log", "ctlogs"), ("timestamp authority", "timestampAuthorities")):
-        extra = tr.get(key)
-        if isinstance(extra, list) and extra:
-            return False, "keyless trust: trusted root carries an unapproved additional service (%s)" % label
+        if key in tr and tr[key] is not None:
+            extra = tr[key]
+            if not isinstance(extra, list):
+                return False, "keyless trust: trusted root %s is not a list (wrong type)" % key
+            if extra:
+                return False, "keyless trust: trusted root carries an unapproved additional service (%s)" % label
     for tl in tlogs:
         if not isinstance(tl, dict) or tl.get("baseUrl") != rekor_url:
             return False, "keyless trust: trusted root tlog baseUrl is not the approved private Rekor origin"

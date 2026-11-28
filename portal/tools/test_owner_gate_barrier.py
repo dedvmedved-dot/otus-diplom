@@ -549,6 +549,110 @@ class TestKeylessTrustConfig(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("additional service", reason)
 
+    # --- review #174: partial DER, mixed chains, wrong types ------------------
+
+    def test_partially_readable_certificate_rejected(self):
+        # A certificate-shaped DER the OLD tag-only check ACCEPTED (a tbs
+        # skeleton with serial + five SEQUENCEs) but which is NOT a full
+        # certificate — the outer signatureAlgorithm / signatureValue are
+        # MISSING. The full (Go-x509-compatible) parser must refuse it even at
+        # the correct digest.
+        tr = fixtures.make_trusted_root()
+        tr["certificateAuthorities"][0]["certChain"]["certificates"][0]["rawBytes"] = (
+            fixtures._PARTIAL_CERT_B64)
+        tr_path, tr_sha = self._write(tr)
+        ok, reason = self._check(tr=tr_path, tr_sha=tr_sha)
+        self.assertFalse(ok)
+        self.assertIn("readable certificate", reason)
+
+    def test_partially_readable_public_key_rejected(self):
+        # An SPKI the OLD tag-only check ACCEPTED (AlgorithmIdentifier OID + a
+        # non-empty BIT STRING) but which does NOT fully decode — the EC
+        # id-ecPublicKey algorithm is missing its named-curve parameters. The
+        # full parser must refuse it (algorithm not fully decoded).
+        tr = fixtures.make_trusted_root()
+        tr["tlogs"][0]["publicKey"]["rawBytes"] = fixtures._PARTIAL_KEY_NO_CURVE_B64
+        tr_path, tr_sha = self._write(tr)
+        ok, reason = self._check(tr=tr_path, tr_sha=tr_sha)
+        self.assertFalse(ok)
+        self.assertIn("readable", reason)
+
+    def test_off_curve_public_key_rejected(self):
+        # An SPKI with a full EC P-256 algorithm + curve but an OFF-CURVE point —
+        # the key CONTENT does not decode (Go elliptic.Unmarshal rejects it). The
+        # OLD check (BIT STRING non-empty) accepted it; the full parser refuses.
+        tr = fixtures.make_trusted_root()
+        tr["tlogs"][0]["publicKey"]["rawBytes"] = fixtures._PARTIAL_KEY_OFF_CURVE_B64
+        tr_path, tr_sha = self._write(tr)
+        ok, reason = self._check(tr=tr_path, tr_sha=tr_sha)
+        self.assertFalse(ok)
+        self.assertIn("readable", reason)
+
+    def test_mixed_chain_readable_then_unreadable_rejected(self):
+        # review #174 item 2: EVERY CA chain must be usable — a READABLE first CA
+        # does not mask an unreadable SECOND CA of the same origin.
+        tr = fixtures.make_trusted_root()
+        second = dict(tr["certificateAuthorities"][0])
+        second["certChain"] = {"certificates": [{"rawBytes": "bm90LWEtcGVtLWdhcmJhZ2U="}]}
+        tr["certificateAuthorities"].append(second)
+        tr_path, tr_sha = self._write(tr)
+        ok, reason = self._check(tr=tr_path, tr_sha=tr_sha)
+        self.assertFalse(ok)
+        self.assertIn("readable certificate", reason)
+
+    def test_mixed_chain_unreadable_then_readable_rejected(self):
+        # The reverse order: an unreadable FIRST CA must fail the whole root even
+        # when the SECOND CA is readable.
+        tr = fixtures.make_trusted_root()
+        good = dict(tr["certificateAuthorities"][0])
+        bad = dict(good)
+        bad["certChain"] = {"certificates": [{"rawBytes": "bm90LWEtcGVtLWdhcmJhZ2U="}]}
+        tr["certificateAuthorities"] = [bad, good]
+        tr_path, tr_sha = self._write(tr)
+        ok, reason = self._check(tr=tr_path, tr_sha=tr_sha)
+        self.assertFalse(ok)
+        self.assertIn("readable certificate", reason)
+
+    def test_signing_config_tsa_urls_wrong_type_rejected(self):
+        # review #174 item 3: a PRESENT tsaUrls of the WRONG TYPE (a bare URL
+        # string, not a list) must be refused before the TSA policy applies.
+        sc = fixtures.make_signing_config()
+        sc["tsaUrls"] = "https://tsa.evil.example"
+        sc_path, sc_sha = self._write(sc)
+        ok, reason = self._check(sc=sc_path, sc_sha=sc_sha)
+        self.assertFalse(ok)
+        self.assertIn("wrong type", reason)
+
+    def test_signing_config_tsa_config_wrong_type_rejected(self):
+        # A PRESENT tsaConfig of the WRONG TYPE (a string, not an object) must be
+        # refused — the old isinstance(dict) check silently accepted it.
+        sc = fixtures.make_signing_config()
+        sc["tsaConfig"] = "https://tsa.evil.example"
+        sc_path, sc_sha = self._write(sc)
+        ok, reason = self._check(sc=sc_path, sc_sha=sc_sha)
+        self.assertFalse(ok)
+        self.assertIn("wrong type", reason)
+
+    def test_trusted_root_ctlogs_wrong_type_rejected(self):
+        # A PRESENT ctlogs of the WRONG TYPE (an object, not a list) must be
+        # refused before the CT-log policy applies.
+        tr = fixtures.make_trusted_root()
+        tr["ctlogs"] = {"uri": "https://ct.evil.example"}
+        tr_path, tr_sha = self._write(tr)
+        ok, reason = self._check(tr=tr_path, tr_sha=tr_sha)
+        self.assertFalse(ok)
+        self.assertIn("wrong type", reason)
+
+    def test_trusted_root_timestamp_authorities_wrong_type_rejected(self):
+        # A PRESENT timestampAuthorities of the WRONG TYPE (a bare string, not a
+        # list) must be refused.
+        tr = fixtures.make_trusted_root()
+        tr["timestampAuthorities"] = "https://tsa.evil.example"
+        tr_path, tr_sha = self._write(tr)
+        ok, reason = self._check(tr=tr_path, tr_sha=tr_sha)
+        self.assertFalse(ok)
+        self.assertIn("wrong type", reason)
+
 
 class TestSpdxAttestation(unittest.TestCase):
     """review #103 item 2: the SPDX (spdxjson) attestation must carry a SIGNED

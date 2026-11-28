@@ -95,3 +95,29 @@ def make_trusted_root(fulcio_url=APPROVED_FULCIO_URL, rekor_url=APPROVED_REKOR_U
         "ctlogs": [],
         "timestampAuthorities": [],
     }
+
+
+# ---------------------------------------------------------------------------
+# review #174: partially-readable DER negatives (the OLD skeleton/tag-only check
+# accepted all three; the FULL parse in forgejo_lock_gate.py must refuse them).
+# ---------------------------------------------------------------------------
+# 1. A certificate-shaped DER whose outer SEQUENCE wraps ONLY a tbsCertificate
+#    skeleton (version + serial + five empty SEQUENCEs) — the outer
+#    signatureAlgorithm and signatureValue are MISSING. Go x509 rejects it
+#    ("x509: malformed certificate"); the old tag check returned True.
+_PARTIAL_CERT_B64 = "MBQwEqADAgECAgEBMAAwADAAMAAwAA=="
+# 2. An SPKI whose AlgorithmIdentifier carries the id-ecPublicKey OID but NO
+#    named-curve parameters — the algorithm is only half-decoded. Go
+#    x509.ParsePKIXPublicKey rejects it; the old tag check returned True.
+_PARTIAL_KEY_NO_CURVE_B64 = (
+    "ME8wCQYHKoZIzj0CAQNCAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+)
+# 3. An SPKI with a full EC P-256 algorithm + curve but an OFF-CURVE point
+#    (0x04 + 64 × 0xff) — the key CONTENT does not decode to a valid point.
+#    Go elliptic.Unmarshal rejects it ("invalid elliptic curve point"); the old
+#    tag check (BIT STRING non-empty) returned True.
+_PARTIAL_KEY_OFF_CURVE_B64 = (
+    "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE//////////////////////////////////"
+    "///////////////////////////////////////////////////w=="
+)
