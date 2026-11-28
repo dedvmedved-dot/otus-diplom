@@ -1,0 +1,36 @@
+# Rollback residue check — offline verification (review-191 п.3)
+
+Канонический скрипт: manifests/sigstore/rollback-residue-check.sh (§7 rollback.md)
+Инвентаризация: manifests/sigstore/rollback-inventory.sh (ЕДИНСТВЕННЫЙ источник,
+подключается через `.` и §3, и скриптом §7).
+
+Воспроизводимо: python3 manifests/sigstore/offline_verify.py --chart-dir <scaffold>
+  --gate-path <forgejo_lock_gate.py>   (строки ROLLBACK в offline-verify.txt).
+
+## Сценарии kubectl-заглушки — ТОЧНЫЙ rc (review-191: фактический rc)
+
+  CLEAN           -> rc=0  RELEASE_RESIDUE=CLEAN
+  SINGLE_SECRET   -> rc=1  RELEASE_RESIDUE=PRESENT (secret/fulcio-server-secret)
+  LIST_ERROR      -> rc=2  RELEASE_RESIDUE=API_ERROR (deploy rc=2)
+  NAMED_GET_ERROR -> rc=2  RELEASE_RESIDUE=API_ERROR (secret/fulcio-root-key rc=2)
+
+## Чистый shell БЕЗ kubectl (PATH=/nonexistent) — НЕ CLEAN
+
+  NO_KUBECTL      -> rc=127  RELEASE_RESIDUE=API_ERROR (deploy rc=127)
+     (отсутствие kubectl даёт настоящий rc=127 и API_ERROR, а НЕ CLEAN/rc=0)
+
+## Документированные §3/§7 команды из чистого shell (env -i PATH=/nonexistent)
+
+  §3 (инвентаризация)  -> rc=1   INVENTORY API ERROR kind=deploy rc=127
+     (блок самодостаточен: `. manifests/sigstore/rollback-inventory.sh`; `exit`
+      не используется — флаг отказа через `test "$rc" -eq 0`)
+  §7 (подтверждение)   -> rc=127 RELEASE_RESIDUE=API_ERROR (deploy rc=127)
+     (блок вызывает канонический скрипт напрямую, без inline-копии)
+
+## Инварианты (review-189 п.3, сохранены)
+
+  - именованные Secret адресуются как `secret/<name>` (не голым именем);
+  - отсутствие проверяется через `--ignore-not-found -o name` (пустой stdout при
+    rc=0 -> отсутствует, непустой -> PRESENT, любой rc!=0 -> API_ERROR);
+  - stderr НЕ разбирается по подстроке `NotFound`;
+  - сохраняется НАСТОЯЩИЙ rc команды (не `$?` после `!`/`grep`).

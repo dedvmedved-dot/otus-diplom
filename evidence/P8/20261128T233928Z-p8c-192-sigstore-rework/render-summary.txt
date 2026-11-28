@@ -1,0 +1,62 @@
+# Helm render summary — scaffold v0.6.125, values.yaml (rework #192 / review-191)
+# v3.17.1+g980d8ac
+# chart digest sha256=2f6b5f4da8d699ad57d4ef9604f88026b65f2a239ed0dbd415fa5f48c19da1e6
+
+## Services (kind/namespace/name -> ports)
+  fulcio               ns=sigstore  ports: http:80->5555, grpc:5554->5554, 2112-tcp:2112->2112
+  rekor                ns=sigstore  ports: 3000-tcp:80->3000, 2112-tcp:2112->2112
+  rekor-redis          ns=sigstore  ports: 6379-tcp:6379->6379
+  trillian-logserver   ns=sigstore  ports: 8091-tcp:8091->8091, 8090-tcp:8090->8090
+  trillian-logsigner   ns=sigstore  ports: 8091-tcp:8091->8091
+  trillian-mysql       ns=sigstore  ports: 3306-tcp:3306->3306
+
+## Secret/config projections (Deployment volume -> source) BOUND to container mounts
+  volume fulcio-cert -> secret fulcio-server-secret items {'private': 'key.pem', 'cert': 'cert.pem'} ; container 'fulcio' mounts fulcio-cert at /var/run/fulcio-secrets
+  volume fulcio-config -> configMap fulcio-config ; container 'fulcio' mounts fulcio-config at /etc/fulcio-config
+  volume rekor-signer-volume -> secret rekor-signer items {'rekor.key': 'rekor.key'} ; container 'rekor-server' mounts at /var/run/rekor-signer
+  fulcio env PASSWORD -> secretKeyRef fulcio-server-secret key password: True
+
+## Container args (Fulcio / Rekor) — EXACT elements
+  fulcio:
+    serve
+    --port=5555
+    --grpc-port=5554
+    --ca=fileca
+    --fileca-key
+    /var/run/fulcio-secrets/key.pem
+    --fileca-cert
+    /var/run/fulcio-secrets/cert.pem
+    --fileca-key-passwd
+    $(PASSWORD)
+    --ct-log-url=
+    --config-path=/etc/fulcio-config/config.json
+  rekor:
+    serve
+    --trillian_log_server.address=trillian-logserver.sigstore
+    --trillian_log_server.port=8091
+    --trillian_log_server.sharding_config=/sharding/sharding-config.yaml
+    --redis_server.address=rekor-redis
+    --redis_server.port=6379
+    --rekor_server.address=0.0.0.0
+    --rekor_server.signer=/var/run/rekor-signer/rekor.key
+    --enable_retrieve_api=true
+    --trillian_log_server.tlog_id=$(TREE_ID)
+    --enable_attestation_storage
+    --attestation_storage_bucket=file:///var/run/attestations
+
+## Trillian endpoints (must be namespace sigstore, no trillian-system)
+  --trillian_log_server.address=trillian-logserver.sigstore (exact arg): True
+  --trillian_log_server.port=8091 (exact arg): True
+  Service trillian-logserver ns=sigstore port 8091: True
+  'trillian-system' present anywhere: False
+
+## createcerts / ctlog / tuf / tsa / namespaces
+  createcerts: (none)
+  ctlog/tuf/tsa resources: (none)
+  namespaces: sigstore
+
+## HTTPS / TLS route (STOP — must be absent from static wiring)
+  Service port 443 / name=https present: False
+  Ingress tls entries: (none)
+  => approved https://*.svc.cluster.local origins need TLS termination —
+     NOT provided, NOT verified offline/live. ARCHITECT DECISION REQUIRED.

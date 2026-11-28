@@ -1,6 +1,6 @@
 # Приватный Sigstore (Fulcio/Rekor/TUF) — пакет развёртывания
 
-Роль: engineer. Наряд: #190 (rework #184 по review-189.md). Статус: **подготовка**
+Роль: engineer. Наряд: #192 (rework #184 по review-191.md). Статус: **подготовка**
 (см. `docs/architecture/P8C_PRIVATE_SIGSTORE_TIER3_182.md`). Развёртывание и живое
 trust evidence — **BLOCKED** до admission с оператором по #162.
 
@@ -14,7 +14,8 @@ trust evidence — **BLOCKED** до admission с оператором по #162.
 | `trusted-root.json.example` | Структура `trustedroot v0.1` (публичные корни, плейсхолдеры байтов) |
 | `bootstrap.md` | Генерация корней (CA-профиль), изоляция root key, Rekor IDs, пиннинг (материалы vs env-пины) |
 | `rollback.md` | Процедура отката (fail-closed инвентаризация, CLEAN/PRESENT/API_ERROR, именованные объекты) |
-| `rollback-residue-check.sh` | Канонический скрипт §7 rollback.md (подтверждение отсутствия остатков), прогоняется офлайн-проверкой с kubectl-заглушкой |
+| `rollback-inventory.sh` | **Единственный** исполняемый источник inventory (RELEASE/NS/KUBECTL/LABEL/NAMED_SECRETS/NAMED_OBJECTS/INVENTORY_KINDS); подключается через `.` в §3 и §7 |
+| `rollback-residue-check.sh` | Канонический скрипт §7 rollback.md (подтверждение отсутствия остатков), прогоняется офлайн-проверкой с kubectl-заглушкой и в чистом shell |
 | `trust-verification.md` | Проверка доверия cosign v3.1.3 (парные sign/attest/verify + матрица P1/N1–N6; STOP по CT) |
 | `offline_verify.py` | Воспроизводимая офлайн-проверка пакета, включая прогон ЗАКРЕПЛЁННОГО гейта (см. ниже) |
 
@@ -111,16 +112,29 @@ SAN enforced на стороне верификации (точное равен
    private Fulcio origin`), N4b (PARSE: битый cert), N5 (POLICY: публичный
    origin), SHA-mismatch (AUTHENTICITY), чужой issuer (POLICY). N3 (выдача) —
    LIVE BLOCKED, офлайн не проверяется.
-4. `RENDER` — `helm template` закреплённого chart, разбор **по kind/name/namespace**:
-   имена Service == origins, порты 80→5555/3000, Secret-проекции
-   (`fulcio-server-secret` keys private/cert/password, `rekor-signer` key
-   rekor.key), args/mounts контейнеров, trillian в `sigstore`, НЕТ createcerts,
+4. `RENDER` — `helm template` закреплённого chart, разбор **по kind/namespace/name**:
+   имена Service == origins (fulcio/rekor в ns `sigstore`), порты 80→5555/3000,
+   Secret/config-проекции **связаны с конкретными volumes И контейнерами**
+   (`fulcio-cert`→secret `fulcio-server-secret` (private/cert) монтируется
+   контейнером `fulcio` в `/var/run/fulcio-secrets`; `fulcio-config`→configMap
+   `fulcio-config` монтируется в `/etc/fulcio-config`; `rekor-signer-volume`→secret
+   `rekor-signer` (rekor.key) монтируется контейнером `rekor-server` в
+   `/var/run/rekor-signer`), **точные** args (элементное равенство:
+   `--ct-log-url=` пустое, `--config-path=…`, `--rekor_server.signer=…`, ТОЧНЫЕ
+   Trillian-эндпоинты `--trillian_log_server.address=trillian-logserver.sigstore` и
+   `.port=8091`), trillian в `sigstore` (нет `trillian-system`), НЕТ createcerts,
    НЕТ ctlog/tsa/tuf, единый namespace. **HTTPS-маршрут — явный STOP** (порта
    443/TLS нет), отделён от статического wiring. **Без `--chart-dir` — SKIP.**
-5. `ROLLBACK` — прогон канонического `rollback-residue-check.sh` (§7 rollback.md)
-   с kubectl-заглушкой: CLEAN (rc=0), одиночный Secret без label (PRESENT, rc≠0),
-   ошибка list и ошибка именованного get (API_ERROR, rc≠0); Secret — `secret/<name>`.
-6. `SECRET_SCAN` — PEM/JWT/token отсутствуют.
+5. `RENDER_NEGATIVES` — три мутации рендера (удалить mount `rekor-signer-volume` у
+   `rekor-server`; удалить config-mount у `fulcio`; заменить `--ct-log-url=` на
+   `--ct-log-url=https://ct.invalid`) подаются в ТУ ЖЕ `_render_checks` — каждая
+   даёт FAIL ровно по целевому признаку (review-191).
+6. `ROLLBACK` — прогон канонического `rollback-residue-check.sh` (§7 rollback.md)
+   с kubectl-заглушкой: **точный rc** CLEAN=0 / одиночный Secret PRESENT=1 /
+   ошибки list и named-get API_ERROR=2; затем в чистом shell БЕЗ kubectl —
+   API_ERROR (rc=127, НЕ CLEAN); и документированные §3/§7 команды из чистого
+   shell по отдельности (без kubectl §3 → INVENTORY API ERROR, §7 → API_ERROR).
+7. `SECRET_SCAN` — PEM/JWT/token отсутствуют.
 
 Отсутствие `--chart-dir`/`--gate-path` даёт статус **SKIP** и ненулевой exit
 (INCOMPLETE), а НЕ зелёный PASS. Это — НЕ live evidence (BLOCKED отдельно).

@@ -9,18 +9,15 @@
 
 ## 0. Константы
 
-```sh
-RELEASE=sigstore
-NS=sigstore
-LABEL="app.kubernetes.io/instance=${RELEASE}"
-# ИМЕНОВАННЫЕ объекты (создаются bootstrap.md §4/§5): Secret — с типом `secret/`,
-# иначе `kubectl get "$obj"` трактует голое имя как ТИП ресурса (review-189 п.3).
-NAMED_SECRETS="secret/fulcio-server-secret secret/fulcio-root-key secret/rekor-signer"
-NAMED_OBJECTS="deploy/fulcio deploy/rekor svc/fulcio svc/rekor svc/trillian-logserver svc/trillian-logsigner svc/trillian-mysql"
-# Типы ресурсов для label-выборки — ОБЩИЕ для §3 и §7 (НЕ переопределять ниже;
-# §3 завершается `exit`, §7 выполняется в новом shell и берёт список отсюда).
-INVENTORY_KINDS="deploy statefulset svc ingress secret configmap pvc job sa role rolebinding"
-```
+ЕДИНСТВЕННЫЙ исполняемый источник инвентаризации — `manifests/sigstore/rollback-inventory.sh`
+(RELEASE, NS, KUBECTL, LABEL, NAMED_SECRETS, NAMED_OBJECTS, INVENTORY_KINDS). Его
+подключают через `.` (source) и §3, и канонический скрипт §7
+(`rollback-residue-check.sh`) — списки НЕ дублируются нигде ниже.
+
+- ИМЕНОВАННЫЕ объекты (создаются bootstrap.md §4/§5): Secret — с типом `secret/`,
+  иначе `kubectl get "$obj"` трактует голое имя как ТИП ресурса (review-189 п.3).
+- `NAMED_SECRETS`, `NAMED_OBJECTS`, `INVENTORY_KINDS` заданы ТОЛЬКО в
+  `rollback-inventory.sh` и ОБЩИЕ для §3 и §7.
 
 ## Порядок (обратный развёртыванию)
 
@@ -48,21 +45,30 @@ helm -n "$NS" uninstall "$RELEASE"
 
 `helm uninstall` НЕ удаляет PVC и завершённые Jobs — их нужно перечислить явно.
 Каждый вызов `kubectl get` проверяется на rc; при ЛЮБОЙ ошибке API процедура
-ОСТАНАВЛИВАЕТСЯ с ненулевым rc (НЕ продолжает цикл и НЕ считает пустоту за успех —
-review-187 п.5).
+сообщает ненулевой rc (НЕ продолжает цикл и НЕ считает пустоту за успех —
+review-187 п.5 / review-191 п.3). Блок самодостаточен: inventory подключается из
+ЕДИНСТВЕННОГО источника `rollback-inventory.sh`; `exit` НЕ используется (флаг
+отказа — в `$?` через `test`, чтобы не прерывать оболочку оператора перед §4–§7).
+Отсутствие kubectl даёт rc=127 и `INVENTORY API ERROR` (не пустое «успех»).
+
+Запускать из корня репозитория `otus-diplom`.
 
 ```sh
+. manifests/sigstore/rollback-inventory.sh
+
 rc=0
 for kind in $INVENTORY_KINDS; do
   echo "== $kind =="
-  out=$(kubectl -n "$NS" get "$kind" -l "$LABEL" -o name 2>&1); rc=$?
+  out=$("$KUBECTL" -n "$NS" get "$kind" -l "$LABEL" -o name 2>&1); rc=$?
   if [ "$rc" -ne 0 ]; then
     echo "INVENTORY API ERROR kind=$kind rc=$rc — STOP (не считаем пустоту за успех)"
     break
   fi
   [ -z "$out" ] && echo "(none)" || echo "$out"
 done
-exit "$rc"   # ненулевой rc при ошибке API останавливает откат
+
+# Флаг отказа — в `$?` (НЕ `exit`): канонический fail-closed gate — §7.
+test "$rc" -eq 0
 ```
 
 ### 4. PVC / Jobs (остатки после uninstall) — удалять ТОЛЬКО по решению оператора
@@ -102,44 +108,22 @@ kubectl get ns "$NS" -o name   # читаем, не удаляем
 
 ### 7. Подтверждение отсутствия остатков (CLEAN / PRESENT / API_ERROR)
 
-review-189 п.3: различать ТРИ исхода, ненулевой rc в двух последних. Проверяются
-И label-выборка (все ресурсы релиза), И именованные объекты (секреты/ключевые
-Deployments/Services — чтобы поймать созданные ВРУЧНУЮ объекты без label).
-Именованные Secret адресуются как `secret/<name>` (не голым именем); отсутствие
-проверяется через `--ignore-not-found -o name` (пустой stdout при rc=0 →
-отсутствует, непустой → PRESENT, любой rc≠0 → API_ERROR); stderr НЕ разбирается
-по подстроке `NotFound`; сохраняется НАСТОЯЩИЙ rc команды. Каноническая
-реализация — `rollback-residue-check.sh` (прогоняется офлайн-проверкой
-`offline_verify.py` с kubectl-заглушкой); ниже тот же код inline.
+review-189 п.3 / review-191 п.3: различать ТРИ исхода, ненулевой rc в двух
+последних. Проверяются И label-выборка (все ресурсы релиза), И именованные
+объекты (секреты/ключевые Deployments/Services — чтобы поймать созданные
+ВРУЧНУЮ объекты без label). Именованные Secret адресуются как `secret/<name>`
+(не голым именем); отсутствие проверяется через `--ignore-not-found -o name`
+(пустой stdout при rc=0 → отсутствует, непустой → PRESENT, любой rc≠0 →
+API_ERROR); stderr НЕ разбирается по подстроке `NotFound`; сохраняется НАСТОЯЩИЙ
+rc команды. ЕДИНСТВЕННАЯ реализация — канонический скрипт
+`rollback-residue-check.sh` (этот блок вызывает ИМЕННО его, без inline-копии;
+inventory — из `rollback-inventory.sh`). Выход: 0 → CLEAN, 1 → PRESENT, реальный
+rc kubectl → API_ERROR. Отсутствие kubectl → rc=127 → API_ERROR (НЕ CLEAN).
+
+Запускать из корня репозитория `otus-diplom`.
 
 ```sh
-rc=0
-
-# (a) Label-выборка по всем типам (реальный rc, не `$?` после `!`).
-for kind in $INVENTORY_KINDS; do
-  out=$(kubectl -n "$NS" get "$kind" -l "$LABEL" -o name 2>/dev/null); rc=$?
-  if [ "$rc" -ne 0 ]; then
-    echo "RELEASE_RESIDUE=API_ERROR ($kind rc=$rc)"; exit "$rc"
-  fi
-  if [ -n "$out" ]; then
-    echo "RELEASE_RESIDUE=PRESENT ($kind: $out)"; exit 1
-  fi
-done
-
-# (b) Именованные объекты (вне label-выборки): `secret/<name>`, отсутствие —
-#     `--ignore-not-found -o name`, любой rc!=0 -> API_ERROR.
-for obj in $NAMED_SECRETS $NAMED_OBJECTS; do
-  out=$(kubectl -n "$NS" get "$obj" --ignore-not-found -o name 2>/dev/null); rc=$?
-  if [ "$rc" -ne 0 ]; then
-    echo "RELEASE_RESIDUE=API_ERROR ($obj rc=$rc)"; exit "$rc"
-  fi
-  if [ -n "$out" ]; then
-    echo "RELEASE_RESIDUE=PRESENT ($obj)"; exit 1
-  fi
-done
-
-echo "RELEASE_RESIDUE=CLEAN"
-exit 0
+manifests/sigstore/rollback-residue-check.sh
 ```
 
 ## Откат по причинам компрометации ключей

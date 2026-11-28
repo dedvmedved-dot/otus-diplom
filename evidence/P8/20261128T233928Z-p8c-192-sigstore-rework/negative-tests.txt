@@ -1,0 +1,22 @@
+# RENDER_NEGATIVES — three review-191 mutations fed to the SAME _render_checks
+# (parse -> mutate -> re-serialize -> _render_checks; target label must flip to FAIL, no other label regresses)
+
+baseline (round-trip): 24 checks all OK
+
+REKOR_SIGNER_MOUNT:
+  target label: 'rekor-server mounts rekor-signer-volume'
+  target FAIL: True
+  flipped (must be exactly [target]): ['rekor-server mounts rekor-signer-volume']
+  verdict: PASS
+
+FULCIO_CONFIG_MOUNT:
+  target label: 'fulcio mounts fulcio-config'
+  target FAIL: True
+  flipped (must be exactly [target]): ['fulcio mounts fulcio-config']
+  verdict: PASS
+
+CT_LOG_URL_VALUE:
+  target label: 'fulcio arg --ct-log-url= empty'
+  target FAIL: True
+  flipped (must be exactly [target]): ['fulcio arg --ct-log-url= empty']
+  verdict: PASS

@@ -34,27 +34,54 @@ Checks (each labelled, aggregate exit code fail-closed):
                        not asserted offline.
   5. RENDER          — (requires --chart-dir) `helm template` the pinned scaffold
                        chart with values.yaml, parse the multi-doc output by
-                       kind/name/namespace, then assert: Service names equal the
-                       approved origins (fulcio / rekor) with their HTTP ports
-                       (80 -> 5555 / 3000), the Secret projections the chart
-                       mounts (fulcio-server-secret keys private/cert/password,
-                       rekor-signer key rekor.key), the Fulcio/Rekor container
-                       args + mounts, all Trillian references in namespace
-                       `sigstore`, NO createcerts, NO ctlog/tsa/tuf, single
-                       namespace. The HTTPS route to the approved
-                       `https://*.svc.cluster.local` origins is an explicit STOP
-                       (Services/Ingress are HTTP-only, no 443/TLS) — static
+                       kind/namespace/name (identity by BOTH namespace and name),
+                       then assert: Service names equal the approved origins
+                       (fulcio / rekor) with their HTTP ports (80 -> 5555 / 3000);
+                       the Secret/config mounts are BOUND to specific volumes AND
+                       specific containers (fulcio-cert -> secret
+                       fulcio-server-secret mounted at /var/run/fulcio-secrets by
+                       container `fulcio`, fulcio-config -> configMap fulcio-config
+                       mounted at /etc/fulcio-config by container `fulcio`,
+                       rekor-signer-volume -> secret rekor-signer mounted at
+                       /var/run/rekor-signer by container `rekor-server`), not
+                       merely a volume existing without a mount; EXACT container
+                       args (element equality, not substring: `--ct-log-url=` must
+                       be the empty value, `--config-path=...`,
+                       `--rekor_server.signer=...`, and the EXACT Trillian
+                       endpoints `--trillian_log_server.address=trillian-logserver.sigstore`
+                       and `--trillian_log_server.port=8091`); all Trillian
+                       references in namespace `sigstore` (Service trillian-logserver
+                       port 8091, NO `trillian-system` anywhere); NO createcerts,
+                       NO ctlog/tsa/tuf, single namespace. The HTTPS route to the
+                       approved `https://*.svc.cluster.local` origins is an explicit
+                       STOP (Services/Ingress are HTTP-only, no 443/TLS) — static
                        wiring is separated from the NOT-executed TLS check.
                        SKIP (not PASS) when no chart dir is given.
-  6. ROLLBACK        — run the canonical `rollback-residue-check.sh` (§7 of
-                       rollback.md) against a kubectl STUB, asserting the four
-                       outcomes: CLEAN (rc=0), single unlabelled Secret -> PRESENT
-                       (rc!=0), list error -> API_ERROR (rc!=0), named-get error
-                       -> API_ERROR (rc!=0). The named Secrets are addressed as
-                       `secret/<name>` (never a bare name) and absence is detected
-                       with `--ignore-not-found -o name` (empty stdout + rc=0),
-                       never by grepping stderr for `NotFound`.
-  7. SECRET_SCAN     — no PEM private-key headers / compact JWT / token prefixes
+  6. RENDER_NEGATIVES — (requires --chart-dir) mutate the rendered output three
+                       ways (remove the `rekor-signer-volume` mount from container
+                       `rekor-server`; remove the `fulcio-config` mount from
+                       container `fulcio`; replace the empty `--ct-log-url=` arg
+                       with `--ct-log-url=https://ct.invalid`) and feed each copy
+                       into the SAME `_render_checks` function — each must yield
+                       FAIL on exactly the targeted label (and no other label may
+                       regress). Proves the checker catches the three review-191
+                       mutations instead of passing them via substring/volume-only
+                       matching.
+  7. ROLLBACK        — run the canonical `rollback-residue-check.sh` (§7 of
+                       rollback.md) against a kubectl STUB, asserting the EXACT
+                       return codes: CLEAN (rc=0), single unlabelled Secret ->
+                       PRESENT (rc=1), list error -> API_ERROR (rc=2), named-get
+                       error -> API_ERROR (rc=2); then run it with NO kubectl on
+                       PATH (clean shell) and require API_ERROR (rc=127), never
+                       CLEAN. Finally, extract the DOCUMENTED §3 and §7 commands
+                       from rollback.md and run each individually from a clean
+                       shell (`env`-empty, PATH=/nonexistent) — absence of kubectl
+                       must NOT yield CLEAN (§7 -> API_ERROR, §3 -> INVENTORY API
+                       ERROR). The named Secrets are addressed as `secret/<name>`
+                       (never a bare name) and absence is detected with
+                       `--ignore-not-found -o name` (empty stdout + rc=0), never
+                       by grepping stderr for `NotFound`.
+  8. SECRET_SCAN     — no PEM private-key headers / compact JWT / token prefixes
                        in the package.
 
 The canonical runtime enforcement is `forgejo_lock_gate.py` in the pinned TOOLS
@@ -466,14 +493,186 @@ def check_gate_negatives(gate_path: str | None) -> None:
 # ---------------------------------------------------------------------------
 # 5. RENDER (helm template of the pinned scaffold chart, parsed by kind/name)
 # ---------------------------------------------------------------------------
-def _docs_by_kind_name(out: str) -> dict:
+def _docs_by_kind_ns_name(out: str) -> dict:
+    """Index rendered docs by (kind, namespace, name) — review-191 requires
+    identity by kind/namespace/name (not kind/name, which would confuse a same-
+    named object in a foreign namespace)."""
     by = {}
     for d in yaml.safe_load_all(out):
         if not isinstance(d, dict) or not d.get("kind"):
             continue
         m = d.get("metadata") or {}
-        by.setdefault(d["kind"], {})[m.get("name")] = d
+        by.setdefault(d["kind"], {})[(m.get("namespace"), m.get("name"))] = d
     return by
+
+
+def _podspec(dep) -> dict | None:
+    if not dep:
+        return None
+    return dep.get("spec", {}).get("template", {}).get("spec", {})
+
+
+def _container(podspec, name) -> dict | None:
+    if not podspec:
+        return None
+    for c in podspec.get("containers") or []:
+        if c.get("name") == name:
+            return c
+    return None
+
+
+def _volume(podspec, name) -> dict | None:
+    if not podspec:
+        return None
+    for v in podspec.get("volumes") or []:
+        if v.get("name") == name:
+            return v
+    return None
+
+
+def _mount(container, vol_name) -> dict | None:
+    if not container:
+        return None
+    for vm in container.get("volumeMounts") or []:
+        if vm.get("name") == vol_name:
+            return vm
+    return None
+
+
+def _has_arg(container, arg) -> bool:
+    """Exact element membership (review-191: `--ct-log-url=` must be the empty
+    value; a substring test would also accept `--ct-log-url=https://ct.invalid`)."""
+    return bool(container) and arg in (container.get("args") or [])
+
+
+def _render_checks(raw_output: str) -> list[tuple[str, str, bool]]:
+    """Pure render assertions over raw helm-template text.
+
+    Returns [(label, detail, ok), ...]. Fed the SAME text by check_render
+    (records PASS/FAIL) and by check_render_negatives (asserts a specific label
+    turns FAIL after mutation) — ONE validation implementation (review-191).
+    Expected values are literals from the approved scaffold-0.6.125 render
+    (values.yaml), NOT derived from the candidate.
+    """
+    NS = "sigstore"
+    docs = [d for d in yaml.safe_load_all(raw_output)
+            if isinstance(d, dict) and d.get("kind")]
+    by = _docs_by_kind_ns_name(raw_output)
+
+    def doc(kind, ns, name):
+        return by.get(kind, {}).get((ns, name))
+
+    checks: list[tuple[str, str, bool]] = []
+
+    def c(label, detail, ok):
+        checks.append((label, detail, ok))
+
+    def svc_port(svc_name, port, target_port):
+        s = doc("Service", NS, svc_name)
+        if not s:
+            return None
+        for p in (s.get("spec", {}).get("ports") or []):
+            if p.get("port") == port:
+                return p.get("targetPort") == target_port
+        return False
+
+    # Identity by kind/namespace/name.
+    for svc in ("fulcio", "rekor"):
+        c("service %s identity" % svc, "Service/%s/%s" % (NS, svc),
+          doc("Service", NS, svc) is not None)
+    c("fulcio svc port 80->5555", "fulcio Service port 80 targetPort 5555",
+      svc_port("fulcio", 80, 5555) is True)
+    c("rekor svc port 80->3000", "rekor Service port 80 targetPort 3000",
+      svc_port("rekor", 80, 3000) is True)
+    for bad in ("fulcio-server", "rekor-server"):
+        c("no legacy svc %s" % bad, "Service %s absent" % bad,
+          doc("Service", NS, bad) is None)
+
+    # Fulcio: volumes + container + mounts (bound, not volume-only).
+    fulcio_dep = doc("Deployment", NS, "fulcio")
+    fpod = _podspec(fulcio_dep)
+    fcont = _container(fpod, "fulcio")
+
+    fcert = _volume(fpod, "fulcio-cert")
+    fcert_sec = (fcert or {}).get("secret", {}) if fcert else {}
+    fcert_items = {i.get("key"): i.get("path") for i in (fcert_sec.get("items") or [])}
+    c("fulcio vol fulcio-cert -> secret", "fulcio-cert secret fulcio-server-secret keys private/cert",
+      fcert_sec.get("secretName") == "fulcio-server-secret"
+      and fcert_items == {"private": "key.pem", "cert": "cert.pem"})
+
+    fcert_m = _mount(fcont, "fulcio-cert")
+    c("fulcio mounts fulcio-cert", "container fulcio mounts fulcio-cert at /var/run/fulcio-secrets",
+      bool(fcert_m) and fcert_m.get("mountPath") == "/var/run/fulcio-secrets")
+
+    fconf = _volume(fpod, "fulcio-config")
+    fconf_cm = (fconf or {}).get("configMap", {}) if fconf else {}
+    c("fulcio vol fulcio-config -> configMap", "fulcio-config configMap name fulcio-config",
+      fconf_cm.get("name") == "fulcio-config")
+
+    fconf_m = _mount(fcont, "fulcio-config")
+    c("fulcio mounts fulcio-config", "container fulcio mounts fulcio-config at /etc/fulcio-config",
+      bool(fconf_m) and fconf_m.get("mountPath") == "/etc/fulcio-config")
+
+    fpass = False
+    if fcont:
+        for e in (fcont.get("env") or []):
+            sk = (e.get("valueFrom") or {}).get("secretKeyRef", {})
+            if e.get("name") == "PASSWORD" and sk.get("name") == "fulcio-server-secret" \
+                    and sk.get("key") == "password":
+                fpass = True
+    c("fulcio password env", "fulcio env PASSWORD from fulcio-server-secret key password", fpass)
+
+    # Fulcio EXACT args.
+    c("fulcio arg --ca=fileca", "--ca=fileca exact element", _has_arg(fcont, "--ca=fileca"))
+    c("fulcio arg --ct-log-url= empty", "--ct-log-url= exact empty value",
+      _has_arg(fcont, "--ct-log-url="))
+    c("fulcio arg --config-path", "--config-path=/etc/fulcio-config/config.json exact",
+      _has_arg(fcont, "--config-path=/etc/fulcio-config/config.json"))
+
+    # Rekor: volumes + container + mounts.
+    rekor_dep = doc("Deployment", NS, "rekor")
+    rpod = _podspec(rekor_dep)
+    rcont = _container(rpod, "rekor-server")
+
+    rsign = _volume(rpod, "rekor-signer-volume")
+    rsign_sec = (rsign or {}).get("secret", {}) if rsign else {}
+    rsign_items = {i.get("key"): i.get("path") for i in (rsign_sec.get("items") or [])}
+    c("rekor vol rekor-signer-volume -> secret", "rekor-signer-volume secret rekor-signer key rekor.key",
+      rsign_sec.get("secretName") == "rekor-signer"
+      and rsign_items == {"rekor.key": "rekor.key"})
+
+    rsign_m = _mount(rcont, "rekor-signer-volume")
+    c("rekor-server mounts rekor-signer-volume",
+      "container rekor-server mounts rekor-signer-volume at /var/run/rekor-signer",
+      bool(rsign_m) and rsign_m.get("mountPath") == "/var/run/rekor-signer")
+
+    # Rekor EXACT args + Trillian endpoints.
+    c("rekor arg signer", "--rekor_server.signer=/var/run/rekor-signer/rekor.key exact",
+      _has_arg(rcont, "--rekor_server.signer=/var/run/rekor-signer/rekor.key"))
+    c("rekor arg trillian addr", "--trillian_log_server.address=trillian-logserver.sigstore exact",
+      _has_arg(rcont, "--trillian_log_server.address=trillian-logserver.sigstore"))
+    c("rekor arg trillian port", "--trillian_log_server.port=8091 exact",
+      _has_arg(rcont, "--trillian_log_server.port=8091"))
+
+    tls_svc = doc("Service", NS, "trillian-logserver")
+    tls_8091 = bool(tls_svc) and any(
+        p.get("port") == 8091 for p in (tls_svc.get("spec", {}).get("ports") or []))
+    c("trillian logserver svc in sigstore", "Service trillian-logserver ns=sigstore port 8091", tls_8091)
+    c("no trillian-system", "no object in namespace trillian-system",
+      "trillian-system" not in raw_output)
+
+    # createcerts / ctlog / tuf / tsa / single namespace.
+    createcerts = [d for d in docs if "createcert" in
+                   (str(d.get("metadata", {}).get("name", "")) + str(d.get("kind"))).lower()]
+    c("no createcerts", "no createcerts resource/job", not createcerts)
+    forbidden = [d.get("metadata", {}).get("name") for d in docs
+                 if re.search(r"ctlog|tuf|tsa", str(d.get("metadata", {}).get("name", "")), re.I)]
+    c("no ctlog/tuf/tsa", "no ctlog/tuf/tsa resources" if not forbidden else "FOUND: " + ",".join(forbidden),
+      not forbidden)
+    nss = {d.get("metadata", {}).get("namespace") for d in docs}
+    c("single namespace sigstore", "namespaces: " + ",".join(sorted(str(n) for n in nss)), nss == {NS})
+
+    return checks
 
 
 def check_render(chart_dir: str | None) -> None:
@@ -490,148 +689,18 @@ def check_render(chart_dir: str | None) -> None:
         record("RENDER", "FAIL", "helm template failed: " + (r.stderr or "")[:200])
         return
 
-    # review-189 п.2: parse the multi-doc output by kind/name/namespace (not one
-    # name-collecting regex over all kinds).
-    docs = [d for d in yaml.safe_load_all(r.stdout)
-            if isinstance(d, dict) and d.get("kind")]
-    by = _docs_by_kind_name(r.stdout)
+    for label, detail, ok in _render_checks(r.stdout):
+        record("RENDER", "PASS" if ok else "FAIL", "%s (%s)" % (label, detail))
 
-    def doc(kind, name):
-        return by.get(kind, {}).get(name)
-
-    def svc_port(svc_name, port, target_port):
-        s = doc("Service", svc_name)
-        if not s:
-            return None
-        for p in (s.get("spec", {}).get("ports") or []):
-            if p.get("port") == port:
-                return p.get("targetPort") == target_port
-        return False
-
-    # Service names == approved origins.
-    for svc in ("fulcio", "rekor"):
-        s = doc("Service", svc)
-        ns = (s or {}).get("metadata", {}).get("namespace")
-        record("RENDER", "PASS" if (s and ns == "sigstore") else "FAIL",
-               "Service %s present in ns sigstore" % svc)
-
-    # HTTP ports (review-189 п.2: port 80 -> 5555 / 3000; NO 443).
-    record("RENDER", "PASS" if svc_port("fulcio", 80, 5555) is True else "FAIL",
-           "fulcio Service port 80 -> targetPort 5555")
-    record("RENDER", "PASS" if svc_port("rekor", 80, 3000) is True else "FAIL",
-           "rekor Service port 80 -> targetPort 3000")
-
-    # No legacy service names.
-    for bad in ("fulcio-server", "rekor-server"):
-        present = doc("Service", bad) is not None
-        record("RENDER", "PASS" if not present else "FAIL",
-               "no legacy service name: " + bad)
-
-    # Fulcio Secret projection: volume fulcio-cert -> secret fulcio-server-secret
-    # with keys private->key.pem / cert->cert.pem (review-189 п.2).
-    fulcio_dep = doc("Deployment", "fulcio")
-    fulcio_vols = {}
-    if fulcio_dep:
-        for v in fulcio_dep["spec"]["template"]["spec"].get("volumes", []):
-            fulcio_vols[v.get("name")] = v
-    fcert = fulcio_vols.get("fulcio-cert", {}).get("secret", {})
-    fcert_ok = (fcert.get("secretName") == "fulcio-server-secret"
-                and {i.get("key"): i.get("path") for i in (fcert.get("items") or [])}
-                == {"private": "key.pem", "cert": "cert.pem"})
-    record("RENDER", "PASS" if fcert_ok else "FAIL",
-           "fulcio mounts secret fulcio-server-secret keys private/cert")
-
-    # Fulcio password from the SAME secret (env secretKeyRef key password).
-    fpass_ok = False
-    if fulcio_dep:
-        for c in fulcio_dep["spec"]["template"]["spec"].get("containers", []):
-            if c.get("name") != "fulcio":
-                continue
-            for e in c.get("env", []):
-                sk = e.get("valueFrom", {}).get("secretKeyRef", {})
-                if e.get("name") == "PASSWORD" and sk.get("name") == "fulcio-server-secret" \
-                        and sk.get("key") == "password":
-                    fpass_ok = True
-    record("RENDER", "PASS" if fpass_ok else "FAIL",
-           "fulcio password env from fulcio-server-secret key password")
-
-    # Rekor signer Secret projection: volume rekor-signer-volume -> secret
-    # rekor-signer key rekor.key (review-189 п.2).
-    rekor_dep = doc("Deployment", "rekor")
-    rsign_ok = False
-    if rekor_dep:
-        for v in rekor_dep["spec"]["template"]["spec"].get("volumes", []):
-            if v.get("name") == "rekor-signer-volume":
-                s = v.get("secret", {})
-                rsign_ok = (s.get("secretName") == "rekor-signer"
-                            and {i.get("key"): i.get("path") for i in (s.get("items") or [])}
-                            == {"rekor.key": "rekor.key"})
-    record("RENDER", "PASS" if rsign_ok else "FAIL",
-           "rekor mounts secret rekor-signer key rekor.key")
-
-    # Fulcio container args (fileca, ct-log-url empty, config mount).
-    if fulcio_dep:
-        fargs = ""
-        for c in fulcio_dep["spec"]["template"]["spec"].get("containers", []):
-            if c.get("name") == "fulcio":
-                fargs = "\n".join(c.get("args") or [])
-        fmounts = [vm.get("mountPath") for c in fulcio_dep["spec"]["template"]["spec"]
-                   .get("containers", []) if c.get("name") == "fulcio"
-                   for vm in c.get("volumeMounts", [])]
-    else:
-        fargs, fmounts = "", []
-    record("RENDER",
-           "PASS" if ("--ca=fileca" in fargs and "--ct-log-url=" in fargs
-                      and "--config-path=/etc/fulcio-config/config.json" in fargs) else "FAIL",
-           "fulcio args: fileca + ct-log-url empty + config-path")
-    record("RENDER",
-           "PASS" if "/var/run/fulcio-secrets" in fmounts else "FAIL",
-           "fulcio mounts /var/run/fulcio-secrets (cert volume)")
-
-    # Rekor file signer + trillian address (review-189 п.2).
-    if rekor_dep:
-        rargs = "\n".join(
-            a for c in rekor_dep["spec"]["template"]["spec"].get("containers", [])
-            if c.get("name") == "rekor-server" for a in (c.get("args") or []))
-    else:
-        rargs = ""
-    record("RENDER",
-           "PASS" if ("--rekor_server.signer=/var/run/rekor-signer/rekor.key" in rargs
-                      and "--trillian_log_server.address=trillian-logserver.sigstore" in rargs)
-           else "FAIL",
-           "rekor args: file signer + trillian address in sigstore")
-
-    # Trillian references: none in trillian-system; the sigstore address present.
-    record("RENDER",
-           "PASS" if ("trillian-logserver.sigstore" in r.stdout
-                      and "trillian-system" not in r.stdout) else "FAIL",
-           "trillian addresses in namespace sigstore (no trillian-system)")
-
-    # No createcerts (review-189 п.2: absence of createcerts, not just a flag).
-    createcerts = [d for d in docs
-                   if "createcert" in (str(d.get("metadata", {}).get("name", "")) + str(d.get("kind"))).lower()]
-    record("RENDER", "PASS" if not createcerts else "FAIL",
-           "no createcerts resource/job")
-
-    # No CT/TSA/TUF resources.
-    forbidden = [d.get("metadata", {}).get("name") for d in docs
-                 if re.search(r"ctlog|tuf|tsa", str(d.get("metadata", {}).get("name", "")), re.I)]
-    record("RENDER", "PASS" if not forbidden else "FAIL",
-           "no ctlog/tuf/tsa resources" if not forbidden else "FOUND: " + ",".join(forbidden))
-
-    # Single namespace sigstore.
-    nss = {d.get("metadata", {}).get("namespace") for d in docs}
-    record("RENDER", "PASS" if nss == {"sigstore"} else "FAIL",
-           "single namespace sigstore: " + ",".join(sorted(str(n) for n in nss)))
-
-    # HTTPS route STOP (review-189 п.2): Services/Ingress are HTTP-only, no 443/
-    # TLS. Static wiring above is separated from the NOT-executed TLS check —
-    # the approved https://*.svc.cluster.local origins need a TLS-termination
-    # decision that this package does NOT make.
+    # HTTPS route STOP (review-189/191: boundary, NOT a pass/fail check; static
+    # wiring stays HTTP-only — the CHECKER is fixed, not the TLS route).
+    by = _docs_by_kind_ns_name(r.stdout)
     has_443 = any(
         p.get("port") == 443 or p.get("name") == "https"
         for name in ("fulcio", "rekor")
-        for p in ((doc("Service", name) or {}).get("spec", {}).get("ports") or []))
+        for p in ((by.get("Service", {}).get(("sigstore", name)) or {}).get("spec", {}).get("ports") or []))
+    docs = [d for d in yaml.safe_load_all(r.stdout)
+            if isinstance(d, dict) and d.get("kind")]
     ingress_tls = [t for d in docs if d.get("kind") == "Ingress"
                    for t in (d.get("spec", {}).get("tls") or [])]
     record("RENDER", "STOP",
@@ -639,6 +708,77 @@ def check_render(chart_dir: str | None) -> None:
            "approved https:// origins require TLS termination — ARCHITECT DECISION REQUIRED "
            "(TLS NOT verified offline/live)" % (has_443, bool(ingress_tls)))
 
+
+_RENDER_MUTATIONS = (
+    ("REKOR_SIGNER_MOUNT", "rekor-server mounts rekor-signer-volume"),
+    ("FULCIO_CONFIG_MOUNT", "fulcio mounts fulcio-config"),
+    ("CT_LOG_URL_VALUE", "fulcio arg --ct-log-url= empty"),
+)
+
+
+def _mutate_render(raw_output: str, mutation: str | None) -> str:
+    """Apply one review-191 mutation to the rendered multi-doc YAML and return
+    re-serialized text for _render_checks. ``None`` -> round-trip only (parse +
+    dump), used to establish the clean baseline through the SAME code path."""
+    docs = [d for d in yaml.safe_load_all(raw_output)
+            if isinstance(d, dict) and d.get("kind")]
+    for d in docs:
+        if d.get("kind") != "Deployment":
+            continue
+        name = d.get("metadata", {}).get("name")
+        spec = d.get("spec", {}).get("template", {}).get("spec", {})
+        containers = spec.get("containers") or []
+        if mutation == "REKOR_SIGNER_MOUNT" and name == "rekor":
+            for c in containers:
+                if c.get("name") == "rekor-server":
+                    c["volumeMounts"] = [vm for vm in (c.get("volumeMounts") or [])
+                                         if vm.get("name") != "rekor-signer-volume"]
+        elif mutation == "FULCIO_CONFIG_MOUNT" and name == "fulcio":
+            for c in containers:
+                if c.get("name") == "fulcio":
+                    c["volumeMounts"] = [vm for vm in (c.get("volumeMounts") or [])
+                                         if vm.get("name") != "fulcio-config"]
+        elif mutation == "CT_LOG_URL_VALUE" and name == "fulcio":
+            for c in containers:
+                if c.get("name") == "fulcio":
+                    c["args"] = [("--ct-log-url=https://ct.invalid" if a == "--ct-log-url=" else a)
+                                 for a in (c.get("args") or [])]
+    out = []
+    for d in docs:
+        out.append(yaml.safe_dump(d, sort_keys=False, default_flow_style=False))
+        out.append("---")
+    return "\n".join(out)
+
+
+def check_render_negatives(chart_dir: str | None) -> None:
+    if not chart_dir:
+        record("RENDER_NEGATIVES", "SKIP", "no --chart-dir")
+        return
+    chart = Path(chart_dir)
+    values = HERE / "values.yaml"
+    if not (chart / "Chart.yaml").is_file():
+        record("RENDER_NEGATIVES", "FAIL", "chart-dir has no Chart.yaml")
+        return
+    r = _run(["helm", "template", "sigstore", str(chart), "-f", str(values)])
+    if r.returncode != 0:
+        record("RENDER_NEGATIVES", "FAIL", "helm template failed: " + (r.stderr or "")[:200])
+        return
+
+    baseline = {label: ok for label, _d, ok in _render_checks(_mutate_render(r.stdout, None))}
+    if not all(baseline.values()):
+        bad = [l for l, ok in baseline.items() if not ok]
+        record("RENDER_NEGATIVES", "FAIL", "round-trip baseline not clean: " + ",".join(bad))
+        return
+
+    for mutation, target_label in _RENDER_MUTATIONS:
+        mutated = _mutate_render(r.stdout, mutation)
+        res = {label: ok for label, _d, ok in _render_checks(mutated)}
+        flipped = [l for l, ok in res.items() if not ok]
+        ok = (res.get(target_label) is False and set(flipped) == {target_label})
+        record("RENDER_NEGATIVES",
+               "PASS" if ok else "FAIL",
+               "%s -> target %r FAIL=%s flipped=%s" % (
+                   mutation, target_label, res.get(target_label) is False, flipped))
 
 # ---------------------------------------------------------------------------
 # 6. ROLLBACK — run the canonical residue-check script against a kubectl stub
@@ -686,24 +826,58 @@ else:
 """
 
 
+def _md_code_block_after(md_text: str, heading: str) -> str | None:
+    """Extract the first ```sh fenced block following ``heading`` (review-191:
+    run the DOCUMENTED commands, not a re-implementation)."""
+    lines = md_text.splitlines()
+    idx = None
+    for i, ln in enumerate(lines):
+        if heading in ln:
+            idx = i
+            break
+    if idx is None:
+        return None
+    start = None
+    for j in range(idx, len(lines)):
+        if lines[j].strip() == "```sh":
+            start = j + 1
+            break
+    if start is None:
+        return None
+    end = None
+    for j in range(start, len(lines)):
+        if lines[j].strip().startswith("```"):
+            end = j
+            break
+    if end is None:
+        return None
+    return "\n".join(lines[start:end]) + "\n"
+
+
 def check_rollback() -> None:
     script = HERE / "rollback-residue-check.sh"
+    inventory = HERE / "rollback-inventory.sh"
     if not script.is_file():
         record("ROLLBACK", "FAIL", "rollback-residue-check.sh missing")
         return
+    if not inventory.is_file():
+        record("ROLLBACK", "FAIL", "rollback-inventory.sh missing")
+        return
+
     with tempfile.TemporaryDirectory(prefix="offline-rollback-") as td:
         d = Path(td)
         stub = d / "kubectl"
         stub.write_text(_KUBECTL_STUB)
         stub.chmod(0o755)
 
+        # (1) four stub scenarios with the EXACT return code (review-191: actual rc).
         scenarios = {
-            "CLEAN": ("CLEAN", 0, "RELEASE_RESIDUE=CLEAN"),
-            "SINGLE_SECRET": ("PRESENT", 1, "RELEASE_RESIDUE=PRESENT"),
-            "LIST_ERROR": ("API_ERROR", 1, "RELEASE_RESIDUE=API_ERROR"),
-            "NAMED_GET_ERROR": ("API_ERROR", 1, "RELEASE_RESIDUE=API_ERROR"),
+            "CLEAN": (0, "RELEASE_RESIDUE=CLEAN"),
+            "SINGLE_SECRET": (1, "RELEASE_RESIDUE=PRESENT"),
+            "LIST_ERROR": (2, "RELEASE_RESIDUE=API_ERROR"),
+            "NAMED_GET_ERROR": (2, "RELEASE_RESIDUE=API_ERROR"),
         }
-        for label, (expect_marker, expect_nonzero, expect_out) in scenarios.items():
+        for label, (expect_rc, expect_marker) in scenarios.items():
             scen = d / ("scenario-%s" % label)
             scen.write_text(label)
             env = {"PATH": str(d) + ":" + os.environ.get("PATH", ""),
@@ -711,14 +885,60 @@ def check_rollback() -> None:
                    "KUBECTL_STUB_SCENARIO_FILE": str(scen),
                    "RELEASE": "sigstore", "NS": "sigstore"}
             r = _run(["sh", str(script)], env=env)
-            marker = expect_marker in r.stdout
-            nonzero_ok = (r.returncode != 0) if expect_nonzero else (r.returncode == 0)
-            out_ok = expect_out in r.stdout
+            ok = (r.returncode == expect_rc and expect_marker in r.stdout)
             record("ROLLBACK",
-                   "PASS" if (marker and nonzero_ok and out_ok) else "FAIL",
-                   "%s -> rc=%d marker=%s (%s) [%s]" % (
-                       label, r.returncode, expect_marker,
-                       "OK" if (marker and nonzero_ok and out_ok) else "MISMATCH",
+                   "PASS" if ok else "FAIL",
+                   "%s -> rc=%d (expect %d) %s (%s) [%s]" % (
+                       label, r.returncode, expect_rc, expect_marker,
+                       "OK" if ok else "MISMATCH", r.stdout.strip().replace("\n", " | ")))
+
+        # (2) NO kubectl available -> API_ERROR (never CLEAN), real rc 127.
+        #     `/bin/sh` is absolute so a PATH=/nonexistent clean shell still runs
+        #     the script; the script's ONLY external dependency is then kubectl.
+        r = _run(["/bin/sh", str(script)], env={"PATH": "/nonexistent",
+                                                "RELEASE": "sigstore", "NS": "sigstore"})
+        ok = (r.returncode != 0 and "RELEASE_RESIDUE=API_ERROR" in r.stdout
+              and "RELEASE_RESIDUE=CLEAN" not in r.stdout)
+        record("ROLLBACK", "PASS" if ok else "FAIL",
+               "NO_KUBECTL -> rc=%d (API_ERROR, not CLEAN) (%s) [%s]" % (
+                   r.returncode, "OK" if ok else "MISMATCH",
+                   r.stdout.strip().replace("\n", " | ")))
+
+        # (3) the DOCUMENTED §3 and §7 commands, run individually from a clean
+        #     shell (review-191: absence of kubectl must NOT yield CLEAN).
+        md = (HERE / "rollback.md").read_text(encoding="utf-8")
+        repo = d / "repo"
+        sig = repo / "manifests" / "sigstore"
+        sig.mkdir(parents=True)
+        (sig / "rollback-inventory.sh").write_text(inventory.read_text(encoding="utf-8"))
+        (sig / "rollback-residue-check.sh").write_text(script.read_text(encoding="utf-8"))
+        (sig / "rollback-residue-check.sh").chmod(0o755)
+
+        sec3 = _md_code_block_after(md, "### 3.")
+        if sec3 is None:
+            record("ROLLBACK", "FAIL", "rollback.md §3 ```sh block not found")
+        else:
+            sec3f = d / "section3.sh"
+            sec3f.write_text(sec3)
+            r = _run(["/bin/sh", str(sec3f)], env={"PATH": "/nonexistent"}, cwd=str(repo))
+            ok = (r.returncode != 0 and "INVENTORY API ERROR" in r.stdout)
+            record("ROLLBACK", "PASS" if ok else "FAIL",
+                   "doc §3 clean-shell (no kubectl) -> rc=%d INVENTORY API ERROR (%s) [%s]" % (
+                       r.returncode, "OK" if ok else "MISMATCH",
+                       r.stdout.strip().replace("\n", " | ")))
+
+        sec7 = _md_code_block_after(md, "### 7.")
+        if sec7 is None:
+            record("ROLLBACK", "FAIL", "rollback.md §7 ```sh block not found")
+        else:
+            sec7f = d / "section7.sh"
+            sec7f.write_text(sec7)
+            r = _run(["/bin/sh", str(sec7f)], env={"PATH": "/nonexistent"}, cwd=str(repo))
+            ok = (r.returncode != 0 and "RELEASE_RESIDUE=API_ERROR" in r.stdout
+                  and "RELEASE_RESIDUE=CLEAN" not in r.stdout)
+            record("ROLLBACK", "PASS" if ok else "FAIL",
+                   "doc §7 clean-shell (no kubectl) -> rc=%d API_ERROR (not CLEAN) (%s) [%s]" % (
+                       r.returncode, "OK" if ok else "MISMATCH",
                        r.stdout.strip().replace("\n", " | ")))
 
 
@@ -757,6 +977,7 @@ def main() -> int:
     check_json_examples()
     check_gate_negatives(gate_path)
     check_render(chart_dir)
+    check_render_negatives(chart_dir)
     check_rollback()
     check_secret_scan()
 
