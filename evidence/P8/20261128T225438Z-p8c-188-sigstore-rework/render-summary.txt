@@ -1,0 +1,37 @@
+# Helm render summary — scaffold v0.6.125, values.yaml (rework #188)
+# helm v3.17.1+g980d8ac
+# chart digest sha256=2f6b5f4da8d699ad57d4ef9604f88026b65f2a239ed0dbd415fa5f48c19da1e6
+
+## Service names (kind: Service exactly; must equal approved origins)
+  fulcio
+  rekor
+  rekor-redis
+  trillian-logserver
+  trillian-logsigner
+  trillian-mysql
+
+## Rekor signer (file signer, NOT memory)
+673:            - "--rekor_server.signer=/var/run/rekor-signer/rekor.key"
+
+## Trillian addresses (namespace sigstore, NOT trillian-system)
+652:          command: ["sh", "-c", "until curl --max-time 10 http://trillian-logserver.sigstore:8090; do echo waiting for trillian-logserver; sleep 5; done;"]
+667:            - "--trillian_log_server.address=trillian-logserver.sigstore"
+992:            "--admin_server=trillian-logserver.sigstore:8091",
+
+## Fulcio CA args (fileca + CT disabled + config mount)
+473:            - "--ca=fileca"
+480:            - "--ct-log-url="
+481:            - '--config-path=/etc/fulcio-config/config.json'
+
+## Fulcio secret mounts (keys private/cert/password)
+532:            secretName: fulcio-server-secret
+534:              - key: private
+535:                path: key.pem
+536:              - key: cert
+537:                path: cert.pem
+
+## Namespaces (must all be sigstore)
+namespace: sigstore
+
+## ctlog/tsa/tuf resources (must be absent)
+(empty above = none)

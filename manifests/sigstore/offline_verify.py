@@ -5,47 +5,66 @@ Reproducible on the CURRENT HEAD, with no cluster access and no public network.
 
 Checks (each labelled, aggregate exit code fail-closed):
 
-  1. FULCIO_CONFIG     — the issuance boundary (issuer/audience/type) and the
-                         exact SAN literal are ACTIVE in fulcio-config.yaml,
-                         not merely comments.
-  2. ALLOWLIST         — exact-equality semantics of the gate's
-                         identity_is_confirmed / issuer_is_confirmed /
-                         audience_is_confirmed (foreign values refused).
-  3. JSON_EXAMPLES     — signing-config / trusted-root examples carry the exact
-                         mediaTypes, exactly the private approved origins, no
-                         public *.sigstore.dev host, empty ctlogs /
-                         timestampAuthorities / tsaConfig (CT-free verification).
-  4. N3/N4/N5          — offline diagnostics:
-                           N3  audience exact match (foreign audience refused)
-                           N4a valid-but-FOREIGN root  -> origin-policy refusal
-                           N4b malformed root           -> parse/readability refusal
-                           N5  public *.sigstore.dev origin -> refused BEFORE
-                               any network (pure-string check), distinct from
-                               bundle verification.
-  5. RENDER            — (only when --chart-dir is given) `helm template` the
-                         pinned scaffold chart with values.yaml, then assert the
-                         rendered manifests contain fulcio/rekor/trillian
-                         services/mounts/config and NO ctlog/tsa/tuf resources.
-  6. SECRET_SCAN       — no PEM private-key headers / compact JWT / token
-                         prefixes in the package; git diff --check clean.
+  1. FULCIO_CONFIG   — the issuance boundary (issuer/audience/type) is ACTIVE in
+                       fulcio-config.yaml (not merely comments); the exact SAN
+                       literal is enforced; the issuance-STOP (ARCHITECT DECISION
+                       REQUIRED, github-workflow does not issue the required SAN)
+                       is present and the gate is NOT weakened.
+  2. ALLOWLIST       — exact-equality semantics of the gate's
+                       identity_is_confirmed / issuer_is_confirmed /
+                       audience_is_confirmed (foreign values refused).
+  3. JSON_EXAMPLES   — signing-config / trusted-root examples carry the exact
+                       mediaTypes, exactly the private approved origins, no
+                       public *.sigstore.dev host, empty ctlogs /
+                       timestampAuthorities / tsaConfig.
+  4. GATE_NEGATIVES  — (requires --gate-path) invoke the PINNED gate
+                       `forgejo_lock_gate.py keyless-trust-check` on real,
+                       generated fixtures with the network FORBIDDEN (unshare -n
+                       when available), and assert the SPECIFIC refusal reason
+                       per scenario, distinguishing POLICY (foreign/public
+                       origin, wrong issuer) from PARSE (malformed cert/key)
+                       from AUTHENTICITY (SHA-256 mismatch). N3 (audience
+                       refusal at ISSUANCE) stays LIVE BLOCKED — not asserted
+                       offline.
+  5. RENDER          — (requires --chart-dir) `helm template` the pinned scaffold
+                       chart with values.yaml, then assert the rendered Service
+                       names equal the approved origins (fulcio / rekor), the
+                       Rekor signer is the file signer (not memory), trillian
+                       addresses are in namespace `sigstore`, config.json is
+                       mounted, CT log disabled, single namespace, and NO
+                       ctlog/tsa/tuf resources. SKIP (not PASS) when no chart
+                       dir is given.
+  6. SECRET_SCAN     — no PEM private-key headers / compact JWT / token prefixes
+                       in the package.
 
-The canonical runtime enforcement is `forgejo_lock_gate.py` in the TOOLS repo
-(pinned separately): `verify_keyless_trust_config`, `identity_is_confirmed`,
-`issuer_is_confirmed`, `audience_is_confirmed`. This verifier reproduces their
-SEMANTICS for the package, not the full X.509/SPKI DER parser (that parser lives
-in the gate; here we assert the structural/parse boundary only).
+The canonical runtime enforcement is `forgejo_lock_gate.py` in the pinned TOOLS
+checkout (SHA recorded in evidence). This verifier DOES NOT re-implement the
+gate's X.509/SPKI DER parser — for the trust-material negatives it INVOKES the
+pinned gate itself (mode `keyless-trust-check`).
 
-Usage:  python3 offline_verify.py [--chart-dir <path-to-untarred-scaffold-chart>]
+Usage:
+  python3 offline_verify.py [--chart-dir <untarred-scaffold-chart>]
+                            [--gate-path <forgejo_lock_gate.py>]
+
+Note on --gate-path: the pinned gate resolves TRUSTED_TOOLS_ROOT from __file__
+(three levels up: <root>/portal/tools/forgejo_lock_gate.py), so extract it at
+its tools-checkout layout, e.g.:
+  git show <PINNED_TOOLS_SHA>:portal/tools/forgejo_lock_gate.py \
+    > /tmp/tools-<sha>/portal/tools/forgejo_lock_gate.py
+  python3 offline_verify.py --gate-path /tmp/tools-<sha>/portal/tools/forgejo_lock_gate.py
+A shallow path (e.g. /tmp/forgejo_lock_gate.py) makes the gate crash on
+startup (IndexError) and the check FAILs fail-closed with "gate did not emit
+JSON" — never treated as a PASS.
 """
 from __future__ import annotations
 
 import base64
 import hashlib
 import json
-import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -60,16 +79,45 @@ _PUBLIC_SIGSTORE_SUFFIX = ".sigstore.dev"
 APPROVED_FULCIO_URL = "https://fulcio.sigstore.svc.cluster.local"
 APPROVED_REKOR_URL = "https://rekor.sigstore.svc.cluster.local"
 
-RESULTS: list[tuple[str, bool, str]] = []
+# Reason-string classifiers (review-187 п.4: distinguish POLICY from PARSE).
+POLICY_MARKERS = (
+    "not the approved private",
+    "public sigstore host",
+    "OIDC issuer is not",
+    "unapproved additional service",
+)
+PARSE_MARKERS = (
+    "not a readable",
+    "not valid JSON",
+    "not a JSON object",
+    "is not a list",
+    "is not an object",
+    "unreadable",
+)
+AUTH_MARKERS = ("SHA-256 mismatch", "SHA-256 absent")
 
 
-def record(name: str, ok: bool, detail: str) -> None:
-    RESULTS.append((name, ok, detail))
-    print("%-14s %s  %s" % (name, "PASS" if ok else "FAIL", detail))
+RESULTS: list[tuple[str, str, str]] = []  # (name, status, detail)
 
 
-def sha256_hex(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
+def record(name: str, status: str, detail: str) -> None:
+    assert status in ("PASS", "FAIL", "SKIP"), status
+    RESULTS.append((name, status, detail))
+    print("%-16s %-4s  %s" % (name, status, detail))
+
+
+def classify(reason: str) -> str:
+    if any(m in reason for m in PARSE_MARKERS):
+        return "PARSE"
+    if any(m in reason for m in AUTH_MARKERS):
+        return "AUTHENTICITY"
+    if any(m in reason for m in POLICY_MARKERS):
+        return "POLICY"
+    return "OTHER"
+
+
+def _run(cmd, **kw) -> subprocess.CompletedProcess:
+    return subprocess.run(cmd, capture_output=True, text=True, **kw)
 
 
 # ---------------------------------------------------------------------------
@@ -78,128 +126,241 @@ def sha256_hex(data: bytes) -> str:
 def check_fulcio_config() -> None:
     p = HERE / "fulcio-config.yaml"
     txt = p.read_text(encoding="utf-8")
-    body = txt.split("OIDCIssuers:", 1)[-1]  # the active config, after the header
-    # Issuer / audience / type must be ACTIVE values in the config block, not
-    # only in comments. We assert the literal keys appear with their values.
+    block = txt.split("OIDCIssuers:", 1)[-1]
+    # Issuer / audience / type must be ACTIVE values (literal keys), not only
+    # comments.
     checks = [
-        ("issuer", FORGEJO_OIDC_ISSUER in body),
-        ("audience (ClientID)", ('ClientID: "sigstore"' in body) or ('ClientID: "sigstore"' in txt)),
-        ("type", 'Type: "github-workflow"' in body or 'Type: "github-workflow"' in txt),
-        ("exact SAN literal", WORKFLOW_IDENTITY in txt),
+        ("issuer active", FORGEJO_OIDC_ISSUER in block),
+        ("audience ClientID active", 'ClientID: "sigstore"' in block),
+        ("type active", 'Type: "github-workflow"' in block),
+        ("exact SAN literal (enforcement)", WORKFLOW_IDENTITY in txt),
+        ("issuance STOP present (ARCHITECT DECISION REQUIRED)",
+         "ARCHITECT DECISION REQUIRED" in txt),
     ]
-    all_ok = True
     for label, ok in checks:
-        record("FULCIO_CONFIG", ok, label + (" ok" if ok else " MISSING"))
-        all_ok = all_ok and ok
+        record("FULCIO_CONFIG", "PASS" if ok else "FAIL", label)
 
 
 # ---------------------------------------------------------------------------
 # 2. ALLOWLIST exact-equality semantics
 # ---------------------------------------------------------------------------
 def check_allowlist() -> None:
-    # Reproduce identity_is_confirmed / issuer_is_confirmed / audience_is_confirmed.
     def identity_is_confirmed(i): return isinstance(i, str) and i == WORKFLOW_IDENTITY
     def issuer_is_confirmed(i): return isinstance(i, str) and i == FORGEJO_OIDC_ISSUER
     def audience_is_confirmed(a): return isinstance(a, str) and a == OIDC_AUDIENCE
 
     cases = [
-        ("identity exact", identity_is_confirmed(WORKFLOW_IDENTITY) is True,
-         identity_is_confirmed(WORKFLOW_IDENTITY + "/evil") is False),
-        ("issuer exact", issuer_is_confirmed(FORGEJO_OIDC_ISSUER) is True,
-         issuer_is_confirmed("https://evil.example/api/actions") is False),
-        ("audience exact", audience_is_confirmed(OIDC_AUDIENCE) is True,
-         audience_is_confirmed("not-sigstore") is False),
+        ("identity", identity_is_confirmed(WORKFLOW_IDENTITY),
+         identity_is_confirmed(WORKFLOW_IDENTITY + "/evil")),
+        ("issuer", issuer_is_confirmed(FORGEJO_OIDC_ISSUER),
+         issuer_is_confirmed("https://evil.example/api/actions")),
+        ("audience", audience_is_confirmed(OIDC_AUDIENCE),
+         audience_is_confirmed("not-sigstore")),
     ]
     for name, pos, neg in cases:
-        ok = pos and neg
-        record("ALLOWLIST", ok, name + (" exact-match + foreign-refused" if ok else " MISMATCH"))
+        ok = pos and (neg is False)
+        record("ALLOWLIST", "PASS" if ok else "FAIL",
+               name + " exact-match + foreign-refused" if ok else name + " MISMATCH")
 
 
 # ---------------------------------------------------------------------------
 # 3. JSON_EXAMPLES
 # ---------------------------------------------------------------------------
-def _approved_private_service_url(url: str, label: str) -> tuple[bool, str]:
-    if not isinstance(url, str) or not url:
-        return False, "%s URL absent" % label
-    if "<" in url or ">" in url:
-        return False, "%s URL is a placeholder" % label
-    if not url.startswith("https://"):
-        return False, "%s URL not https" % label
-    host = url.split("/")[2] if "//" in url else ""
-    host = host.split(":")[0]
-    if not host or host.endswith(_PUBLIC_SIGSTORE_SUFFIX):
-        return False, "%s URL is a public sigstore host (no public fallback)" % label
-    return True, ""
-
-
 def check_json_examples() -> None:
     sc = json.loads((HERE / "signing-config.json.example").read_text())
     tr = json.loads((HERE / "trusted-root.json.example").read_text())
 
-    # signing config
-    ok = sc.get("mediaType") == SIGNING_CONFIG_MEDIA_TYPE
-    record("JSON_EXAMPLES", ok, "signing-config mediaType v0.2" + ("" if ok else " WRONG"))
-    ok = (isinstance(sc.get("caUrls"), list) and len(sc["caUrls"]) == 1
-          and sc["caUrls"][0].get("url") == APPROVED_FULCIO_URL)
-    record("JSON_EXAMPLES", ok, "caUrls == exactly private Fulcio" + ("" if ok else " MISMATCH"))
-    ok = (isinstance(sc.get("oidcUrls"), list) and len(sc["oidcUrls"]) == 1
-          and sc["oidcUrls"][0].get("url") == FORGEJO_OIDC_ISSUER)
-    record("JSON_EXAMPLES", ok, "oidcUrls == source-confirmed issuer" + ("" if ok else " MISMATCH"))
-    ok = (isinstance(sc.get("rekorTlogUrls"), list) and len(sc["rekorTlogUrls"]) == 1
-          and sc["rekorTlogUrls"][0].get("url") == APPROVED_REKOR_URL)
-    record("JSON_EXAMPLES", ok, "rekorTlogUrls == exactly private Rekor" + ("" if ok else " MISMATCH"))
-    # no TSA (tsaConfig present but empty selector)
-    ok = sc.get("tsaConfig") == {}
-    record("JSON_EXAMPLES", ok, "tsaConfig empty (no TSA)" + ("" if ok else " NOT EMPTY"))
+    def rec(ok, label):
+        record("JSON_EXAMPLES", "PASS" if ok else "FAIL", label)
 
-    # trusted root
-    ok = tr.get("mediaType") == TRUSTED_ROOT_MEDIA_TYPE
-    record("JSON_EXAMPLES", ok, "trusted-root mediaType v0.1" + ("" if ok else " WRONG"))
-    ok = tr.get("ctlogs") == [] and tr.get("timestampAuthorities") == []
-    record("JSON_EXAMPLES", ok, "ctlogs/timestampAuthorities empty (CT-free)" + ("" if ok else " NOT EMPTY"))
-    ok = (isinstance(tr.get("certificateAuthorities"), list)
-          and tr["certificateAuthorities"]
-          and all(ca.get("uri") == APPROVED_FULCIO_URL for ca in tr["certificateAuthorities"]))
-    record("JSON_EXAMPLES", ok, "CA uri == private Fulcio" + ("" if ok else " MISMATCH"))
-    ok = (isinstance(tr.get("tlogs"), list) and tr["tlogs"]
-          and all(tl.get("baseUrl") == APPROVED_REKOR_URL for tl in tr["tlogs"]))
-    record("JSON_EXAMPLES", ok, "tlog baseUrl == private Rekor" + ("" if ok else " MISMATCH"))
+    rec(sc.get("mediaType") == SIGNING_CONFIG_MEDIA_TYPE, "signing-config mediaType v0.2")
+    rec(isinstance(sc.get("caUrls"), list) and len(sc["caUrls"]) == 1
+        and sc["caUrls"][0].get("url") == APPROVED_FULCIO_URL,
+        "caUrls == exactly private Fulcio")
+    rec(isinstance(sc.get("oidcUrls"), list) and len(sc["oidcUrls"]) == 1
+        and sc["oidcUrls"][0].get("url") == FORGEJO_OIDC_ISSUER,
+        "oidcUrls == source-confirmed issuer")
+    rec(isinstance(sc.get("rekorTlogUrls"), list) and len(sc["rekorTlogUrls"]) == 1
+        and sc["rekorTlogUrls"][0].get("url") == APPROVED_REKOR_URL,
+        "rekorTlogUrls == exactly private Rekor")
+    rec(sc.get("tsaConfig") == {}, "tsaConfig empty (no TSA)")
+    rec(tr.get("mediaType") == TRUSTED_ROOT_MEDIA_TYPE, "trusted-root mediaType v0.1")
+    rec(tr.get("ctlogs") == [] and tr.get("timestampAuthorities") == [],
+        "ctlogs/timestampAuthorities empty (no CT/TSA)")
+    rec(isinstance(tr.get("certificateAuthorities"), list) and tr["certificateAuthorities"]
+        and all(ca.get("uri") == APPROVED_FULCIO_URL
+                for ca in tr["certificateAuthorities"]),
+        "CA uri == private Fulcio")
+    rec(isinstance(tr.get("tlogs"), list) and tr["tlogs"]
+        and all(tl.get("baseUrl") == APPROVED_REKOR_URL for tl in tr["tlogs"]),
+        "tlog baseUrl == private Rekor")
 
 
 # ---------------------------------------------------------------------------
-# 4. N3/N4/N5 offline diagnostics
+# 4. GATE_NEGATIVES — invoke the PINNED gate on real fixtures, network forbidden
 # ---------------------------------------------------------------------------
-def check_offline_diagnostics() -> None:
-    # N3: foreign audience refused (exact equality) — Fulcio aud refusal is the
-    # LIVE half; the offline half is the exact-match + the literal flag.
-    ok = (OIDC_AUDIENCE != "not-sigstore") and (OIDC_AUDIENCE == "sigstore")
-    record("N3_AUDIENCE", ok, "audience 'sigstore' exact; 'not-sigstore' != (offline half)")
+def _gen_fixtures(d: Path) -> dict:
+    """Generate real (throwaway) EC key + self-signed cert; return base64 DER."""
+    rekor_key = d / "rekor.key"
+    rekor_pub = d / "rekor-pub.der"
+    fulcio_key = d / "fulcio.key"
+    fulcio_crt = d / "fulcio.crt"
+    fulcio_der = d / "fulcio.der"
+    for cmd in (
+        ["openssl", "ecparam", "-genkey", "-name", "prime256v1", "-noout",
+         "-out", str(rekor_key)],
+        ["openssl", "ec", "-in", str(rekor_key), "-pubout", "-outform", "DER",
+         "-out", str(rekor_pub)],
+        ["openssl", "ecparam", "-genkey", "-name", "prime256v1", "-noout",
+         "-out", str(fulcio_key)],
+        ["openssl", "req", "-new", "-x509", "-key", str(fulcio_key),
+         "-subj", "/O=test/CN=test-ca", "-days", "1", "-out", str(fulcio_crt)],
+        ["openssl", "x509", "-in", str(fulcio_crt), "-outform", "DER",
+         "-out", str(fulcio_der)],
+    ):
+        r = _run(cmd)
+        if r.returncode != 0:
+            raise RuntimeError("openssl failed: %s" % (r.stderr or " ".join(cmd)))
+    return {
+        "rekor_pub": base64.b64encode(rekor_pub.read_bytes()).decode(),
+        "rekor_keyid": base64.b64encode(
+            hashlib.sha256(rekor_pub.read_bytes()).digest()).decode(),
+        "fulcio_der": base64.b64encode(fulcio_der.read_bytes()).decode(),
+    }
 
-    # N4a: valid-but-FOREIGN root -> the gate requires CA uri == approved Fulcio
-    # and tlog baseUrl == approved Rekor EXACTLY. A foreign HTTPS origin (parses
-    # fine, but != approved) is refused by exact-origin equality (before network).
-    foreign_uri = "https://evil.example"
-    refused = (foreign_uri != APPROVED_FULCIO_URL) and (foreign_uri != APPROVED_REKOR_URL)
-    record("N4A_FOREIGN", refused,
-           "foreign origin != approved private origins -> refused (exact equality)")
 
-    # N4b: malformed root -> readability refusal (garbage base64 doesn't decode
-    # to a DER sequence). The FULL X.509/SPKI parse is the gate's
-    # _readable_cert_bytes / _readable_pubkey_bytes (tools repo).
-    garbage = "!!!!not-base64!!!!"
+def _build_artifacts(d: Path, fx: dict, *, ca_uri, rekor_base, issuer,
+                     cert_b64_override=None, tag="pos") -> tuple[str, str]:
+    sc = {
+        "mediaType": SIGNING_CONFIG_MEDIA_TYPE,
+        "caUrls": [{"url": ca_uri}],
+        "oidcUrls": [{"url": issuer}],
+        "rekorTlogUrls": [{"url": rekor_base}],
+        "tsaConfig": {},
+    }
+    cert_b64 = fx["fulcio_der"] if cert_b64_override is None else cert_b64_override
+    tr = {
+        "mediaType": TRUSTED_ROOT_MEDIA_TYPE,
+        "tlogs": [{
+            "baseUrl": rekor_base,
+            "publicKey": {"rawBytes": fx["rekor_pub"],
+                          "keyDetails": "PKIX_ECDSA_P256_SHA_256"},
+            "logId": {"keyId": fx["rekor_keyid"]},
+        }],
+        "certificateAuthorities": [{
+            "uri": ca_uri,
+            "certChain": {"certificates": [{"rawBytes": cert_b64}]},
+        }],
+        "ctlogs": [],
+        "timestampAuthorities": [],
+    }
+    sc_path = d / ("sc-%s.json" % tag)
+    tr_path = d / ("tr-%s.json" % tag)
+    sc_path.write_text(json.dumps(sc))
+    tr_path.write_text(json.dumps(tr))
+    return str(sc_path), str(tr_path)
+
+
+def _gate_prefix() -> list[str]:
+    # Forbid the network: run inside an empty network namespace when possible.
     try:
-        raw = base64.b64decode(garbage, validate=True)
-        readable = len(raw) > 0 and raw[0] == 0x30
-    except Exception:
-        readable = False
-    record("N4B_MALFORMED", (readable is False),
-           "garbage base64 cert/key refused as unreadable (parse boundary)")
+        if _run(["unshare", "-n", "true"]).returncode == 0:
+            return ["unshare", "-n"]
+    except OSError:
+        pass
+    return []
 
-    # N5: public *.sigstore.dev origin refused BEFORE any network (string check,
-    # no socket), even with an otherwise valid digest.
-    ok_pub, reason = _approved_private_service_url("https://rekor.sigstore.dev", "Rekor")
-    record("N5_PUBLIC", (ok_pub is False and "public" in reason),
-           "public sigstore origin refused pre-network: " + reason)
+
+def _run_gate(gate_path, fulcio_url, rekor_url, issuer, sc_path, sc_sha,
+              tr_path, tr_sha) -> tuple[bool, str]:
+    cmd = (_gate_prefix() + [sys.executable, str(gate_path), "keyless-trust-check",
+           "--fulcio-url", fulcio_url, "--rekor-url", rekor_url,
+           "--oidc-issuer", issuer,
+           "--signing-config-file", sc_path, "--signing-config-sha256", sc_sha,
+           "--trust-root-file", tr_path, "--trust-root-sha256", tr_sha])
+    r = _run(cmd)
+    reason = ""
+    try:
+        payload = json.loads(r.stdout)
+        ok = bool(payload.get("keyless_trust"))
+        reason = payload.get("reason", "")
+    except Exception:
+        ok = False
+        reason = "gate did not emit JSON: %r" % (r.stdout + r.stderr)[:120]
+    return ok, reason
+
+
+def check_gate_negatives(gate_path: str | None) -> None:
+    if not gate_path:
+        record("GATE_NEGATIVES", "SKIP", "no --gate-path (pinned forgejo_lock_gate.py)")
+        return
+    gp = Path(gate_path)
+    if not gp.is_file():
+        record("GATE_NEGATIVES", "FAIL", "gate path not a file: %s" % gate_path)
+        return
+
+    with tempfile.TemporaryDirectory(prefix="offline-gate-") as td:
+        d = Path(td)
+        fx = _gen_fixtures(d)
+
+        # POSITIVE: correct materials + matching pins + approved origins.
+        sc_path, tr_path = _build_artifacts(
+            d, fx, ca_uri=APPROVED_FULCIO_URL, rekor_base=APPROVED_REKOR_URL,
+            issuer=FORGEJO_OIDC_ISSUER)
+        sc_sha = hashlib.sha256(Path(sc_path).read_bytes()).hexdigest()
+        tr_sha = hashlib.sha256(Path(tr_path).read_bytes()).hexdigest()
+        ok, reason = _run_gate(gp, APPROVED_FULCIO_URL, APPROVED_REKOR_URL,
+                               FORGEJO_OIDC_ISSUER, sc_path, sc_sha, tr_path, tr_sha)
+        record("GATE_NEGATIVES", "PASS" if ok else "FAIL",
+               "POSITIVE approved+matching pins -> keyless_trust=%s" % ok)
+
+        # N4a: valid-but-FOREIGN root origin (parse OK, policy refused).
+        sc2, tr2 = _build_artifacts(
+            d, fx, ca_uri="https://evil.example", rekor_base=APPROVED_REKOR_URL,
+            issuer=FORGEJO_OIDC_ISSUER, tag="n4a")
+        tr2_sha = hashlib.sha256(Path(tr2).read_bytes()).hexdigest()
+        sc2_sha = hashlib.sha256(Path(sc2).read_bytes()).hexdigest()
+        ok, reason = _run_gate(gp, APPROVED_FULCIO_URL, APPROVED_REKOR_URL,
+                               FORGEJO_OIDC_ISSUER, sc2, sc2_sha, tr2, tr2_sha)
+        record("GATE_NEGATIVES",
+               "PASS" if (not ok and classify(reason) == "POLICY") else "FAIL",
+               "N4a foreign origin -> POLICY refusal (%s) [%s]" % (classify(reason), reason))
+
+        # N4b: malformed certificate rawBytes (parse refused).
+        sc3, tr3 = _build_artifacts(
+            d, fx, ca_uri=APPROVED_FULCIO_URL, rekor_base=APPROVED_REKOR_URL,
+            issuer=FORGEJO_OIDC_ISSUER, cert_b64_override="!!!!not-base64!!!!",
+            tag="n4b")
+        tr3_sha = hashlib.sha256(Path(tr3).read_bytes()).hexdigest()
+        sc3_sha = hashlib.sha256(Path(sc3).read_bytes()).hexdigest()
+        ok, reason = _run_gate(gp, APPROVED_FULCIO_URL, APPROVED_REKOR_URL,
+                               FORGEJO_OIDC_ISSUER, sc3, sc3_sha, tr3, tr3_sha)
+        record("GATE_NEGATIVES",
+               "PASS" if (not ok and classify(reason) == "PARSE") else "FAIL",
+               "N4b malformed cert -> PARSE refusal (%s) [%s]" % (classify(reason), reason))
+
+        # N5: public *.sigstore.dev Rekor origin (policy refused before network).
+        ok, reason = _run_gate(gp, APPROVED_FULCIO_URL, "https://rekor.sigstore.dev",
+                               FORGEJO_OIDC_ISSUER, sc_path, sc_sha, tr_path, tr_sha)
+        record("GATE_NEGATIVES",
+               "PASS" if (not ok and classify(reason) == "POLICY") else "FAIL",
+               "N5 public sigstore origin -> POLICY refusal (%s) [%s]" % (classify(reason), reason))
+
+        # AUTH: SHA-256 pin mismatch (material present but not authentic).
+        ok, reason = _run_gate(gp, APPROVED_FULCIO_URL, APPROVED_REKOR_URL,
+                               FORGEJO_OIDC_ISSUER, sc_path, sc_sha,
+                               tr_path, "0" * 64)
+        record("GATE_NEGATIVES",
+               "PASS" if (not ok and classify(reason) == "AUTHENTICITY") else "FAIL",
+               "SHA mismatch -> AUTHENTICITY refusal (%s) [%s]" % (classify(reason), reason))
+
+        # Foreign OIDC issuer (policy refused).
+        ok, reason = _run_gate(gp, APPROVED_FULCIO_URL, APPROVED_REKOR_URL,
+                               "https://evil.example/api/actions",
+                               sc_path, sc_sha, tr_path, tr_sha)
+        record("GATE_NEGATIVES",
+               "PASS" if (not ok and classify(reason) == "POLICY") else "FAIL",
+               "foreign issuer -> POLICY refusal (%s) [%s]" % (classify(reason), reason))
 
 
 # ---------------------------------------------------------------------------
@@ -207,42 +368,56 @@ def check_offline_diagnostics() -> None:
 # ---------------------------------------------------------------------------
 def check_render(chart_dir: str | None) -> None:
     if not chart_dir:
-        record("RENDER", True, "SKIPPED (no --chart-dir; chart is a fetch-time artifact)")
+        record("RENDER", "SKIP", "no --chart-dir (chart is a fetch-time artifact)")
         return
     chart = Path(chart_dir)
     values = HERE / "values.yaml"
     if not (chart / "Chart.yaml").is_file():
-        record("RENDER", False, "chart-dir has no Chart.yaml")
+        record("RENDER", "FAIL", "chart-dir has no Chart.yaml")
         return
-    r = subprocess.run(
-        ["helm", "template", "sigstore", str(chart), "-f", str(values)],
-        capture_output=True, text=True)
+    r = _run(["helm", "template", "sigstore", str(chart), "-f", str(values)])
     if r.returncode != 0:
-        record("RENDER", False, "helm template failed: " + (r.stderr or "")[:200])
+        record("RENDER", "FAIL", "helm template failed: " + (r.stderr or "")[:200])
         return
     out = r.stdout
-    kinds = re.findall(r"^kind: (\w+)$", out, flags=re.M)
     names = re.findall(r"^  name: (\S+)$", out, flags=re.M)
 
-    # services present
-    for svc in ("fulcio-server", "rekor-server", "trillian-logserver",
-                "trillian-logsigner", "trillian-mysql"):
-        present = svc in names
-        record("RENDER", present, "service present: " + svc + ("" if present else " MISSING"))
-    # no CT/TSA/TUF deployments/services
+    # review-187 п.3: Service names must equal the approved origins.
+    for svc in ("fulcio", "rekor", "trillian-logserver", "trillian-logsigner",
+                "trillian-mysql", "rekor-redis"):
+        record("RENDER", "PASS" if svc in names else "FAIL",
+               "service present: " + svc if svc in names else "service MISSING: " + svc)
+    # No old (mismatched) service names.
+    for bad in ("fulcio-server", "rekor-server"):
+        record("RENDER", "PASS" if bad not in names else "FAIL",
+               "no legacy service name: " + bad if bad not in names
+               else "legacy service name PRESENT: " + bad)
+
+    # Rekor signer: file signer from prepared secret, NOT memory.
+    record("RENDER", "PASS" if "--rekor_server.signer=/var/run/rekor-signer/rekor.key" in out
+           else "FAIL", "rekor signer == file signer (not memory)")
+    record("RENDER", "PASS" if "--rekor_server.signer=memory" not in out else "FAIL",
+           "rekor signer is NOT memory")
+    # Trillian addresses in namespace sigstore (not trillian-system).
+    bad_trillian = re.findall(r"trillian-logserver\.trillian-system", out)
+    record("RENDER", "PASS" if not bad_trillian and "trillian-logserver.sigstore" in out
+           else "FAIL", "trillian addresses in namespace sigstore")
+    # Fulcio config mounted + CT log disabled.
+    record("RENDER", "PASS" if ("--ct-log-url=" in out
+                                and "--config-path=/etc/fulcio-config/config.json" in out)
+           else "FAIL", "fulcio mounts config.json + CT log disabled")
+    # No CT/TSA/TUF resources.
     forbidden = [n for n in names if re.search(r"ctlog|tuf|tsa", n, re.I)]
-    record("RENDER", not forbidden, "no ctlog/tuf/tsa resources" +
-           ("" if not forbidden else " FOUND: " + ",".join(forbidden)))
-    # config mounted + disable_ct_log in fulcio args
-    ok = "--ct-log-url=" in out and "--config-path=/etc/fulcio-config/config.json" in out
-    record("RENDER", ok, "fulcio mounts config.json + CT log disabled" + ("" if ok else " MISSING"))
-    # all namespaced resources in the single `sigstore` namespace
+    record("RENDER", "PASS" if not forbidden else "FAIL",
+           "no ctlog/tuf/tsa resources" if not forbidden else "FOUND: " + ",".join(forbidden))
+    # Single namespace sigstore.
     nss = set(re.findall(r"^  namespace: (\S+)$", out, flags=re.M))
-    record("RENDER", nss == {"sigstore"}, "single namespace sigstore: " + ",".join(sorted(nss)))
+    record("RENDER", "PASS" if nss == {"sigstore"} else "FAIL",
+           "single namespace sigstore: " + ",".join(sorted(nss)))
 
 
 # ---------------------------------------------------------------------------
-# 6. SECRET_SCAN + git diff --check
+# 6. SECRET_SCAN
 # ---------------------------------------------------------------------------
 def check_secret_scan() -> None:
     patterns = [
@@ -259,29 +434,38 @@ def check_secret_scan() -> None:
             for pat, label in patterns:
                 if re.search(pat, line):
                     hits.append("%s:%s" % (f.name, label))
-    record("SECRET_SCAN", not hits, "no PEM/JWT/token in package" +
-           ("" if not hits else " HITS: " + ",".join(hits)))
+    record("SECRET_SCAN", "PASS" if not hits else "FAIL",
+           "no PEM/JWT/token in package" if not hits else "HITS: " + ",".join(hits))
 
 
 def main() -> int:
-    chart_dir = None
     args = sys.argv[1:]
-    if "--chart-dir" in args:
-        chart_dir = args[args.index("--chart-dir") + 1]
+    def opt(name):
+        return args[args.index(name) + 1] if name in args else None
+
+    chart_dir = opt("--chart-dir")
+    gate_path = opt("--gate-path")
 
     check_fulcio_config()
     check_allowlist()
     check_json_examples()
-    check_offline_diagnostics()
+    check_gate_negatives(gate_path)
     check_render(chart_dir)
     check_secret_scan()
 
-    failed = [n for n, ok, _ in RESULTS if not ok]
+    failed = [n for n, s, _ in RESULTS if s == "FAIL"]
+    skipped = [n for n, s, _ in RESULTS if s == "SKIP"]
+    passed = [n for n, s, _ in RESULTS if s == "PASS"]
     print("\n---- SUMMARY ----")
-    print("checks=%d failed=%d" % (len(RESULTS), len(failed)))
+    print("checks=%d passed=%d failed=%d skipped=%d"
+          % (len(RESULTS), len(passed), len(failed), len(skipped)))
     if failed:
         print("FAILED: " + ", ".join(failed))
         return 1
+    if skipped:
+        print("INCOMPLETE — mandatory checks SKIPPED (need --chart-dir and/or --gate-path): "
+              + ", ".join(skipped))
+        return 2
     print("OFFLINE_PACKAGE_VERIFICATION = PASS")
     return 0
 

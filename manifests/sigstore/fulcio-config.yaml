@@ -1,7 +1,7 @@
 # Fulcio OIDC configuration — mounted into Fulcio as `config.json`.
 #
-# Роль: engineer. Наряд #186 (rework #184 по решению архитектора review-185.md).
-# Статус: подготовка — НЕ применяется к кластеру до admission с оператором по #162.
+# Роль: engineer. Наряд #188 (rework #184 по review-187.md). Статус: подготовка —
+# НЕ применяется к кластеру до admission с оператором по #162.
 #
 # Этот файл есть ТОЧНОЕ содержимое `fulcio.config.contents` (scaffold chart
 # v0.6.125, subchart fulcio 2.11.7): Helm рендерит его в ConfigMap
@@ -17,15 +17,6 @@
 #   (1) `iss` == IssuerURL (точное сравнение)  -> https://git.aiopslab.online/api/actions
 #   (2) `aud` == ClientID    (точное сравнение) -> "sigstore"
 #   (3) токен валидно подписан по JWKS issuer'а (`.well-known/openid-configuration`).
-# При выполнении (1)–(3) SAN/identity сертификата ВЫВОДИТСЯ из claim `sub`
-# (формат Forgejo Actions `repo:{repository}:ref:{ref}`).
-#
-# ГРАНИЦА ВЫДАЧИ: Fulcio `github-workflow` НЕ имеет per-subject allowlist — он
-# НЕ ограничивает, КАКОЙ именно `sub` получает сертификат, сверх проверок
-# (1)–(3). Точный SAN накладывается на стороне ВЕРИФИКАЦИИ гейтом
-# `forgejo_lock_gate.identity_is_confirmed` (точное строковое равенство), а НЕ
-# на стороне выдачи. Это не ослабление: литерал SAN вшит в гейт и в `cosign
-# verify --certificate-identity` и отбраковывает любой иной sub fail-closed.
 OIDCIssuers:
   "https://git.aiopslab.online/api/actions":
     # IssuerURL — точный issuer токена (claim `iss`). Совпадает с
@@ -34,31 +25,62 @@ OIDCIssuers:
     # ClientID = audience токена (claim `aud`). Запрашивается cosign как
     # `--oidc-client-id sigstore`; сверяется гейтом audience_is_confirmed.
     ClientID: "sigstore"
-    # Тип провайдера: GitHub-Actions-совместимый (Forgejo Actions OIDC
-    # мимикрирует GitHub). SAN выводится из `sub` токена.
+    # Тип провайдера: GitHub-Actions-совместимый. См. STOP ниже — этот тип
+    # НЕ выдаёт требуемый точный SAN.
     Type: "github-workflow"
+
+# ---------------------------------------------------------------------------
+# ВЫДАЧА И SAN — ФАКТ (review-187 п.1, по исходному коду Fulcio v1.10.2)
+# ---------------------------------------------------------------------------
+# Зафиксировано по `pkg/identity/github/principal.go` (закреплённая версия
+# Fulcio, образ v1.10.2; ref e742ea2c...): provider `github-workflow`:
+#   - кладёт `sub` токена в ОТДЕЛЬНОЕ поле (custom extension `Subject`), а
+#   - SAN (cert.URIs) строит как `https://github.com/` + `job_workflow_ref`:
+#       cert.URIs = []*url.URL{ baseURL.JoinPath(jobWorkflowRef) }
+#     (см. `Embed(...)`: `cert.URIs = []*url.URL{baseURL.JoinPath(w.jobWorkflowRef)}`).
+# Следствие: SAN сертификата — это URI вида
+#   https://github.com/<owner>/<repo>/.forgejo/workflows/<file>@<ref>
+# а НЕ литерал `repo:aiopslab/otus-diplom:ref:refs/heads/main`. `sub` (который
+# был бы этим литералом) попадает в custom extension, который cosign
+# `--certificate-identity` НЕ проверяет.
+#
+# Дополнительно provider `github-workflow` ТРЕБУЕТ GitHub-специфичные claims
+# (`workflow_ref`, `workflow_sha`, `run_id`, `run_attempt`, `repository`,
+# `job_workflow_ref`, ...), которых у Forgejo Actions OIDC-токена нет/иной
+# формат (`sub = repo:{owner}/{repo}:ref:{ref}`) — токен Forgejo такой
+# provider либо отвергнет по отсутствующим claims, либо выдаст SAN-URI не в
+# требуемом формате.
 
 # ---------------------------------------------------------------------------
 # ТОЧНЫЙ SAN (identity) — enforcement на стороне верификации
 # ---------------------------------------------------------------------------
 #   IDENTITY (SAN) = "repo:aiopslab/otus-diplom:ref:refs/heads/main"
 #   (forgejo_lock_gate.WORKFLOW_IDENTITY, точное равенство, без regex/без
-#   диагностической ветки). Любой иной sub -> отказ ДО push/sign.
+#   диагностической ветки). Любой иной identity -> отказ ДО push/sign.
+# Этот литерал вшит в гейт и в `cosign verify --certificate-identity` и НЕ
+# ослабляется.
 
 # ---------------------------------------------------------------------------
-# Deploy-time verification (обязательна, привязана к ЗАКРЕПЛЁННОЙ версии Fulcio)
+# STOP — НЕСОВМЕСТИМОСТЬ ВЫДАЧИ (review-187 п.1): ARCHITECT DECISION REQUIRED
 # ---------------------------------------------------------------------------
-# Вывод SAN из `sub` для provider `github-workflow` должен быть подтверждён по
-# ИСХОДНОМУ КОДУ закреплённой версии Fulcio (образ v1.10.2, см. values.yaml)
-# ПРИ развёртывании: pkg/identity/github (разбор `sub` в WorkflowPrincipal) и
-# pkg/ca (запись identity в сертификат). Офлайн это недоказуемо и за факт не
-# выдаётся. Тождество sub=SAN НЕ принимается без такой привязки к коду версии.
-
-# ---------------------------------------------------------------------------
-# Несовместимость / решение архитектора (НЕ ослаблять гейт)
-# ---------------------------------------------------------------------------
-# Если требуется ограничение SAN НА СТОРОНЕ ВЫДАЧИ (а не только на verify) —
-# стандартный Fulcio `github-workflow` (v1.10.2) этого НЕ поддерживает:
-# поле per-subject allowlist отсутствует в OIDCIssuers. В таком случае
-# ARCHITECT DECISION REQUIRED (кастомный identity provider / admission
-# webhook / принять verify-side enforcement). Гейт при этом НЕ ослабляется.
+# Стандартный Fulcio `github-workflow` (v1.10.2) НЕ выдаёт требуемый точный
+# SAN (см. «ВЫДАЧА И SAN — ФАКТ»). Verify-only контроль (гейт + cosign
+# `--certificate-identity`) НЕ ограничивает выдачу и НЕ делает корректный
+# сертификат с требуемым SAN возможным: подписанный сертификат получит
+# SAN-URI `https://github.com/<job_workflow_ref>`, и штатная верификация с
+# `--certificate-identity repo:aiopslab/otus-diplom:ref:refs/heads/main`
+# откажет (identity не совпадёт).
+#
+# РЕШЕНИЕ: текущий provider НЕ допускается для выдачи. Требуется отдельное
+# решение архитектора по совместимой схеме выдачи с точной проверкой subject.
+# Кандидаты (НЕ утверждаются этим нарядом, без regex и без замены identity):
+#   1. Кастомный identity provider Fulcio (выдача SAN = требуемый литерал);
+#   2. Admission webhook / пост-выдача enforcement на стороне выдачи;
+#   3. Смена контракта identity на фактически выдаваемый URI-SAN (отдельным
+#      решением) с синхронной правкой WORKFLOW_IDENTITY в гейте;
+#   4. Иной механизм подписи (не keyless Fulcio) с тем же уровнем доверия.
+#
+# Гейт при этом НЕ ослабляется: verify-side enforcement (точное равенство
+# identity) остаётся обязательным. До решения архитектора выдача приватного
+# Fulcio для требуемого SAN — НЕВОЗМОЖНА (fail-closed: `oidc_trust_confirmed`
+# остаётся false).

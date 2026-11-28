@@ -1,6 +1,6 @@
 # Bootstrap приватного Sigstore — генерация корней, хранение ключей, пиннинг
 
-Роль: engineer. Наряд #186 (rework #184 по review-185.md). Статус: подготовка.
+Роль: engineer. Наряд #188 (rework #184 по review-187.md). Статус: подготовка.
 Исполняется владельцем/оператором ПОСЛЕ admission контура (#162) — НЕ инженером
 в рамках этого наряда.
 
@@ -115,7 +115,7 @@ openssl ec -in rekor.key -pubout -outform DER -out rekor-pub.der   # SPKI DER
 ```sh
 # keyId = base64(sha256(DER SPKI)) — ровно то, что cosign сверяет с отпечатком
 openssl dgst -sha256 -binary rekor-pub.der | base64 -w0; echo
-# Отпечаток для сверки (16-байтовый sha256 от DER SPKI):
+# Отпечаток для сверки (SHA-256 = 32 байта / 64 hex; по DER SPKI, НЕ по PEM):
 openssl dgst -sha256 rekor-pub.der
 ```
 
@@ -141,10 +141,13 @@ mediaType строго:
 ```sh
 # (a) РАБОЧИЙ Secret Fulcio (монтируется в под): ТОЛЬКО промежуточный ключ +
 #     публичная цепочка int+root + пароль. root.key ЗДЕСЬ НЕТ.
+# review-187 п.3: ключи РОВНО те, что монтирует chart (fulcio-server deployment
+# проецирует `private`->key.pem, `cert`->cert.pem, `password` в env) — НЕ
+# `key.pem`/`cert.pem` (иначе под не найдёт ключ/цепочку).
 kubectl -n sigstore create secret generic fulcio-server-secret \
   --from-file=password=<(openssl rand -base64 32) \
-  --from-file=cert.pem=<(cat fulcio-int.crt fulcio-root.crt) \
-  --from-file=key.pem=fulcio-int.key
+  --from-file=cert=<(cat fulcio-int.crt fulcio-root.crt) \
+  --from-file=private=fulcio-int.key
 
 # (b) Secret держателя root (НЕ монтируется в под; только владелец/держатель):
 kubectl -n sigstore create secret generic fulcio-root-key \
@@ -159,35 +162,46 @@ kubectl -n sigstore create secret generic rekor-signer \
 # + секрет пароля админки Fulcio (см. values.yaml) — внешний.
 ```
 
-## 5. Пиннинг SHA-256 (внеполосно, repo secrets)
+## 5. Пиннинг SHA-256 (материалы — repo secrets; пины — env закреплённого blob)
 
-Содержимое двух артефактов — из ДВУХ repo secrets (`PRIVATE_TRUST_ROOT`,
-`PRIVATE_SIGNING_CONFIG`); их SHA-256 — из `env` принятого шаблона
-(`portal/tools/p8c-portal-forgejo-release.yml.template`, строки 176/180).
-ОБА SHA-256 обязательны (review-185 п.4: ранее был пропущен
-`PRIVATE_TRUST_ROOT_SHA256`).
+review-187 (строка 9): РАЗЛИЧАТЬ два класса значений.
+
+- **Материалы** (СОДЕРЖИМОЕ `trusted-root.json` / `signing-config.json`) — repo
+  secrets `PRIVATE_TRUST_ROOT` / `PRIVATE_SIGNING_CONFIG`. Их снятие немедленно
+  останавливает выпуск: шаг «Verify private keyless trust configuration»
+  падает на `test -n "$PRIVATE_TRUST_ROOT"` (материал absent → fail-closed).
+- **Пины SHA-256** (`PRIVATE_TRUST_ROOT_SHA256`, `PRIVATE_SIGNING_CONFIG_SHA256`)
+  — это **env-значения ЗАКРЕПЛЁННОГО workflow blob** (шаблон
+  `portal/tools/p8c-portal-forgejo-release.yml.template`, строки 176/180), а НЕ
+  repo secrets. Удаление секрета «с именем пина» ничего не меняет: пины живут
+  в самом blob и защищены отдельным пином `POLICY_WORKFLOW_SHA`.
+- **Обновление пинов** (новые значения SHA-256) = изменение blob workflow =
+  требует ОТДЕЛЬНОГО утверждения blob (новый `POLICY_WORKFLOW_SHA`), а не
+  только замены секрета.
 
 ```sh
 sha256sum trusted-root.json signing-config.json
-# -> PRIVATE_TRUST_ROOT          = содержимое trusted-root.json (secret, НЕ Git)
-# -> PRIVATE_SIGNING_CONFIG      = содержимое signing-config.json (secret, НЕ Git)
-# -> PRIVATE_TRUST_ROOT_SHA256   = <64-hex sha256sum trusted-root.json>
-# -> PRIVATE_SIGNING_CONFIG_SHA256 = <64-hex sha256sum signing-config.json>
-# -> POLICY_WORKFLOW_SHA         = <workflow blob SHA> (уже существует)
+# -> PRIVATE_TRUST_ROOT            = содержимое trusted-root.json   (secret, НЕ Git)
+# -> PRIVATE_SIGNING_CONFIG        = содержимое signing-config.json (secret, НЕ Git)
+# -> PRIVATE_TRUST_ROOT_SHA256     = <64-hex sha256sum> (env blob, строки 176/180)
+# -> PRIVATE_SIGNING_CONFIG_SHA256 = <64-hex sha256sum> (env blob, строки 176/180)
+# -> POLICY_WORKFLOW_SHA           = <workflow blob SHA> (отдельный пин-секрет)
 ```
 
-Эти значения пишутся в repo secrets Forgejo (или в защищённое хранилище), НЕ в
-Git. Гейт `verify_keyless_trust_config` (forgejo_lock_gate.py) сверяет ОБА
-SHA-256 и approved origins fail-closed ДО push/sign; пиннинг — по ТОЧНЫМ байтам
-(оба SHA-256 обязаны быть 64-hex и совпадать с байтами файлов), а не по «какому-то»
-содержимому.
+Материалы пишутся в repo secrets Forgejo (или защищённое хранилище), НЕ в Git.
+Гейт `forgejo_lock_gate.py keyless-trust-check` сверяет ОБА SHA-256 (материал
+vs env-пин) и approved origins fail-closed ДО push/sign; пиннинг — по ТОЧНЫМ
+байтам (оба SHA-256 обязаны быть 64-hex и совпадать с байтами файлов), а не по
+«какому-то» содержимому.
 
 ## 6. Отпечатки публичных корней (фиксируются ПОСЛЕ bootstrap)
 
 ```sh
 openssl x509 -in fulcio-root.crt -noout -fingerprint -sha256
 openssl x509 -in fulcio-int.crt -noout -fingerprint -sha256
-openssl ec -in rekor-pub.der -inform DER -pubin -outform PEM | openssl dgst -sha256
+# review-187 п.5: отпечаток Rekor — по DER SPKI (НЕ по PEM-перекодировке);
+# SHA-256 = 32 байта / 64 hex.
+openssl dgst -sha256 rekor-pub.der
 sha256sum trusted-root.json signing-config.json
 ```
 

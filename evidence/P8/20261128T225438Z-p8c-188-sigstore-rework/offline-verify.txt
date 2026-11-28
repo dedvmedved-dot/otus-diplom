@@ -1,0 +1,42 @@
+FULCIO_CONFIG    PASS  issuer active
+FULCIO_CONFIG    PASS  audience ClientID active
+FULCIO_CONFIG    PASS  type active
+FULCIO_CONFIG    PASS  exact SAN literal (enforcement)
+FULCIO_CONFIG    PASS  issuance STOP present (ARCHITECT DECISION REQUIRED)
+ALLOWLIST        PASS  identity exact-match + foreign-refused
+ALLOWLIST        PASS  issuer exact-match + foreign-refused
+ALLOWLIST        PASS  audience exact-match + foreign-refused
+JSON_EXAMPLES    PASS  signing-config mediaType v0.2
+JSON_EXAMPLES    PASS  caUrls == exactly private Fulcio
+JSON_EXAMPLES    PASS  oidcUrls == source-confirmed issuer
+JSON_EXAMPLES    PASS  rekorTlogUrls == exactly private Rekor
+JSON_EXAMPLES    PASS  tsaConfig empty (no TSA)
+JSON_EXAMPLES    PASS  trusted-root mediaType v0.1
+JSON_EXAMPLES    PASS  ctlogs/timestampAuthorities empty (no CT/TSA)
+JSON_EXAMPLES    PASS  CA uri == private Fulcio
+JSON_EXAMPLES    PASS  tlog baseUrl == private Rekor
+GATE_NEGATIVES   PASS  POSITIVE approved+matching pins -> keyless_trust=True
+GATE_NEGATIVES   PASS  N4a foreign origin -> POLICY refusal (POLICY) [keyless trust: signing config Fulcio URL is not the approved private origin]
+GATE_NEGATIVES   PASS  N4b malformed cert -> PARSE refusal (PARSE) [keyless trust: trusted root CA certificate is not a readable certificate (unfit)]
+GATE_NEGATIVES   PASS  N5 public sigstore origin -> POLICY refusal (POLICY) [keyless trust: Rekor URL is a public sigstore host (no public fallback)]
+GATE_NEGATIVES   PASS  SHA mismatch -> AUTHENTICITY refusal (AUTHENTICITY) [keyless trust: private trust root SHA-256 mismatch (not authentic)]
+GATE_NEGATIVES   PASS  foreign issuer -> POLICY refusal (POLICY) [keyless trust: OIDC issuer is not the source-confirmed Forgejo Actions issuer]
+RENDER           PASS  service present: fulcio
+RENDER           PASS  service present: rekor
+RENDER           PASS  service present: trillian-logserver
+RENDER           PASS  service present: trillian-logsigner
+RENDER           PASS  service present: trillian-mysql
+RENDER           PASS  service present: rekor-redis
+RENDER           PASS  no legacy service name: fulcio-server
+RENDER           PASS  no legacy service name: rekor-server
+RENDER           PASS  rekor signer == file signer (not memory)
+RENDER           PASS  rekor signer is NOT memory
+RENDER           PASS  trillian addresses in namespace sigstore
+RENDER           PASS  fulcio mounts config.json + CT log disabled
+RENDER           PASS  no ctlog/tuf/tsa resources
+RENDER           PASS  single namespace sigstore: sigstore
+SECRET_SCAN      PASS  no PEM/JWT/token in package
+
+---- SUMMARY ----
+checks=38 passed=38 failed=0 skipped=0
+OFFLINE_PACKAGE_VERIFICATION = PASS

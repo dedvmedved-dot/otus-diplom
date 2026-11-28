@@ -1,8 +1,8 @@
-# P8C Tier 3 (#182/#186) — приватный Sigstore (Fulcio/Rekor/TUF) для «Первого B»: конфигурация выдачи + процедуры приватного trust
+# P8C Tier 3 (#182/#186/#188) — приватный Sigstore (Fulcio/Rekor/TUF) для «Первого B»: конфигурация выдачи + процедуры приватного trust
 
 Роль: engineer (Hermes). База: `main` @ `53dcd7fc91e53979df687f43578bd75e0ff9c9cc`.
 Основание: наряд архитектора #182 (Tier 3), решение владельца #162, передача #181,
-**rework #186 по решению архитектора review-185.md (пункты 1–5)**.
+rework #186 (по review-185.md), **rework #188 (по review-187.md, пункты 1–5)**.
 Scope: **подготовить** конфигурацию развёртывания приватного Fulcio/Rekor/TUF,
 процедуру отката и проверки доверия для cosign v3.1.3 в отдельной рабочей ветке.
 Merge в `main`, dispatch/rerun, операции выпуска B и любые изменения инфраструктуры
@@ -18,7 +18,10 @@ allowlist + исключение публичного fallback, без секр�
 Offline-фикстуры (локально сгенерированные корни + прогон cosign офлайн) НЕ являются
 доказательством работающего сервиса и в качестве такового не предъявляются.
 
-## Что исправлено в rework #186 (по review-185.md)
+## Что исправлено в rework #186 (по review-185.md) — ИСТОРИЧЕСКАЯ сводка
+
+> Пункт 1 этой таблицы содержал ложное утверждение «SAN выводится из `sub`» —
+> опровергнуто по исходному коду в rework #188 (см. таблицу ниже).
 
 | Пункт review | Исправление |
 |---|---|
@@ -28,14 +31,25 @@ Offline-фикстуры (локально сгенерированные кор
 | 4. Оба env SHA-256 + парные attest + N3/N4/N5 | `bootstrap.md` добавляет `PRIVATE_TRUST_ROOT_SHA256` (был пропущен) — оба SHA-256 из `env` шаблона (строки 176/180), содержимое из двух secrets. `trust-verification.md` даёт обе пары create/verify (spdxjson и slsaprovenance, каждая со своим `--predicate`); N3/N4a/N4b/N5 диагностичны без публичной сети. |
 | 5. Bootstrap CA/ID + изоляция root key + rollback | `bootstrap.md`: промежуточный CA подписан с явным профилем `v3_ca` + проверка цепочки до тестового leaf; root private key изолирован от рабочего Secret; keyId ≠ treeID ≠ rootHash (keyId = base64(sha256(DER SPKI))). `rollback.md`: убран баг перенаправления `<fulcio-admin-secret>`, полная инвентаризация остатков релиза (PVC/Jobs/…) с проверкой rc API и защитой namespace. |
 
+## Что исправлено в rework #188 (по review-187.md)
+
+| Пункт review | Исправление |
+|---|---|
+| 1. Выдача и SAN | `fulcio-config.yaml`: снято ложное «SAN выводится из `sub`». По исходному коду Fulcio v1.10.2 (`pkg/identity/github/principal.go` `Embed`) SAN = URI `https://github.com/<job_workflow_ref>`, `sub` — в custom extension. Текущий provider НЕ допускается → **STOP, ARCHITECT DECISION REQUIRED** (кандидаты: кастомный identity provider / webhook / смена контракта identity / иной механизм). Гейт не ослабляется. |
+| 2. CT-free | `trust-verification.md` §7: снято утверждение «верификация совместима без CT». По cosign v3.1.3 (`pkg/cosign/verify.go:258–265`) keyless bundle при `IgnoreSCT=false` требует один SCT; пустой `ctlogs`/Rekor этого не отменяют → **STOP, без флагов обхода**, ARCHITECT DECISION REQUIRED. |
+| 3. Render wiring | `values.yaml`: имена Service `fulcio`/`rekor` (== approved origins); `createcerts.enabled: false`; Rekor file signer (`signer=/var/run/rekor-signer/rekor.key` + `signerFileSecretOptions`); `rekor.trillian.forceNamespace: sigstore`. `bootstrap.md` §4: Secret keys `private`/`cert`/`password` (ровно как монтирует chart). Сверено структурным рендером (services/mounts/signer/DNS/jobs). |
+| 4. Негативные проверки | `offline_verify.py`: N3/N4a/N4b/N5 переписаны с «сравнения констант» на **реальный прогон закреплённого гейта** `forgejo_lock_gate.py keyless-trust-check` (SHA пина 365464c3) на сгенерированных fixtures с запретом сети (`unshare -n`), с разбором конкретной причины (POLICY vs PARSE vs AUTHENTICITY). N3 (выдача) — live BLOCKED. Render без `--chart-dir` — SKIP (не PASS), ненулевой exit. |
+| 5. Rollback + env-пины | `rollback.md`: §3 останавливается на ошибке API (rc≠0), §7 различает CLEAN/PRESENT/API_ERROR (rc≠0 в двух последних), проверяются именованные объекты (не только label). `bootstrap.md` §5/§6: материалы — repo secrets, пины SHA-256 — env закреплённого blob (обновление = отдельное утверждение blob); отпечаток Rekor по DER, SHA-256 = 32 байта. |
+
 ## Воспроизводимые офлайн-проверки (ОТДЕЛЬНО от BLOCKED live evidence)
 
-`manifests/sigstore/offline_verify.py` (без сети, без кластера, на новом HEAD):
+`manifests/sigstore/offline_verify.py` (без сети, без кластера, на новом HEAD;
+запуск: `python3 offline_verify.py --chart-dir <scaffold> --gate-path <forgejo_lock_gate.py>`):
 
-- FULCIO_CONFIG / ALLOWLIST — граница выдачи и точные литералы SAN/issuer/audience (точное равенство).
-- JSON_EXAMPLES — mediaType, ровно приватные origins, запрет `*.sigstore.dev`, пустые ctlogs/timestampAuthorities/tsaConfig (совместимость без CT).
-- N3/N4a/N4b/N5 — offline-диагностика: чужой audience/identity/issuer, валидный чужой root vs битый root, публичный origin ДО сети.
-- RENDER — `helm template` закреплённого `scaffold` chart: fulcio/rekor/trillian присутствуют, ctlog/tsa/tuf отсутствуют, config.json смонтирован, CT отключён, единый namespace.
+- FULCIO_CONFIG / ALLOWLIST — граница выдачи, точные литералы SAN/issuer/audience (точное равенство), наличие STOP.
+- JSON_EXAMPLES — mediaType, ровно приватные origins, запрет `*.sigstore.dev`, пустые ctlogs/timestampAuthorities/tsaConfig.
+- GATE_NEGATIVES — **реальный прогон закреплённого гейта** `keyless-trust-check` на сгенерированных fixtures (сеть запрещена `unshare -n`): позитив + N4a (POLICY) + N4b (PARSE) + N5 (POLICY) + SHA-mismatch (AUTHENTICITY) + чужой issuer (POLICY). N3 (выдача) — live BLOCKED.
+- RENDER — `helm template` закреплённого `scaffold` chart: имена Service == approved origins (`fulcio`/`rekor`), Rekor file signer, trillian в `sigstore`, config.json смонтирован, CT отключён, единый namespace; без `--chart-dir` — SKIP.
 - SECRET_SCAN — PEM/JWT/token отсутствуют.
 
 Это НЕ live evidence; живая проверка остаётся BLOCKED (см. «Блокеры»).
@@ -68,12 +82,12 @@ Offline-фикстуры (локально сгенерированные кор
 процедуру проверки доверия и сверяются гейтом точным равенством
 (`identity_is_confirmed`, `issuer_is_confirmed`, `audience_is_confirmed`).
 
-**Граница выдачи (важно):** Fulcio `github-workflow` проверяет на выдаче только
-(issuer, aud=ClientID, валидность токена) и выводит SAN из `sub`; per-subject
-allowlist в Fulcio v1.10.2 отсутствует. Точный SAN накладывается гейтом на
-стороне ВЕРИФИКАЦИИ (точное равенство) и cosign `--certificate-identity`. Если
-требуется ограничение SAN на стороне ВЫДАЧИ — `ARCHITECT DECISION REQUIRED`,
-гейт не ослабляется.
+**Граница выдачи (review-187 п.1):** Fulcio `github-workflow` проверяет на выдаче
+(issuer, aud=ClientID, валидность токена), но SAN выдаёт как URI
+`https://github.com/<job_workflow_ref>` (НЕ требуемый литерал), а `sub` — в custom
+extension. Стандартный Fulcio НЕ выдаёт требуемый точный SAN. Точный SAN enforced
+на стороне ВЕРИФИКАЦИИ (точное равенство) и cosign `--certificate-identity`.
+Выдача требуемого SAN → **STOP, ARCHITECT DECISION REQUIRED**, гейт не ослабляется.
 
 ## Исключение публичного fallback
 
@@ -144,15 +158,19 @@ N3/N4a/N4b/N5 — в `trust-verification.md`. Живой прогон — **BLOC
 3. **Следствие:** отпечатки публичных корней и живая проверка доверия (позитив/отказ)
    невозможны до снятия блокеров 1–2. Offline-фикстуры доказательством не считаются.
 
-## Несовместимость (выносится архитектору, гейт НЕ ослабляется)
+## Несовместимость (STOP — выносится архитектору, гейт НЕ ослабляется)
 
-- **Точный SAN на выдаче**: Fulcio `github-workflow` (v1.10.2) не поддерживает
-  per-subject allowlist; точный SAN enforced на verify. Если требуется ограничение
-  на выдаче — `ARCHITECT DECISION REQUIRED`.
-- **Требования CT**: приватный контур не разворачивает CT log (Fulcio
-  `disable_ct_log`, `ctlogs=[]`). Штатная верификация без CT совместима (см.
-  `trust-verification.md` §7). Если архитектор требует обязательный CT — это
-  несовместимо с минимальным приватным контуром → `ARCHITECT DECISION REQUIRED`.
+- **Точный SAN на выдаче (review-187 п.1)**: Fulcio `github-workflow` (v1.10.2)
+  выдаёт URI-SAN `https://github.com/<job_workflow_ref>`, а НЕ требуемый литерал
+  `repo:aiopslab/otus-diplom:ref:refs/heads/main`. Verify-only enforcement не
+  ограничивает выдачу и не делает корректный сертификат возможным. Текущий
+  provider НЕ допускается → ARCHITECT DECISION REQUIRED (кастомный identity
+  provider / admission webhook / смена контракта identity / иной механизм подписи).
+- **CT-free (review-187 п.2)**: cosign v3.1.3 при keyless bundle и
+  `IgnoreSCT=false` ТРЕБУЕТ один SCT; пустой `ctlogs` этого не отменяет, Rekor не
+  заменяет. Без CT log штатная верификация keyless bundle НЕсовместима; флаги
+  обхода (`--insecure-ignore-sct`/`IgnoreSCT=true`) запрещены → ARCHITECT DECISION
+  REQUIRED (частный CT log / иной механизм подписи / иной контракт верификации).
 
 Пока блокеры 1–2 не сняты, `oidc_trust_confirmed` остаётся `false`, и принятый workflow
 корректно отказывает fail-closed до push/sign (приватные материалы отсутствуют).

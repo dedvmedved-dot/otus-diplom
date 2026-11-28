@@ -1,6 +1,6 @@
 # Приватный Sigstore (Fulcio/Rekor/TUF) — пакет развёртывания
 
-Роль: engineer. Наряд: #186 (rework #184 по review-185.md). Статус: **подготовка**
+Роль: engineer. Наряд: #188 (rework #184 по review-187.md). Статус: **подготовка**
 (см. `docs/architecture/P8C_PRIVATE_SIGSTORE_TIER3_182.md`). Развёртывание и живое
 trust evidence — **BLOCKED** до admission с оператором по #162.
 
@@ -8,14 +8,14 @@ trust evidence — **BLOCKED** до admission с оператором по #162.
 
 | Файл | Назначение |
 |---|---|
-| `values.yaml` | Значения Helm для umbrella chart **`scaffold` v0.6.125** (sigstore-scaffolding не существует) — приватный контур, Fulcio/Rekor/Trillian, без CT/TSA/live-TUF |
-| `fulcio-config.yaml` | Конфигурация Fulcio: OIDC issuer + audience + граница выдачи + точный SAN |
+| `values.yaml` | Значения Helm для umbrella chart **`scaffold` v0.6.125** — приватный контур, Fulcio/Rekor/Trillian, без CT/TSA/live-TUF; имена Service `fulcio`/`rekor` РАВНЫ approved origins; Rekor — file signer; trillian в `sigstore` |
+| `fulcio-config.yaml` | Конфигурация Fulcio: OIDC issuer + audience + граница выдачи + точный SAN; **STOP по выдаче SAN** (github-workflow не выдаёт требуемый SAN) |
 | `signing-config.json.example` | Структура `signingconfig.v0.2` (эндпоинты) |
 | `trusted-root.json.example` | Структура `trustedroot v0.1` (публичные корни, плейсхолдеры байтов) |
-| `bootstrap.md` | Генерация корней (CA-профиль), изоляция root key, Rekor IDs, пиннинг ОБОИХ SHA-256 |
-| `rollback.md` | Процедура отката (полная инвентаризация остатков, PVC/Jobs) |
-| `trust-verification.md` | Проверка доверия cosign v3.1.3 (парные sign/attest/verify + N3/N4/N5) |
-| `offline_verify.py` | Воспроизводимая офлайн-проверка пакета (см. ниже) |
+| `bootstrap.md` | Генерация корней (CA-профиль), изоляция root key, Rekor IDs, пиннинг (материалы vs env-пины) |
+| `rollback.md` | Процедура отката (fail-closed инвентаризация, CLEAN/PRESENT/API_ERROR, именованные объекты) |
+| `trust-verification.md` | Проверка доверия cosign v3.1.3 (парные sign/attest/verify + матрица P1/N1–N6; STOP по CT) |
+| `offline_verify.py` | Воспроизводимая офлайн-проверка пакета, включая прогон ЗАКРЕПЛЁННОГО гейта (см. ниже) |
 
 ## Зафиксированный allowlist (литералы)
 
@@ -23,9 +23,11 @@ trust evidence — **BLOCKED** до admission с оператором по #162.
 - Audience: `sigstore`
 - SAN / identity: `repo:aiopslab/otus-diplom:ref:refs/heads/main`
 
-Граница выдачи: Fulcio `github-workflow` проверяет issuer+audience и выводит SAN из
-`sub`; точный SAN накладывается гейтом на стороне ВЕРИФИКАЦИИ (точное равенство).
-Подробности и решение архитектора при несовместимости — `fulcio-config.yaml`.
+Граница выдачи: Fulcio `github-workflow` проверяет issuer+audience, но SAN выдаёт
+как URI `https://github.com/<job_workflow_ref>` (НЕ требуемый литерал). Точный
+SAN enforced на стороне верификации (точное равенство). **Выдача требуемого SAN
+стандартным Fulcio невозможна — STOP, ARCHITECT DECISION REQUIRED**
+(`fulcio-config.yaml`); гейт не ослабляется.
 
 ## Закреплённый chart и образы (НЕ «resolve at deploy time»)
 
@@ -42,6 +44,19 @@ trust evidence — **BLOCKED** до admission с оператором по #162.
 - TUF — только корневой материал, распространяется статически (`trusted-root.json`)
 - НЕ разворачивается: CT log, Timestamp Authority, живой TUF-сервер
 
+## Wiring (review-187 п.3 — сверено офлайн-рендером)
+
+- Имена Service `fulcio` / `rekor` (namespace `sigstore`) → DNS
+  `fulcio.sigstore.svc.cluster.local` / `rekor.sigstore.svc.cluster.local`
+  РАВНЫ approved origins из signing-config/trusted-root/гейта.
+- Fulcio Secret `fulcio-server-secret` (создаёт bootstrap.md): keys
+  `private` (intermediate key), `cert` (chain int+root), `password` — ровно те,
+  что монтирует chart. `createcerts` отключён (иначе перезапишет CA).
+- Rekor подписывает журнал **file signer** из Secret `rekor-signer`
+  (`--rekor_server.signer=/var/run/rekor-signer/rekor.key`), НЕ `memory`.
+- Trillian адреса (`init`/`--trillian_log_server.address`/`--admin_server`) в
+  namespace `sigstore` (`trillian-logserver.sigstore`), НЕ `trillian-system`.
+
 ## Предусловия развёртывания (все — действие оператора/владельца, НЕ инженера)
 
 1. Согласованный контур: namespace `sigstore`, DNS-имена `fulcio.<контур>` /
@@ -49,6 +64,17 @@ trust evidence — **BLOCKED** до admission с оператором по #162.
 2. Утверждённая процедура `bootstrap.md` и назначенный держатель приватных ключей
    (root key изолируется от рабочего Secret).
 3. Chart + образы закреплены (см. выше); рендер проверен офлайн (`offline_verify.py`).
+4. Решение архитектора по STOP (SAN-выдача и CT-free) — см. ниже.
+
+## STOP (review-187 п.1/п.2 — НЕ ослабление политики)
+
+- **SAN-выдача**: стандартный Fulcio `github-workflow` НЕ выдаёт требуемый SAN
+  (`repo:aiopslab/otus-diplom:ref:refs/heads/main`), а URI-SAN
+  `https://github.com/<job_workflow_ref>`. Verify-only enforcement не ограничивает
+  выдачу. → ARCHITECT DECISION REQUIRED.
+- **CT-free**: cosign v3.1.3 при keyless bundle и `IgnoreSCT=false` требует SCT;
+  пустой `ctlogs` этого не отменяет, Rekor не заменяет. Без CT log штатная
+  верификация несовместима; флаги обхода запрещены. → ARCHITECT DECISION REQUIRED.
 
 ## Порядок развёртывания (исполняет оператор после admission, НЕ этим нарядом)
 
@@ -56,27 +82,30 @@ trust evidence — **BLOCKED** до admission с оператором по #162.
    `trusted-root.json` + `signing-config.json`.
 2. `helm upgrade --install sigstore sigstore/scaffold --version 0.6.125 -n sigstore -f values.yaml`
    (chart version + image digests закреплены).
-3. Внеполосно зафиксировать repo secrets: `PRIVATE_TRUST_ROOT`,
-   `PRIVATE_SIGNING_CONFIG`, `PRIVATE_TRUST_ROOT_SHA256`,
-   `PRIVATE_SIGNING_CONFIG_SHA256`, `POLICY_WORKFLOW_SHA`.
+3. Внеполосно зафиксировать repo secrets (материалы `PRIVATE_TRUST_ROOT`,
+   `PRIVATE_SIGNING_CONFIG`) и env-пины blob (`PRIVATE_TRUST_ROOT_SHA256`,
+   `PRIVATE_SIGNING_CONFIG_SHA256`) + `POLICY_WORKFLOW_SHA`.
 4. Живая проверка доверия по `trust-verification.md` (позитив + отказ).
 
 ## Офлайн-проверка пакета (воспроизводимая)
 
-`python3 offline_verify.py` в этом каталоге проверяет на текущем HEAD (без сети,
-без кластера):
+`python3 offline_verify.py --chart-dir <scaffold> --gate-path <forgejo_lock_gate.py>`
+проверяет на текущем HEAD (без сети, без кластера):
 
-1. Рендер закреплённого chart (`helm template`, если chart доступен) → Fulcio/Rekor/
-   Trillian присутствуют, ctlog/tsa/tuf отсутствуют, config/mounts корректны.
-2. `fulcio-config.yaml` — граница выдачи (issuer/audience/type активны) и точный
-   SAN-литерал как enforcement.
-3. JSON-примеры — mediaType, ровно приватные origins, запрет `*.sigstore.dev`,
-   пустые ctlogs/timestampAuthorities/tsaConfig (совместимость без CT).
-4. Диагностика N3/N4a/N4b/N5 (offline): audience/identity/issuer точное сравнение,
-   чужой-валидный root vs битый root, публичный origin ДО сети.
-5. Secret-scan пакета (PEM/JWT/token) + `git diff --check`.
+1. `FULCIO_CONFIG` / `ALLOWLIST` — граница выдачи, точные литералы, наличие STOP.
+2. `JSON_EXAMPLES` — mediaType, ровно приватные origins, пустые ctlogs/tsa.
+3. `GATE_NEGATIVES` — **прогон ЗАКРЕПЛЁННОГО гейта** `keyless-trust-check` на
+   сгенерированных fixtures (сеть запрещена через `unshare -n`): позитив +
+   N4a (POLICY: чужой origin), N4b (PARSE: битый cert), N5 (POLICY: публичный
+   origin), SHA-mismatch (AUTHENTICITY), чужой issuer (POLICY). N3 (выдача) —
+   LIVE BLOCKED, офлайн не проверяется.
+4. `RENDER` — `helm template` закреплённого chart: имена Service == origins,
+   Rekor file signer, trillian в `sigstore`, config.json смонтирован, CT
+   отключён, единый namespace. **Без `--chart-dir` — SKIP (не PASS).**
+5. `SECRET_SCAN` — PEM/JWT/token отсутствуют.
 
-Это — НЕ live evidence (BLOCKED отдельно).
+Отсутствие `--chart-dir`/`--gate-path` даёт статус **SKIP** и ненулевой exit
+(INCOMPLETE), а НЕ зелёный PASS. Это — НЕ live evidence (BLOCKED отдельно).
 
 ## Чего здесь НЕТ (намеренно)
 
