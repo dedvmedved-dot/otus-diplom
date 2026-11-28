@@ -1,0 +1,35 @@
+{
+  "mediaType": "application/vnd.dev.sigstore.trustedroot+json;version=0.1",
+  "tlogs": [
+    {
+      "baseUrl": "https://rekor.sigstore.svc.cluster.local",
+      "hashAlgorithm": "SHA2_256",
+      "publicKey": {
+        "rawBytes": "<BASE64-DER-SUBJECTPUBLICKEYINFO-OF-REKOR-PUBLIC-KEY>",
+        "keyDetails": "PKIX_ECDSA_P256_SHA_256",
+        "validFor": { "start": "<BOOTSTRAP-TIMESTAMP-RFC3339>" }
+      },
+      "logId": { "keyId": "<BASE64-OF-REKOR-LOG-ID>" }
+    }
+  ],
+  "certificateAuthorities": [
+    {
+      "subject": {
+        "organization": "<ORG>",
+        "commonName": "<FULCIO-ROOT-CA-CN>"
+      },
+      "uri": "https://fulcio.sigstore.svc.cluster.local",
+      "certChain": {
+        "certificates": [
+          { "rawBytes": "<BASE64-DER-OF-FULCIO-ROOT-CA-CERTIFICATE>" }
+        ]
+      },
+      "validFor": {
+        "start": "<BOOTSTRAP-TIMESTAMP-RFC3339>",
+        "end": "<CA-EXPIRY-RFC3339>"
+      }
+    }
+  ],
+  "ctlogs": [],
+  "timestampAuthorities": []
+}

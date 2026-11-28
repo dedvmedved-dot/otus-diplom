@@ -1,0 +1,75 @@
+# Приватный Sigstore — значения Helm (chart: sigstore/sigstore-scaffolding).
+#
+# Роль: engineer. Наряд #182 (Tier 3). Статус: подготовка — НЕ применяется к
+# кластеру до admission с оператором по #162.
+#
+# ВАЖНО (deploy-time pinning): точная версия chart и digest образов Fulcio/Rekor/
+# Trillian фиксируются ПРИ развёртывании из фактического upstream (этот репозиторий
+# не хранит и не может офлайн подтвердить точную схему полей закреплённой версии
+# chart). Ниже зафиксированы РЕШАЮЩИЕ значения конфигурации; имена полей сверяются
+# со схемой закреплённой версии chart на шаге предусловий README.md.
+
+# --- Контур (согласуется с оператором; здесь НЕ фиксируется окончательно) ------
+namespace:
+  create: true
+  name: sigstore          # контур: согласуется при admission с оператором (#162)
+
+# --- Fulcio: CA, выдаёт сертификаты из OIDC-токена Forgejo Actions ------------
+fulcio:
+  enabled: true
+  namespace:
+    create: false
+    name: sigstore
+  # OIDC-конфигурация (см. fulcio-config.yaml): issuer/audience/SAN — литералы.
+  config:
+    contents:
+      OIDCIssuers:
+        "https://git.aiopslab.online/api/actions":
+          IssuerURL: "https://git.aiopslab.online/api/actions"
+          ClientID: "sigstore"
+          Type: "github-workflow"
+  # Секрет пароля админки Fulcio — внешний (не в Git): <fulcio-admin-password>
+  server:
+    ingress:
+      http:
+        hosts:
+          - host: "fulcio.<contour>"     # согласуется при admission (#162)
+            path: /
+    # TLS — через cert-manager (ClusterIssuer), не самоподписанный:
+    #   certmanager: enabled, issuer: <cluster-issuer>
+  # Приватный CA (root + intermediate) и его ключ — генерируются в bootstrap.md,
+  # хранятся вне Git; сюда попадают только ссылки на Secret.
+
+# --- Rekor: прозрачный журнал + Trillian (бэкенд) -----------------------------
+rekor:
+  enabled: true
+  namespace:
+    create: false
+    name: sigstore
+  server:
+    ingress:
+      hosts:
+        - host: "rekor.<contour>"        # согласуется при admission (#162)
+          path: /
+  # Ключ подписи журнала Rekor — генерируется в bootstrap.md, хранится вне Git.
+
+trillian:
+  enabled: true
+  namespace:
+    create: false
+    name: sigstore
+
+# --- НЕ разворачивается (приватный контур одобряет только Fulcio/OIDC/Rekor) ---
+# CT log, Timestamp Authority и живой TUF-сервер отключены. Корневой материал TUF
+# распространяется статически (trusted-root.json) внеполосным секретом.
+ctlog:
+  enabled: false
+tsa:
+  enabled: false
+tuf:
+  enabled: false
+
+# --- Без публичного fallback --------------------------------------------------
+# Ни один образ/эндпоинт не ссылается на *.sigstore.dev. Все caUrls/oidcUrls/
+# rekorTlogUrls и trusted-root привязаны к приватным внутрикластерным эндпоинтам
+# fulcio.sigstore.svc.cluster.local / rekor.sigstore.svc.cluster.local.

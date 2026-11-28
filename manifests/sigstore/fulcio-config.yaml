@@ -1,0 +1,32 @@
+# Fulcio OIDC configuration (mounted into Fulcio as `config.json`).
+#
+# Роль: engineer. Наряд #182 (Tier 3). Статус: подготовка — НЕ применяется к
+# кластеру до admission с оператором по #162.
+#
+# Назначение: Fulcio принимает OIDC ID-token, выпущенный Forgejo Actions, и выдаёт
+# короткоживущий (≈10 мин) сертификат подписи. Identity/SAN сертификата берётся из
+# claim `sub` токена, который Forgejo формирует как:
+#     repo:aiopslab/otus-diplom:ref:refs/heads/main
+# (формат `repo:{repository}:ref:{ref}`, GitHub-Actions-совместимый).
+#
+# Значения issuer / audience / SAN — литералы, зафиксированные гейтом
+# (forgejo_lock_gate.py: FORGEJO_OIDC_ISSUER / OIDC_AUDIENCE / WORKFLOW_IDENTITY).
+# НЕ параметризуются и НЕ заменяются на плейсхолдеры.
+#
+# NOTE (deploy-time validation): точное поведение провайдера `github-workflow`
+# для стороннего issuer (Forgejo) — вывод SAN из `sub`, валидация по JWKS из
+# <issuer>/.well-known/openid-configuration — подтверждается на закреплённой
+# версии Fulcio ПРИ развёртывании (недоказуемо офлайн и не выдается за факт).
+
+OIDCIssuers:
+  "https://git.aiopslab.online/api/actions":
+    # IssuerURL — точный issuer токена (совпадает с claim `iss`).
+    IssuerURL: "https://git.aiopslab.online/api/actions"
+    # ClientID = audience токена (claim `aud`). Запрашивается cosign как
+    # `--oidc-client-id sigstore` и проверяется гейтом (OIDC_AUDIENCE).
+    ClientID: "sigstore"
+    # Тип провайдера: GitHub-Actions-совместимый (Forgejo OIDC мимикрирует GitHub).
+    # SAN выводится из `sub` токена.
+    Type: "github-workflow"
+    # ChallengeClaim / SubjectDomain — НЕ заданы: приватный контур не использует
+    # дополнительных challenge/domain-ограничений; identity = литеральный `sub`.

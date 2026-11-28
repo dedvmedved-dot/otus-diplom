@@ -1,0 +1,26 @@
+{
+  "mediaType": "application/vnd.dev.sigstore.signingconfig.v0.2+json",
+  "caUrls": [
+    {
+      "url": "https://fulcio.sigstore.svc.cluster.local",
+      "majorApiVersion": 1,
+      "validFor": { "start": "<BOOTSTRAP-TIMESTAMP-RFC3339>" }
+    }
+  ],
+  "oidcUrls": [
+    {
+      "url": "https://git.aiopslab.online/api/actions",
+      "majorApiVersion": 1,
+      "validFor": { "start": "<BOOTSTRAP-TIMESTAMP-RFC3339>" }
+    }
+  ],
+  "rekorTlogUrls": [
+    {
+      "url": "https://rekor.sigstore.svc.cluster.local",
+      "majorApiVersion": 1,
+      "validFor": { "start": "<BOOTSTRAP-TIMESTAMP-RFC3339>" }
+    }
+  ],
+  "rekorTlogConfig": { "selector": "ANY" },
+  "tsaConfig": {}
+}
