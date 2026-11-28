@@ -637,10 +637,17 @@ def _decode_ec_point(curve_name, size, point):
     return x, y
 
 
-def _decode_positive_integer(raw, what):
+def _decode_positive_integer(raw, what, max_bytes=None):
     """Reproduce Go's ReadASN1Integer + Sign()>0 for a DER INTEGER: a non-empty,
     minimally-encoded INTEGER whose VALUE is strictly positive. Go rejects a
-    negative (leading high bit), a zero, and a non-minimal positive encoding."""
+    negative (leading high bit), a zero, and a non-minimal positive encoding.
+
+    When ``max_bytes`` is set, the value must additionally FIT in that many
+    content octets: Go's cryptobyte.asn1Signed refuses an INTEGER longer than 8
+    octets when decoding into a Go ``int`` (x509.parsePublicKey reads the RSA
+    publicExponent into ``int``, NOT ``big.Int``), so an exponent outside the
+    positive Go int range is not readable. The RSA modulus is a ``big.Int`` and
+    has NO such bound — pass ``max_bytes=None`` for it (review #178)."""
     if not raw:
         raise _DerError("%s is an empty INTEGER" % what)
     # Go checkASN1Integer: a leading 0x00 before a byte whose high bit is clear
@@ -650,13 +657,23 @@ def _decode_positive_integer(raw, what):
     # Go readASN1BigInt: a leading high bit is a NEGATIVE number.
     if raw[0] & 0x80:
         raise _DerError("%s is negative" % what)
+    # Go cryptobyte.asn1Signed (int target): len(content) > 8 -> not an int64.
+    # A positive value needs the leading 0x00 sign octet for >= 2^63, so a
+    # 9-octet positive integer is the smallest value this bound refuses.
+    if max_bytes is not None and len(raw) > max_bytes:
+        raise _DerError("%s does not fit in a Go int" % what)
     # Go Sign() <= 0: zero (and negative, already rejected) is not positive.
     if not any(raw):
         raise _DerError("%s is not a positive number" % what)
 
 
 def _decode_rsa_public_key(key):
-    """Parse an RSAPublicKey (SEQUENCE of modulus + publicExponent INTEGERs)."""
+    """Parse an RSAPublicKey (SEQUENCE of modulus + publicExponent INTEGERs).
+
+    The modulus N is decoded as a big.Int (no upper bound) and only needs to be
+    strictly positive; the publicExponent E is decoded as a Go ``int``, so it
+    must also fit in a positive Go int (<= 2^63-1 on linux/amd64). review #178:
+    the Go-int range bound applies to E ONLY, never to the modulus."""
     tag, body, nxt = _der_read_tlv(key, 0)
     if tag != _TAG_SEQUENCE or nxt != len(key):
         raise _DerError("RSA public key is not a SEQUENCE")
@@ -668,7 +685,7 @@ def _decode_rsa_public_key(key):
     e_tag, e, off = _der_read_tlv(body, off)
     if e_tag != _TAG_INTEGER:
         raise _DerError("RSA public exponent is not an INTEGER")
-    _decode_positive_integer(e, "RSA public exponent")
+    _decode_positive_integer(e, "RSA public exponent", max_bytes=8)
     if off != len(body):
         raise _DerError("trailing bytes in RSA public key")
 

@@ -792,6 +792,22 @@ class TestX509SpkiReadability(unittest.TestCase):
         self.assertTrue(gate._is_readable_public_key(
             base64.b64decode(fixtures._RSA_VALID_B64)))
 
+    def test_rsa_large_exponent_rejected(self):
+        # review #178: the Go loader reads the RSA publicExponent into a Go int
+        # (int64 on amd64); an exponent of 2^63 (9 content octets) does not fit
+        # and is unreadable ("x509: invalid RSA public exponent"). The gate's
+        # decoder refuses it too.
+        self.assertFalse(gate._is_readable_public_key(
+            base64.b64decode(fixtures._RSA_LARGE_EXP_B64)))
+
+    def test_rsa_large_modulus_positive_accepted(self):
+        # review #178: the int-range bound applies to the EXPONENT only. A real
+        # 2048-bit RSA modulus (257 octets, far beyond int64) with exponent
+        # 65537 is still readable — the modulus is a big.Int and has no upper
+        # bound, so the exponent's Go-int bound must NOT leak onto it.
+        self.assertTrue(gate._is_readable_public_key(
+            base64.b64decode(fixtures._RSA_LARGE_MOD_VALID_B64)))
+
 
 class TestSpdxAttestation(unittest.TestCase):
     """review #103 item 2: the SPDX (spdxjson) attestation must carry a SIGNED

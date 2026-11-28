@@ -176,3 +176,30 @@ _RSA_ZERO_EXP_B64 = "MB4wDQYJKoZIhvcNAQEBBQADDQAwCgIFASNFZ4kCAQA="
 #    decoder must ACCEPT it (the loader accepts it too). Proves the RSA
 #    strictness is a real parse, not a blanket RSA refusal.
 _RSA_VALID_B64 = "MCMwDQYJKoZIhvcNAQEBBQADEgAwDwIIEjRWeJq83vACAwEAAQ=="
+
+
+# ---------------------------------------------------------------------------
+# review #178: the RSA publicExponent is decoded by the Go loader into a Go
+# ``int`` (int64 on linux/amd64), NOT a ``big.Int``; a value outside the
+# positive Go int range (>= 2^63) is unreadable. The modulus, by contrast, is a
+# ``big.Int`` with NO such bound. Both fixtures keep the same NULL-bearing
+# rsaEncryption AlgorithmIdentifier and only change the subjectPublicKey.
+# ---------------------------------------------------------------------------
+# 7. RSA SPKI with a positive modulus but a publicExponent of 2^63 — its minimal
+#    DER encoding is 9 octets (00 80 00 … 00), which Go's cryptobyte.asn1Signed
+#    refuses (len > 8) when reading into an int: "x509: invalid RSA public
+#    exponent". The gate's decoder must refuse it the same way.
+_RSA_LARGE_EXP_B64 = "MCkwDQYJKoZIhvcNAQEBBQADGAAwFQIIEjRWeJq83vACCQCAAAAAAAAAAA=="
+# 8. A REAL 2048-bit RSA public key (257-octet modulus — far beyond the Go int
+#    range — plus publicExponent 65537). The decoder must ACCEPT it, proving the
+#    int-range bound applies to the EXPONENT only and never to the modulus
+#    (review #178: "не накладывать этот предел на модуль").
+_RSA_LARGE_MOD_VALID_B64 = (
+    "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2+AjWsZpWleOoU0KDOHI"
+    "aydzynkz8V1mHs7kxYzh4BmA8MU4Bb8fgXyzadtxEHyHJgm13OT3QDQs3teflZsC"
+    "PYKNcWxGzpjaIFsbFpt2AZZ4oPU532LwpFlaWct9Sf6bvWBxtlgm6p6FskC0Vkyb"
+    "l5F7MY+38VmvgYMdc7f8eYLd1e46lGtMUcyHPCvdz0TmNd5v59aYXvHtr/i9Hr32"
+    "OYvOHo47Sag/G907OLj4csOz0K+KXRmZnwClG/93mE75l6jdw5fGp6cBx5J9JQxo"
+    "fOc5u+xIX7uZOTEc0zNvGUaVY+8gpEmFvgWO84J9feqYRaPg2lTmC30JnwqRWuSs"
+    "owIDAQAB"
+)

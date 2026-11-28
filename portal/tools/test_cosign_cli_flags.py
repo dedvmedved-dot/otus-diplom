@@ -312,6 +312,23 @@ class TestCosignLoaderRuntime(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("RSA key missing NULL parameters", out)
 
+    def test_loader_rejects_rsa_large_exponent(self):
+        # review #178: the REAL loader reads the RSA publicExponent into a Go
+        # ``int`` (int64 on amd64); an exponent of 2^63 (9 content octets) does
+        # not fit and is refused ("x509: invalid RSA public exponent"). The
+        # modulus is a big.Int and is NOT subject to this bound — only E is.
+        # The gate's decoder refuses the SAME fixture (see
+        # test_owner_gate_barrier.py test_rsa_large_exponent_rejected).
+        sc = self._write(fixtures.make_signing_config())
+        bad = fixtures.make_trusted_root()
+        bad["tlogs"][0]["publicKey"]["rawBytes"] = fixtures._RSA_LARGE_EXP_B64
+        tr = self._write(bad)
+        r = self._run("sign", "--signing-config", sc, "--trusted-root", tr,
+                      "--new-bundle-format", "--yes", self.IMG)
+        out = (r.stderr or "") + (r.stdout or "")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("invalid RSA public exponent", out)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
