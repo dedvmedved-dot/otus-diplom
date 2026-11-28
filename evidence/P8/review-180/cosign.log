@@ -1,0 +1,40 @@
+++ export COSIGN_BINARY=/tmp/cosign-linux-amd64
+++ COSIGN_BINARY=/tmp/cosign-linux-amd64
+++ sha256sum /tmp/cosign-linux-amd64
+4629c757b7618056f8ddd7e2625ae9fdd94c0372a65049520bc7d9df9efc7f71  /tmp/cosign-linux-amd64
+++ git rev-parse HEAD
+eefe3c28323d4621a6ad273a622b07406596ff56
+++ export HTTPS_PROXY=http://127.0.0.1:1 HTTP_PROXY=http://127.0.0.1:1 ALL_PROXY=http://127.0.0.1:1 NO_PROXY= https_proxy=http://127.0.0.1:1 http_proxy=http://127.0.0.1:1 all_proxy=http://127.0.0.1:1 no_proxy=
+++ HTTPS_PROXY=http://127.0.0.1:1
+++ HTTP_PROXY=http://127.0.0.1:1
+++ ALL_PROXY=http://127.0.0.1:1
+++ NO_PROXY=
+++ https_proxy=http://127.0.0.1:1
+++ http_proxy=http://127.0.0.1:1
+++ all_proxy=http://127.0.0.1:1
+++ no_proxy=
+++ python3 -B portal/tools/test_cosign_cli_flags.py -v
+test_attest_accepts_oidc_client_id_and_private_endpoints (__main__.TestCosignCliFlags.test_attest_accepts_oidc_client_id_and_private_endpoints) ... ok
+test_sign_accepts_a_annotation (__main__.TestCosignCliFlags.test_sign_accepts_a_annotation) ... ok
+test_sign_accepts_private_fulcio_rekor_oidc_issuer (__main__.TestCosignCliFlags.test_sign_accepts_private_fulcio_rekor_oidc_issuer) ... ok
+test_verify_accepts_a_annotation (__main__.TestCosignCliFlags.test_verify_accepts_a_annotation) ... ok
+test_verify_accepts_private_rekor_and_trusted_root (__main__.TestCosignCliFlags.test_verify_accepts_private_rekor_and_trusted_root) ... ok
+test_verify_attestation_accepts_private_rekor_and_trusted_root (__main__.TestCosignCliFlags.test_verify_attestation_accepts_private_rekor_and_trusted_root) ... ok
+test_verify_attestation_accepts_supported_flags (__main__.TestCosignCliFlags.test_verify_attestation_accepts_supported_flags) ... ok
+test_verify_attestation_rejects_a_slsaprovenance (__main__.TestCosignCliFlags.test_verify_attestation_rejects_a_slsaprovenance) ... ok
+test_verify_attestation_rejects_a_spdxjson (__main__.TestCosignCliFlags.test_verify_attestation_rejects_a_spdxjson) ... ok
+test_loader_accepts_coherent_signing_config_and_root (__main__.TestCosignLoaderRuntime.test_loader_accepts_coherent_signing_config_and_root) ... ok
+test_loader_rejects_explicit_service_url_alongside_signing_config (__main__.TestCosignLoaderRuntime.test_loader_rejects_explicit_service_url_alongside_signing_config) ... ok
+test_loader_rejects_malformed_validity_time (__main__.TestCosignLoaderRuntime.test_loader_rejects_malformed_validity_time) ... ok
+test_loader_rejects_mismatched_signature_algorithm (__main__.TestCosignLoaderRuntime.test_loader_rejects_mismatched_signature_algorithm) ... ok
+test_loader_rejects_rsa_key_missing_null (__main__.TestCosignLoaderRuntime.test_loader_rejects_rsa_key_missing_null) ... ok
+test_loader_rejects_rsa_large_exponent (__main__.TestCosignLoaderRuntime.test_loader_rejects_rsa_large_exponent) ... ok
+test_loader_rejects_unreadable_certificate (__main__.TestCosignLoaderRuntime.test_loader_rejects_unreadable_certificate) ... ok
+test_loader_rejects_unreadable_tlog_key (__main__.TestCosignLoaderRuntime.test_loader_rejects_unreadable_tlog_key) ... ok
+
+----------------------------------------------------------------------
+Ran 17 tests in 0.869s
+
+OK
+++ git status --short --branch
+## architect/180-review
