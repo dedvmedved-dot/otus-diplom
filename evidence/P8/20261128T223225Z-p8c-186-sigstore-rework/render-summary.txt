@@ -1,0 +1,43 @@
+chart: scaffold 0.6.125 (digest sha256:2f6b5f4da8d699ad57d4ef9604f88026b65f2a239ed0dbd415fa5f48c19da1e6)
+subcharts: fulcio 2.11.7, rekor 1.8.15, trillian 0.5.0
+=== rendered kinds ===
+      3 kind: ConfigMap
+      6 kind: Deployment
+      2 kind: Ingress
+      3 kind: Job
+      2 kind: PersistentVolumeClaim
+      2 kind: Role
+      2 kind: RoleBinding
+      1 kind: Secret
+      6 kind: Service
+      8 kind: ServiceAccount
+=== rendered names ===
+  name: fulcio-createcerts
+  name: fulcio-server
+  name: fulcio-server-config
+  name: fulcio-server-http
+  name: fulcio-server-secret-operator
+  name: rekor-cm-operator
+  name: rekor-config
+  name: rekor-redis
+  name: rekor-server
+  name: rekor-sharding-config
+  name: sigstore-rekor-createtree
+  name: sigstore-trillian-createdb
+  name: trillian-logserver
+  name: trillian-logsigner
+  name: trillian-mysql
+=== images (digest-pinned) ===
+image: "docker.io/busybox@sha256:fd7dc98638c8e305f4dc34e979f1c0fdfdcaeb0fbf8fcff77ae834b6da3d7e6e"
+image: "docker.io/curlimages/curl@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40"
+image: "docker.io/redis@sha256:148bb5411c184abd288d9aaed139c98123eeb8824c5d3fce03cf721db58066d8"
+image: "gcr.io/trillian-opensource-ci/db_server@sha256:2a685a38dd0129cceb646c232d285383f614c7e6fa51ff8f512aef78e4298461"
+image: "ghcr.io/sigstore/fulcio:v1.10.2@sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f"
+image: "ghcr.io/sigstore/rekor/rekor-server:v1.6.5@sha256:29ee6c1e9393760a685c84edd8d931afd35ebfe0b99367ff5447ef3d4d335090"
+image: "ghcr.io/sigstore/scaffolding/createcerts@sha256:4d64dac937e26251327f91a26e188131fc8e9f75ee49bd698d662a3c1bf0d19c"
+image: "ghcr.io/sigstore/scaffolding/createdb@sha256:16673c1099a5a0d3c2f2addc5cd57708681f03c650a39b08d62260655f304637"
+image: "ghcr.io/sigstore/scaffolding/createtree@sha256:4c845ced03d86217e61652659d0b9718771eb15265d8251173c94c388f0d0aad"
+image: "ghcr.io/sigstore/scaffolding/trillian_log_server:v1.8.0@sha256:ec7c9ee7a48ebdd4ca53ed68e493f1cb389fb7c899f60b9648ff72ab91504f1f"
+image: "ghcr.io/sigstore/scaffolding/trillian_log_signer:v1.8.0@sha256:fdb1df30f2adb33f4986d3fe6e298c0b68739b6774bff7c21490a279e2c595d5"
+=== namespace ===
+     35   namespace: sigstore

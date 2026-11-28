@@ -1,0 +1,33 @@
+FULCIO_CONFIG  PASS  issuer ok
+FULCIO_CONFIG  PASS  audience (ClientID) ok
+FULCIO_CONFIG  PASS  type ok
+FULCIO_CONFIG  PASS  exact SAN literal ok
+ALLOWLIST      PASS  identity exact exact-match + foreign-refused
+ALLOWLIST      PASS  issuer exact exact-match + foreign-refused
+ALLOWLIST      PASS  audience exact exact-match + foreign-refused
+JSON_EXAMPLES  PASS  signing-config mediaType v0.2
+JSON_EXAMPLES  PASS  caUrls == exactly private Fulcio
+JSON_EXAMPLES  PASS  oidcUrls == source-confirmed issuer
+JSON_EXAMPLES  PASS  rekorTlogUrls == exactly private Rekor
+JSON_EXAMPLES  PASS  tsaConfig empty (no TSA)
+JSON_EXAMPLES  PASS  trusted-root mediaType v0.1
+JSON_EXAMPLES  PASS  ctlogs/timestampAuthorities empty (CT-free)
+JSON_EXAMPLES  PASS  CA uri == private Fulcio
+JSON_EXAMPLES  PASS  tlog baseUrl == private Rekor
+N3_AUDIENCE    PASS  audience 'sigstore' exact; 'not-sigstore' != (offline half)
+N4A_FOREIGN    PASS  foreign origin != approved private origins -> refused (exact equality)
+N4B_MALFORMED  PASS  garbage base64 cert/key refused as unreadable (parse boundary)
+N5_PUBLIC      PASS  public sigstore origin refused pre-network: Rekor URL is a public sigstore host (no public fallback)
+RENDER         PASS  service present: fulcio-server
+RENDER         PASS  service present: rekor-server
+RENDER         PASS  service present: trillian-logserver
+RENDER         PASS  service present: trillian-logsigner
+RENDER         PASS  service present: trillian-mysql
+RENDER         PASS  no ctlog/tuf/tsa resources
+RENDER         PASS  fulcio mounts config.json + CT log disabled
+RENDER         PASS  single namespace sigstore: sigstore
+SECRET_SCAN    PASS  no PEM/JWT/token in package
+
+---- SUMMARY ----
+checks=29 failed=0
+OFFLINE_PACKAGE_VERIFICATION = PASS

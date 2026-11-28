@@ -9,18 +9,19 @@
         "keyDetails": "PKIX_ECDSA_P256_SHA_256",
         "validFor": { "start": "<BOOTSTRAP-TIMESTAMP-RFC3339>" }
       },
-      "logId": { "keyId": "<BASE64-OF-REKOR-LOG-ID>" }
+      "logId": { "keyId": "<BASE64-SHA256-OF-REKOR-SPKI-DER>" }
     }
   ],
   "certificateAuthorities": [
     {
       "subject": {
         "organization": "<ORG>",
-        "commonName": "<FULCIO-ROOT-CA-CN>"
+        "commonName": "<FULCIO-INT-CA-CN>"
       },
       "uri": "https://fulcio.sigstore.svc.cluster.local",
       "certChain": {
         "certificates": [
+          { "rawBytes": "<BASE64-DER-OF-FULCIO-INTERMEDIATE-CA-CERTIFICATE>" },
           { "rawBytes": "<BASE64-DER-OF-FULCIO-ROOT-CA-CERTIFICATE>" }
         ]
       },
