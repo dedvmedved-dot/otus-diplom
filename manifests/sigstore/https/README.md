@@ -8,13 +8,14 @@ Fulcio/Rekor/trust и публикацию проверяемых публичн
 |---|---|
 | `https-trust-anchors.md` | Наряд: п.1–п.5 спецификации, `plan → apply → verify → rollback`, BLOCKED |
 | `circuit.yaml.example` | Параметры контура (шаблон; плейсхолдеры → fail-closed) |
-| `profile.py` | Профиль: `render` / `plan` / `verify` (fail-closed на незаданный контур / чужой CA / изменённый якорь; `verify` требует отдельный доверенный реестр `--independent`) |
-| `offline_verify_https.py` | Воспроизводимая офлайн-проверка (40 checks, CLI + готовый набор манифестов + негативные сценарии) |
+| `profile.py` | Профиль: `render` / `plan` / `verify` (fail-closed; строгий публичный PEM; публикация только проверенных канонических байтов; SecurityPolicy default-deny + ClientTrafficPolicy) |
+| `offline_verify_https.py` | Воспроизводимая офлайн-проверка (51 check, CLI + готовый набор манифестов + негативные сценарии) |
+| `crd/*.json` | Закреплённые схемы CRD целевой версии Envoy Gateway v1.9.1 (SecurityPolicy / ClientTrafficPolicy) для офлайн-валидации |
 
 ## Быстрый старт (offline)
 
 ```sh
-python3 manifests/sigstore/https/offline_verify_https.py   # 40 checks PASS
+python3 manifests/sigstore/https/offline_verify_https.py   # 51 checks PASS
 python3 manifests/sigstore/https/profile.py render \
   --circuit circuit.yaml --anchors-dir anchors/ \
   --independent trusted.json --out rendered.yaml           # fail-closed на <...>

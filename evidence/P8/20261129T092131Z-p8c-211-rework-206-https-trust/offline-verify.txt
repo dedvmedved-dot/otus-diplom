@@ -1,0 +1,60 @@
+CIRCUIT_VALID                PASS  valid circuit -> 0 errors
+CIRCUIT_UNSET                PASS  placeholder circuit -> 11 STOP reasons (fail-closed)
+CIRCUIT_BAD_CIDR             PASS  invalid visibility CIDR -> STOP (circuit.visibility must be a valid IPv4/IPv6 CIDR (segment))
+CIRCUIT_ISSUER_KIND          PASS  issuer kind not cert-manager ClusterIssuer/Issuer -> STOP
+CIRCUIT_CLIENT_IP_MODE       PASS  unsupported client IP detection mode -> STOP
+RENDER_GATEWAY               PASS  Gateway 3×HTTPS listeners, exact hostname (no HTTP/catch-all): fulcio-https, rekor-https, trust-https
+RENDER_ROUTES                PASS  3 HTTPRoutes (fulcio/rekor/trust)
+RENDER_CERTS                 PASS  3 cert-manager Certificates
+RENDER_TRUST_METHOD_PATH     PASS  trust route GET/HEAD /anchors/ only (methods=['GET', 'HEAD'] paths=['/anchors/', '/anchors/'])
+RENDER_TRUST_CM_FLAT         PASS  trust-anchors ConfigMap present with FLAT keys (no '/')
+RENDER_VOLUME_PROJECTION     PASS  anchors volume uses configMap items projection (5 items)
+RENDER_TRUST_SVC_PORT        PASS  trust Service port == circuit services.trust.port (80)
+RENDER_VISIBILITY_POLICY     PASS  SecurityPolicy default-deny + allow circuit CIDR (no ipBlock): ipBlock=None defaultAction='Deny' clientCIDRs=['172.30.140.0/24']
+RENDER_CLIENT_IP_POLICY      PASS  ClientTrafficPolicy with clientIPDetection present
+RENDER_CRD_SCHEMA            PASS  SecurityPolicy + ClientTrafficPolicy valid per pinned v1.9.1 schema
+RENDER_MANAGED_BY            PASS  all objects carry app.kubernetes.io/managed-by=sigstore-https-profile (13 docs)
+PLAN_CREATE                  PASS  empty inventory -> 13 CREATE
+PLAN_IDEMPOTENT              PASS  re-plan over rendered docs -> no changes (idempotent)
+PLAN_FOREIGN_IDENTITY        PASS  STOP on foreign identity owner: resource conflict:
+  - identity sigstore/sigstore-gateway/Gateway already owned by a FOREIGN object (no app.kubernetes.io/managed-by=sigstore-https-profile label) — not ours, STOP
+  - hostname ['fulcio.offline.test', 'rekor.offline.test', 'trust.offline.test'] already owned by sigstore/sigstore-gateway (Gateway)
+PLAN_CONFLICT                PASS  STOP on foreign hostname owner: resource conflict:
+  - hostname ['fulcio.offline.test'] already owned by other/other-gateway (Gateway)
+PLAN_HOSTNAME_NS             PASS  STOP on foreign hostname (name+namespace): resource conflict:
+  - object HTTPRoute/trust in namespace 'elsewhere' shadows our own (foreign contour)
+  - hostname ['trust.offline.test'] already owned by elsewhere/trust (HTTPRoute)
+PLAN_REFERENCE_GRANT         PASS  own ReferenceGrant in backend-ns not foreign; re-plan -> no changes
+PLAN_SERVER_INVENTORY        PASS  server inventory (status/resourceVersion/clusterIP) -> no changes
+ANCHORS_POSITIVE             PASS  valid anchors + trusted record -> 0 errors
+ANCHORS_NO_INDEPENDENT       PASS  self-consistency runs without independent record (verify CLI requires it)
+ANCHORS_FOREIGN_CA           PASS  foreign CA pinned root -> STOP (foreign CA: pinned fulcio-root fingerprint 01000f3fbdb86f28996ad8bccc0d48b140e9e66eb2f6c3056c208a07db6983d0 != published b88d470f830579b14302501baac7f8b1b26e493ea3a4a8d18f2bd2d428eb39f0)
+ANCHORS_FOREIGN_REKOR        PASS  foreign rekor SPKI pinned -> STOP (foreign CA: pinned rekor fingerprint 01000f3fbdb86f28996ad8bccc0d48b140e9e66eb2f6c3056c208a07db6983d0 != published 650648d8803d3751bc1fae3f1a7ad780462fc0514e5a0d07ecea51dc09c53301)
+ANCHORS_MODIFIED             PASS  modified anchor -> SHA-256 mismatch STOP (anchor fulcio-root.pem SHA-256 mismatch (manifest 4de3ba629f8eb89944a6b88918f89c636a1f73fadd3bc0c17f0be65cd6b5cd1f != canonical file e9a5e70e1fee57146b18b55eb788e79376ac7c9b3705a592176ba47cb7e508e1) — MODIFIED anchor; anchor fulcio-root.pem DER fingerprint mismatch (manifest b88d470f830579b14302501baac7f8b1b26e493ea3a4a8d18f2bd2d428eb39f0 != file 02c8d9a388a36e3a6a25735f2981db0c8dc8d03f2a344f839a60be37369245eb); foreign CA: pinned fulcio-root fingerprint b88d470f830579b14302501baac7f8b1b26e493ea3a4a8d18f2bd2d428eb39f0 != published 02c8d9a388a36e3a6a25735f2981db0c8dc8d03f2a344f839a60be37369245eb; Fulcio chain root->intermediate does NOT verify: Error loading file /tmp/profile-chain-y6efei24/root.pem | 40F77BE180740000:error:068000A8:asn1 encoding routines:asn1_check_tlen:wrong tag:../crypto/asn1/tasn_dec.c:1198: | 40F77BE180740000:error:0688010A:asn1 encoding routines:asn1_item_embed_d2i:nested asn1 error:../crypto/asn1/tasn_dec.c:349:Type=X509 | 40F77BE180740000:error:0488000D:PEM routines:PEM_X509_INFO_read_bio_ex:ASN1 lib:../crypto/pem/pem_info.c:169: | 40F77BE180740000:error:05880009:x509 certificate routines:X509_load_cert_crl_file_ex:PEM lib:../crypto/x509/by_file.c:234:)
+ANCHORS_REVOKED              PASS  revoked anchor published -> STOP (anchor role/fingerprint fulcio-root is revoked and MUST NOT be published)
+ANCHORS_PRIVATE_KEY          PASS  private key published as rekor.pem -> STOP (anchor rekor.pem: PEM block 'EC PRIVATE KEY' is a PRIVATE KEY — never publish)
+ANCHORS_BAD_NAME             PASS  non-allowlisted file name -> STOP (anchor rekor: name 'rekor-key.pem' != allowlist 'rekor.pem' (unsupported file name); anchor file rekor-key.pem missing)
+ANCHORS_OVERLAP              PASS  overlap version present + consistent -> 0 errors ()
+ANCHORS_OVERLAP_MISSING      PASS  missing overlap version -> STOP (overlap version 'v9' manifest missing (version overlap broken))
+ANCHORS_OVERLAP_MODIFIED     PASS  modified overlap bytes -> STOP (overlap v1: anchor rekor.pem SHA-256 mismatch (manifest 909a8a117aaccd206504c15c5ce4e82790eda5f5cdf108040747a67db73a188e != canonical file 4eb5a05e75de7dd180d0503b0d93759fc35b86d63af07ab3d3806e6c9d8387b0) — MODIFIED anchor; overlap v1: anchor rekor.pem DER fingerprint mismatch (manifest 650648d8803d3751bc1fae3f1a7ad780462fc0514e5a0d07ecea51dc09c53301 != file 268c0bb2d98e4d8e184fe58e1256a38961fa1fabdac9f7b4bb95b84e897fbcd3))
+ANCHORS_EXTRA_CONTENT        PASS  rekor.pem with a second PEM block -> STOP (anchor rekor.pem: expected exactly one PEM object, found 2 blocks: PUBLIC KEY, CERTIFICATE)
+ANCHORS_TRAILING_JUNK        PASS  trailing junk after PEM END -> STOP (anchor fulcio-root.pem: file is not exactly one 'CERTIFICATE' object (extra content outside the block))
+ANCHORS_ROLLBACK             PASS  rollback to revoked fingerprint -> STOP (anchor rekor rolls back to a revoked key fingerprint (history))
+ANCHORS_INDEPENDENT_REVOKED  PASS  independent trusted-record revocation -> STOP (anchor rekor rolls back to a revoked key fingerprint (history))
+CLI_RENDER                   PASS  profile.py render exit 0 (ok)
+CLI_VERIFY                   PASS  profile.py verify exit 0 (ok)
+CLI_VERIFY_NO_INDEP          PASS  verify without --independent -> nonzero (BLOCKED)
+CLI_RENDER_NO_INDEP          PASS  render without --independent -> nonzero (no applicable bundle)
+CLI_PLAN_NO_INDEP            PASS  plan without --independent -> nonzero (no applicable bundle)
+CLI_PLAN                     PASS  profile.py plan exit 0 (ok)
+CLI_RENDER_MODIFIED          PASS  render over modified anchor -> nonzero (STOP)
+NEG_UNKNOWN_HOST             PASS  no catch-all host (unknown host not routed): ok
+NEG_EXTRA_METHODS            PASS  trust methods exclude POST/PUT/DELETE (methods=['GET', 'HEAD'])
+NEG_NONPUBLIC_ENDPOINTS      PASS  no admin/DB/metrics/trillian endpoint exported: ok
+NEG_BACKEND_NAMESPACE        PASS  cross-namespace backend honoured (namespace field + ReferenceGrant)
+TLS_VS_FULCIO_SEPARATED      PASS  TLS issuer (cert-manager) distinct from Fulcio CA (True)
+SECRET_SCAN                  PASS  no PEM/JWT/token in https package
+
+---- SUMMARY ----
+checks=51 passed=51 failed=0
+OFFLINE_HTTPS_ANCHORS_VERIFICATION = PASS (offline fixtures; live BLOCKED)

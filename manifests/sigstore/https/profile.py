@@ -1,20 +1,35 @@
 #!/usr/bin/env python3
 """HTTPS route + trust-anchor publication profile for the private Sigstore.
 
-Наряд #203 (спецификация #200). Роль: engineer. Статус: ПОДГОТОВКА — профиль
-НЕ применяется к кластеру до ответа владельца по контуру (PR #198) и admission
-с оператором (#162). Всё ниже — offline (без сети, без кластера); «успешный
-render» НЕ является развёртыванием.
+Наряд #203 (спецификация #200), rework #207 (#209) и #210 (#211). Роль: engineer.
+Статус: ПОДГОТОВКА — профиль НЕ применяется к кластеру до ответа владельца по
+контуру (PR #198) и admission с оператором (#162). Всё ниже — offline (без сети,
+без кластера); «успешный render» НЕ является развёртыванием.
 
 Профиль параметризуется ЕДИНСТВЕННЫМ источником `circuit.yaml` (подтверждённый
 контур, имена сервисов/портов действующего развёртывания PR #184, класс/listener
 входа, issuerRef, политика доступа/продления, видимость). Без значений секретов.
 
-Доверие к якорям (#207 п.1): эталон НЕ берётся из проверяемого манифеста. Есть
-отдельный заранее доверенный реестр/проверенные TUF-метаданные — запись
-`trusted record` (`--independent`), которая привязывает ВСЕ роли (fulcio-root /
-fulcio-intermediate / rekor), версии и DER-отпечатки. Манифест якорей несёт
-только id/version независимого источника (документация), а не отпечатки.
+Доверие к якорям (#207 п.1, #210): эталон НЕ берётся из проверяемого манифеста.
+Есть отдельный заранее доверенный реестр — запись `trusted record`
+(`--independent`), которая привязывает ВСЕ роли (fulcio-root /
+fulcio-intermediate / rekor), версию, DER-отпечатки и (опционально) независимый
+список отозванных отпечатков `revoked`. Манифест якорей несёт только
+id/version независимого источника (документация), а не отпечатки.
+
+Публикация (#210 п.1/п.2): проверяются ФАКТИЧЕСКИЕ байты каждого публикуемого
+набора (текущая версия И все overlap-версии) по независимому реестру, истории
+отзыва и отпечаткам; строгий разбор РОВНО одного публичного PEM-объекта
+требуемого типа (лишнее содержимое / приватный ключ / несколько блоков ->
+STOP); ConfigMap формируется ТОЛЬКО из уже проверенных канонических публичных
+байтов. `render`/`plan` при наличии `--anchors-dir` ТРЕБУЮТ `--independent`.
+
+Видимость клиента (#210 п.4): Envoy Gateway `SecurityPolicy` с политикой
+авторизации `defaultAction: Deny` + разрешение согласованного CIDR
+(`principal.clientCIDRs`), а НЕ устаревший `spec.ipBlock`; `ClientTrafficPolicy`
+с `clientIPDetection` для сохранения адреса клиента. Оба объекта валидируются
+offline по закреплённой схеме CRD целевой версии Envoy Gateway v1.9.1
+(`crd/*.json`). Предпосылки сохранения адреса клиента — отдельно (live BLOCKED).
 
 Режимы (fail-closed: любое незаданное значение / чужой CA / изменённый якорь ->
 ненулевой exit + STOP):
@@ -26,11 +41,6 @@ fulcio-intermediate / rekor), версии и DER-отпечатки. Маниф
   python3 profile.py verify --circuit circuit.yaml --anchors-dir anchors \
       --independent trusted.json
   python3 profile.py self-test
-
-`render`/`plan` вызывают validate_anchors (несоответствие якорей -> STOP).
-`verify` ТРЕБУЕТ отдельный доверенный реестр `--independent`; без него якоря
-не считаются проверенными (BLOCKED — доверие при первом обращении не
-устанавливается).
 
 Литералы (совпадают с forgejo_lock_gate.py / manifests/sigstore):
   issuer   https://git.aiopslab.online/api/actions
@@ -95,10 +105,19 @@ TRUSTED_RECORD_MEDIA_TYPE = "application/vnd.otus-diplom.sigstore-trusted-record
 MANAGED_BY_LABEL = "app.kubernetes.io/managed-by"
 MANAGED_BY_VALUE = "sigstore-https-profile"
 
+# Закреплённые схемы CRD целевой версии Envoy Gateway (#210 п.4).
+ENVOY_GATEWAY_RELEASE = "v1.9.1"
+CRD_DIR = HERE / "crd"
+CRD_SCHEMA_FILE = {
+    "SecurityPolicy": "securitypolicy-v1alpha1-v1.9.1.json",
+    "ClientTrafficPolicy": "clienttrafficpolicy-v1alpha1-v1.9.1.json",
+}
+CLIENT_IP_DETECTION_MODES = ("directSourceIP", "xForwardedFor", "customHeader")
+
 _PLACEHOLDER_RE = re.compile(r"<[^>]+>")
 _HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 _SAFE_VERSION_RE = re.compile(r"^[A-Za-z0-9._-]+$")
-_PEM_BEGIN_RE = re.compile(rb"-----BEGIN ([^-]+)-----")
+_PEM_BLOCK_LABEL_RE = re.compile(rb"-----BEGIN ([A-Za-z0-9 ]+)-----")
 
 
 class ProfileError(Exception):
@@ -106,25 +125,72 @@ class ProfileError(Exception):
 
 
 # ---------------------------------------------------------------------------
-# PEM / DER helpers (offline, no crypto library needed for fingerprints)
+# Strict PEM helpers (offline, no crypto library needed for fingerprints)
 # ---------------------------------------------------------------------------
-def pem_to_der(pem: bytes) -> bytes:
-    m = re.search(rb"-----BEGIN [^-]+-----([A-Za-z0-9+/\s=]+)-----END [^-]+-----",
-                  pem, re.S)
-    if not m:
-        raise ProfileError("not a readable PEM (BEGIN/END markers missing)")
+def _parse_single_pem(pem: bytes) -> tuple[str, bytes, bytes]:
+    """Strictly parse EXACTLY ONE PEM object. Returns (label, der, canonical_pem).
+
+    Rejects (#210 п.2 «только публичные данные»):
+      * zero or multiple PEM blocks (any extra block — incl. a private key
+        appended after a certificate — is extra content);
+      * any PRIVATE KEY block;
+      * any non-whitespace content outside the single block (trailing junk,
+        comments, concatenated objects);
+      * non-canonical / non-base64 body.
+    `canonical_pem` is the re-encoded single-block public object (64-column
+    wrap, one trailing newline) — this is the ONLY form that gets published.
+    """
+    labels = _PEM_BLOCK_LABEL_RE.findall(pem)
+    if len(labels) != 1:
+        if len(labels) == 0:
+            raise ProfileError("no PEM block found")
+        joined = ", ".join(l.decode("ascii", "replace") for l in labels)
+        if any(l.decode("ascii", "replace") in PRIVATE_KEY_BLOCKS for l in labels):
+            raise ProfileError("PEM contains a PRIVATE KEY block (%s) — never publish" % joined)
+        raise ProfileError("expected exactly one PEM object, found %d blocks: %s"
+                           % (len(labels), joined))
+    label_bytes = labels[0]
+    label = label_bytes.decode("ascii", "replace")
+    if label in PRIVATE_KEY_BLOCKS:
+        raise ProfileError("PEM block %r is a PRIVATE KEY — never publish" % label)
+
+    begin = b"-----BEGIN " + label_bytes + b"-----"
+    end = b"-----END " + label_bytes + b"-----"
+    stripped = pem.strip(b" \t\r\n\f\v")
+    if not (stripped.startswith(begin) and stripped.endswith(end)):
+        raise ProfileError("file is not exactly one %r object (extra content "
+                           "outside the block)" % label)
+    inner = stripped[len(begin):-len(end)]
+    body = inner.strip(b" \t\r\n\f\v")
+    if not body:
+        raise ProfileError("PEM body is empty")
+    if not re.fullmatch(rb"[A-Za-z0-9+/=\r\n \t]*", body):
+        raise ProfileError("PEM body contains non-base64 content")
+    b64 = re.sub(rb"\s+", b"", body)
     try:
-        return base64.b64decode(re.sub(rb"\s+", b"", m.group(1)))
+        der = base64.b64decode(b64, validate=True)
     except Exception as e:  # noqa: BLE001
         raise ProfileError("PEM body is not valid base64: %s" % e) from e
 
+    b64enc = base64.b64encode(der)
+    canonical = (b"-----BEGIN " + label_bytes + b"-----\n"
+                 + b"\n".join(b64enc[i:i + 64] for i in range(0, len(b64enc), 64))
+                 + b"\n-----END " + label_bytes + b"-----\n")
+    return label, der, canonical
 
-def pem_block_type(pem: bytes) -> str:
-    """Return the PEM block label (e.g. CERTIFICATE / PUBLIC KEY / PRIVATE KEY)."""
-    m = _PEM_BEGIN_RE.search(pem)
-    if not m:
-        raise ProfileError("not a readable PEM (BEGIN marker missing)")
-    return m.group(1).decode("ascii", "replace").strip()
+
+def strict_pem_object(pem: bytes, expected_label: str) -> tuple[bytes, bytes]:
+    """Strictly parse exactly one object of `expected_label`; return (der, canonical)."""
+    label, der, canonical = _parse_single_pem(pem)
+    if label != expected_label:
+        raise ProfileError("PEM block %r != expected %r for role format"
+                           % (label, expected_label))
+    return der, canonical
+
+
+def pem_der_only(pem: bytes) -> bytes:
+    """Strictly extract the DER of EXACTLY ONE PEM object (any public label)."""
+    return _parse_single_pem(pem)[1]
 
 
 def sha256_hex(data: bytes) -> str:
@@ -132,8 +198,8 @@ def sha256_hex(data: bytes) -> str:
 
 
 def der_fingerprint(pem: bytes) -> str:
-    """SHA-256 of the DER body of a PEM (certificate or SubjectPublicKeyInfo)."""
-    return sha256_hex(pem_to_der(pem))
+    """SHA-256 of the DER body of a single PEM (certificate or SubjectPublicKeyInfo)."""
+    return sha256_hex(pem_der_only(pem))
 
 
 def verify_fulcio_chain(root_pem: bytes, intermediate_pem: bytes) -> tuple[bool, str]:
@@ -187,6 +253,18 @@ def _unset(path: str, value) -> list[str]:
     return errs
 
 
+def _validate_cidr_list(path: str, value) -> list[str]:
+    errs = []
+    if not isinstance(value, list) or not value:
+        return ["%s must be a non-empty list of CIDRs" % path]
+    for i, cidr in enumerate(value):
+        try:
+            ipaddress.ip_network(cidr, strict=False)
+        except ValueError:
+            errs.append("%s[%d] must be a valid IPv4/IPv6 CIDR" % (path, i))
+    return errs
+
+
 def validate_circuit(circuit: dict) -> list[str]:
     """Return a list of STOP reasons; empty list == circuit is fully confirmed.
 
@@ -236,6 +314,27 @@ def validate_circuit(circuit: dict) -> list[str]:
             ipaddress.ip_network(vis, strict=False)
         except ValueError:
             errs.append("circuit.visibility must be a valid IPv4/IPv6 CIDR (segment)")
+
+    # #210 п.4: способ определения адреса клиента (предпосылка работы CIDR-политики).
+    cip = c.get("client_ip_detection") or {}
+    errs += _unset("circuit.client_ip_detection.mode", cip.get("mode"))
+    mode = cip.get("mode")
+    if isinstance(mode, str) and mode and not _PLACEHOLDER_RE.search(mode):
+        if mode not in CLIENT_IP_DETECTION_MODES:
+            errs.append("circuit.client_ip_detection.mode must be one of %s"
+                        % "/".join(CLIENT_IP_DETECTION_MODES))
+        elif mode == "xForwardedFor":
+            hops = cip.get("numTrustedHops")
+            cidrs = cip.get("trustedCIDRs")
+            if (hops is not None) == (cidrs is not None):
+                errs.append("circuit.client_ip_detection: exactly one of numTrustedHops "
+                            "or trustedCIDRs must be set for xForwardedFor")
+            elif hops is not None and (not isinstance(hops, int) or isinstance(hops, bool)):
+                errs.append("circuit.client_ip_detection.numTrustedHops must be an int")
+            elif cidrs is not None:
+                errs += _validate_cidr_list("circuit.client_ip_detection.trustedCIDRs", cidrs)
+        elif mode == "customHeader":
+            errs += _unset("circuit.client_ip_detection.header", cip.get("header"))
 
     dns = c.get("dns") or []
     if not isinstance(dns, list) or not dns:
@@ -358,7 +457,7 @@ def _validate_manifest_schema(manifest: dict, ver_name: str) -> list[str]:
 
 
 def validate_trusted_record(record: dict) -> list[str]:
-    """Strict schema for the separate pre-trusted record (#207 п.1)."""
+    """Strict schema for the separate pre-trusted record (#207 п.1, #210)."""
     errs: list[str] = []
     if not isinstance(record, dict):
         return ["trusted record is not a JSON object"]
@@ -376,6 +475,15 @@ def validate_trusted_record(record: dict) -> list[str]:
             fp = fps.get(role)
             if not (isinstance(fp, str) and _HEX64_RE.match(fp)):
                 errs.append("trusted record pinnedFingerprints.%s must be 64 hex" % role)
+    revoked = record.get("revoked")
+    if revoked is not None:
+        if not isinstance(revoked, list):
+            errs.append("trusted record revoked must be a list of roles/fingerprints")
+        else:
+            for r in revoked:
+                if not isinstance(r, str) or not (r in ANCHOR_ROLES or _HEX64_RE.match(r)):
+                    errs.append("trusted record revoked entry %r must be a role or 64-hex "
+                                "fingerprint" % (r,))
     return errs
 
 
@@ -395,6 +503,150 @@ def _all_version_manifests(anchors_dir: str | Path) -> dict[str, dict]:
     return out
 
 
+def _verify_version_files(ver_dir: Path, manifest: dict,
+                          trusted_fps: dict | None,
+                          hist_revoked: set[str],
+                          is_current: bool) -> tuple[list[str], dict[str, bytes]]:
+    """Verify the ACTUAL bytes of one published version (#210 п.1).
+
+    Returns (errs, canonical_by_name). Every anchor file is strictly parsed as
+    EXACTLY ONE public object, its canonical bytes are SHA-256/DER-fingerprint
+    checked against the manifest, checked against the independent pinned
+    fingerprints (current version) and against the revocation history (every
+    published version).
+    """
+    errs: list[str] = []
+    canonical: dict[str, bytes] = {}
+    by_role: dict[str, dict] = {}
+    revoked = set(manifest.get("revoked") or [])
+    for a in manifest.get("anchors") or []:
+        if not isinstance(a, dict):
+            errs.append("anchor entry is not an object: %r" % (a,))
+            continue
+        role = a.get("role")
+        name = a.get("name")
+        fmt = a.get("format")
+        if not isinstance(role, str) or not isinstance(name, str):
+            errs.append("anchor missing role/name: %r" % (a,))
+            continue
+        expected_block = EXPECTED_PEM_BLOCK.get(fmt)
+        fp_path = ver_dir / name
+        if not fp_path.is_file():
+            errs.append("anchor file %s missing" % name)
+            continue
+        raw = fp_path.read_bytes()
+        try:
+            der, can = strict_pem_object(raw, expected_block)
+        except ProfileError as e:
+            errs.append("anchor %s: %s" % (name, e))
+            continue
+        canonical[name] = can
+        actual_fp = sha256_hex(der)
+        actual_sha = sha256_hex(can)
+        if a.get("sha256") != actual_sha:
+            errs.append("anchor %s SHA-256 mismatch (manifest %s != canonical file %s) "
+                        "— MODIFIED anchor" % (name, a.get("sha256"), actual_sha))
+        if a.get("derSha256Fingerprint") != actual_fp:
+            errs.append("anchor %s DER fingerprint mismatch (manifest %s != file %s)"
+                        % (name, a.get("derSha256Fingerprint"), actual_fp))
+        if role in revoked or actual_fp in revoked or a.get("derSha256Fingerprint") in revoked:
+            errs.append("anchor role/fingerprint %s is revoked and MUST NOT be published" % role)
+        if actual_fp in hist_revoked or a.get("derSha256Fingerprint") in hist_revoked:
+            errs.append("anchor %s rolls back to a revoked key fingerprint (history)" % role)
+        if is_current and trusted_fps is not None:
+            pinned = trusted_fps.get(role)
+            if pinned is not None and pinned != actual_fp:
+                errs.append("foreign CA: pinned %s fingerprint %s != published %s"
+                            % (role, pinned, actual_fp))
+        by_role[role] = a
+
+    # Fulcio chain root -> intermediate by ROLE (not literal filename, #207 п.1).
+    root_a = by_role.get("fulcio-root")
+    intm_a = by_role.get("fulcio-intermediate")
+    if root_a and intm_a:
+        root_c = canonical.get(root_a.get("name"))
+        intm_c = canonical.get(intm_a.get("name"))
+        if root_c is not None and intm_c is not None:
+            ok, detail = verify_fulcio_chain(root_c, intm_c)
+            if not ok:
+                errs.append("Fulcio chain root->intermediate does NOT verify: %s" % detail)
+    return errs, canonical
+
+
+def _analyze_anchors(anchors_dir: str | Path, independent: dict | None) -> tuple[list[str], dict[str, dict[str, bytes]]]:
+    """Validate ALL published versions (current + overlap) against the independent
+    trusted record, the revocation history and the ACTUAL file bytes (#210 п.1).
+
+    Returns (errs, verified) where verified = {version: {name: canonical_bytes}}.
+    Does NOT raise on missing independent — callers that publish must enforce it.
+    """
+    errs: list[str] = []
+    verified: dict[str, dict[str, bytes]] = {}
+    manifest, ver_dir = load_anchor_manifest(anchors_dir)
+    root = Path(anchors_dir)
+    errs += _validate_manifest_schema(manifest, ver_dir.name)
+
+    trusted_fps: dict | None = None
+    if independent is not None:
+        trec_errs = validate_trusted_record(independent)
+        errs += trec_errs
+        if not trec_errs:
+            src = manifest.get("independentSource") or {}
+            if src.get("id") != independent.get("id"):
+                errs.append("independentSource.id %r != trusted record id %r"
+                            % (src.get("id"), independent.get("id")))
+            if src.get("version") != independent.get("version"):
+                errs.append("independentSource.version %r != trusted record version %r"
+                            % (src.get("version"), independent.get("version")))
+            trusted_fps = independent.get("pinnedFingerprints") or {}
+
+    # Revocation history: independent record (authoritative) UNION the on-disk
+    # history of every published version. A compromised anchors tree can drop its
+    # own `revoked` entry, so the independent list is the binding authority (#210).
+    hist_revoked: set[str] = set()
+    if independent is not None:
+        for r in independent.get("revoked") or []:
+            if isinstance(r, str) and r:
+                hist_revoked.add(r)
+    for v, m in _all_version_manifests(anchors_dir).items():
+        for r in m.get("revoked") or []:
+            if isinstance(r, str) and r:
+                hist_revoked.add(r)
+
+    current_name = ver_dir.name
+    versions = [current_name] + [v for v in (manifest.get("overlapWith") or [])
+                                 if isinstance(v, str)]
+    manifests: dict[str, dict] = {current_name: manifest}
+    for v in versions[1:]:
+        if not isinstance(v, str) or not _SAFE_VERSION_RE.match(v):
+            errs.append("overlap version %r is not a safe version" % v)
+            continue
+        ov_mf = root / v / "manifest.json"
+        if not ov_mf.is_file():
+            errs.append("overlap version %r manifest missing (version overlap broken)" % v)
+            continue
+        try:
+            manifests[v] = json.loads(ov_mf.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as e:
+            errs.append("overlap version %r manifest invalid JSON: %s" % (v, e))
+            continue
+        errs += ["overlap %s: %s" % (v, e) for e in _validate_manifest_schema(manifests[v], v)]
+
+    for v in versions:
+        if v not in manifests:
+            continue
+        vdir = ver_dir if v == current_name else root / v
+        verr, vcanon = _verify_version_files(vdir, manifests[v], trusted_fps, hist_revoked,
+                                             is_current=(v == current_name))
+        if v == current_name:
+            errs += verr
+        else:
+            errs += ["overlap %s: %s" % (v, e) for e in verr]
+        if vcanon:
+            verified[v] = vcanon
+    return errs, verified
+
+
 def validate_anchors(anchors_dir: str | Path,
                      independent: dict | None = None) -> list[str]:
     """Return STOP reasons (empty == anchors fully consistent).
@@ -406,143 +658,27 @@ def validate_anchors(anchors_dir: str | Path,
     When None, the self-consistency checks still run but the independent binding
     is NOT performed (callers that publish must pass a record).
     """
-    errs: list[str] = []
-    manifest, ver_dir = load_anchor_manifest(anchors_dir)
-    errs += _validate_manifest_schema(manifest, ver_dir.name)
-
-    anchors = manifest.get("anchors") or []
-    revoked = set(manifest.get("revoked") or [])
-    files: dict[str, bytes] = {}
-    by_role: dict[str, dict] = {}
-
-    for a in anchors:
-        if not isinstance(a, dict):
-            continue
-        role = a.get("role")
-        name = a.get("name")
-        if not isinstance(role, str) or not isinstance(name, str):
-            errs.append("anchor missing role/name: %r" % (a,))
-            continue
-        if role in revoked or a.get("derSha256Fingerprint") in revoked:
-            errs.append("anchor role/fingerprint %s is revoked and MUST NOT be published" % role)
-        by_role[role] = a
-        fp = ver_dir / name
-        if not fp.is_file():
-            errs.append("anchor file %s missing" % name)
-            continue
-        data = fp.read_bytes()
-        files[name] = data
-        expect_sha = a.get("sha256")
-        actual_sha = sha256_hex(data)
-        if expect_sha != actual_sha:
-            errs.append("anchor %s SHA-256 mismatch (manifest %s != file %s) — MODIFIED anchor"
-                        % (name, expect_sha, actual_sha))
-        expect_fp = a.get("derSha256Fingerprint")
-        try:
-            actual_fp = der_fingerprint(data)
-            block = pem_block_type(data)
-        except ProfileError as e:
-            errs.append("anchor %s not readable PEM: %s" % (name, e))
-            continue
-        if expect_fp != actual_fp:
-            errs.append("anchor %s DER fingerprint mismatch (manifest %s != file %s)"
-                        % (name, expect_fp, actual_fp))
-        # Strict PEM type + private-key rejection (#207 п.1).
-        if block in PRIVATE_KEY_BLOCKS:
-            errs.append("anchor %s is a PRIVATE KEY block (%s) — never publish" % (name, block))
-        if role in ANCHOR_FORMAT:
-            expect_block = EXPECTED_PEM_BLOCK[ANCHOR_FORMAT[role]]
-            if block != expect_block:
-                errs.append("anchor %s PEM block %r != expected %r for format %s"
-                            % (name, block, expect_block, ANCHOR_FORMAT[role]))
-
-    # Fulcio chain root -> intermediate by ROLE (not literal filename, #207 п.1).
-    root_a = by_role.get("fulcio-root")
-    intm_a = by_role.get("fulcio-intermediate")
-    if root_a and intm_a:
-        root_f = files.get(root_a.get("name"))
-        intm_f = files.get(intm_a.get("name"))
-        if root_f is not None and intm_f is not None:
-            ok, detail = verify_fulcio_chain(root_f, intm_f)
-            if not ok:
-                errs.append("Fulcio chain root->intermediate does NOT verify: %s" % detail)
-
-    # Overlap versions must exist and be self-consistent (#207 п.2).
-    overlap = manifest.get("overlapWith") or []
-    for v in overlap:
-        if not isinstance(v, str) or not _SAFE_VERSION_RE.match(v):
-            errs.append("overlap version %r is not a safe version" % v)
-            continue
-        ov = ver_dir.parent / v / "manifest.json"
-        if not ov.is_file():
-            errs.append("overlap version %r manifest missing (version overlap broken)" % v)
-            continue
-        try:
-            ov_manifest = json.loads(ov.read_text(encoding="utf-8"))
-        except json.JSONDecodeError as e:
-            errs.append("overlap version %r manifest invalid JSON: %s" % (v, e))
-            continue
-        errs += ["overlap %s: %s" % (v, e) for e in _validate_manifest_schema(ov_manifest, v)]
-        # a revoked anchor in the CURRENT manifest must not overlap a version that
-        # re-publishes it.
-        for oa in ov_manifest.get("anchors") or []:
-            if oa.get("role") in revoked or oa.get("derSha256Fingerprint") in revoked:
-                errs.append("overlap version %r re-publishes a revoked anchor %s"
-                            % (v, oa.get("role")))
-
-    # Rollback prohibition: no current anchor may reuse a fingerprint revoked in
-    # the trusted history of ANY published version (#207 п.2).
-    hist_revoked: set[str] = set()
-    for v, m in _all_version_manifests(anchors_dir).items():
-        for r in m.get("revoked") or []:
-            if isinstance(r, str) and _HEX64_RE.match(r):
-                hist_revoked.add(r)
-    for a in anchors:
-        if isinstance(a, dict) and a.get("derSha256Fingerprint") in hist_revoked:
-            errs.append("anchor %s rolls back to a revoked key fingerprint (history)"
-                        % a.get("role"))
-
-    # Independent binding (#207 п.1): compare against the SEPARATE trusted record.
-    if independent is not None:
-        errs += validate_trusted_record(independent)
-        if not validate_trusted_record(independent):
-            src = manifest.get("independentSource") or {}
-            if src.get("id") != independent.get("id"):
-                errs.append("independentSource.id %r != trusted record id %r"
-                            % (src.get("id"), independent.get("id")))
-            if src.get("version") != independent.get("version"):
-                errs.append("independentSource.version %r != trusted record version %r"
-                            % (src.get("version"), independent.get("version")))
-            fps = independent.get("pinnedFingerprints") or {}
-            for role in ANCHOR_ROLES:
-                a = by_role.get(role)
-                pinned = fps.get(role)
-                fname = ANCHOR_NAME_ALLOWLIST.get(role)
-                if a is None:
-                    errs.append("role %s missing in manifest anchors" % role)
-                    continue
-                if a.get("derSha256Fingerprint") != pinned:
-                    errs.append("foreign CA: pinned %s fingerprint %s != published %s"
-                                % (role, pinned, a.get("derSha256Fingerprint")))
-                if fname in files and pinned != der_fingerprint(files[fname]):
-                    errs.append("foreign CA: pinned %s fingerprint != computed fingerprint of %s"
-                                % (role, fname))
-
+    errs, _ = _analyze_anchors(anchors_dir, independent)
     return errs
 
 
 # ---------------------------------------------------------------------------
-# ConfigMap packaging (verified public set only, flat keys + projection items)
+# ConfigMap packaging (verified canonical public set only, flat keys + projection)
 # ---------------------------------------------------------------------------
-def build_anchor_configmap(anchors_dir: str | Path) -> tuple[dict[str, str], list[dict]]:
-    """Package ONLY the verified public anchor set into a ConfigMap.
+def build_anchor_configmap(anchors_dir: str | Path,
+                           independent: dict | None = None) -> tuple[dict[str, str], list[dict]]:
+    """Package ONLY the verified canonical public anchor set into a ConfigMap.
 
     Returns (data, projection_items) where `data` uses FLAT Kubernetes-safe keys
     (no `/`) and `projection_items` maps them to `/anchors/<version>/<file>` paths
-    via a volume `items` projection (#207 п.2). Only files named in the manifest's
-    `anchors` + `manifest.json` + `current.json` (current AND overlap versions)
-    are read — never arbitrary files in the directory.
+    via a volume `items` projection (#207 п.2). The bytes published are the
+    CANONICAL single-block public objects produced by `_parse_single_pem` — never
+    the raw on-disk bytes — and are only taken from the verified set returned by
+    `_analyze_anchors` (#210 п.1/п.2).
     """
+    errs, verified = _analyze_anchors(anchors_dir, independent)
+    if errs:
+        raise ProfileError("anchors inconsistent:\n  - " + "\n  - ".join(errs))
     manifest, ver_dir = load_anchor_manifest(anchors_dir)
     root = Path(anchors_dir)
     ver = manifest["version"]
@@ -557,23 +693,22 @@ def build_anchor_configmap(anchors_dir: str | Path) -> tuple[dict[str, str], lis
     for v in versions:
         vmanifest = manifest if v == ver else json.loads(
             (root / v / "manifest.json").read_text(encoding="utf-8"))
-        # manifest.json of the version
         mkey = "%s.manifest.json" % v
         data[mkey] = json.dumps(vmanifest, indent=2) + "\n"
         items.append({"key": mkey, "path": "%s/manifest.json" % v})
-        # ONLY the allowlisted anchor files listed in that version's manifest.
+        canon_by_name = verified.get(v, {})
         for a in vmanifest.get("anchors") or []:
             name = a.get("name")
-            if name != ANCHOR_NAME_ALLOWLIST.get(a.get("role")):
-                continue  # schema validation above rejects these; skip defensively
+            if name not in canon_by_name:
+                continue  # not verified -> never published (analysis above would error)
             key = "%s.%s" % (v, name)
-            data[key] = (root / v / name).read_text(encoding="utf-8")
+            data[key] = canon_by_name[name].decode("utf-8")
             items.append({"key": key, "path": "%s/%s" % (v, name)})
     return data, items
 
 
 # ---------------------------------------------------------------------------
-# Render (Gateway API + cert-manager + trust static server)
+# Render (Gateway API + cert-manager + trust static server + visibility policy)
 # ---------------------------------------------------------------------------
 def _labels(extra: dict | None = None) -> dict:
     l = {MANAGED_BY_LABEL: MANAGED_BY_VALUE}
@@ -590,6 +725,61 @@ def _backend_ref(svc: dict, route_ns: str) -> dict:
     return ref
 
 
+def _gateway_target_refs(name: str) -> list[dict]:
+    return [{"group": "gateway.networking.k8s.io", "kind": "Gateway", "name": name}]
+
+
+def _security_policy(c: dict, ns: str) -> dict:
+    """Envoy Gateway SecurityPolicy: default-deny authorization + allow the agreed
+    client CIDR (#210 п.4). NOT the former (invalid) `spec.ipBlock.cidr`."""
+    return {
+        "apiVersion": "gateway.envoyproxy.io/v1alpha1",
+        "kind": "SecurityPolicy",
+        "metadata": {"name": "sigstore-client-visibility", "namespace": ns,
+                     "labels": _labels()},
+        "spec": {
+            "targetRefs": _gateway_target_refs("sigstore-gateway"),
+            "authorization": {
+                "defaultAction": "Deny",
+                "rules": [{
+                    "name": "allow-agreed-client-cidr",
+                    "action": "Allow",
+                    "principal": {"clientCIDRs": [c["visibility"]]},
+                }],
+            },
+        },
+    }
+
+
+def _client_traffic_policy(c: dict, ns: str) -> dict:
+    """Envoy Gateway ClientTrafficPolicy: preserve the original client IP so the
+    SecurityPolicy authorization rule sees the real source address (#210 п.4)."""
+    cip = c.get("client_ip_detection") or {}
+    mode = cip.get("mode")
+    if mode == "directSourceIP":
+        detection = {"directSourceIP": {}}
+    elif mode == "xForwardedFor":
+        xff: dict = {}
+        if cip.get("numTrustedHops") is not None:
+            xff["numTrustedHops"] = cip["numTrustedHops"]
+        elif cip.get("trustedCIDRs"):
+            xff["trustedCIDRs"] = cip["trustedCIDRs"]
+        detection = {"xForwardedFor": xff}
+    elif mode == "customHeader":
+        detection = {"customHeader": {"name": cip["header"]}}
+    else:
+        raise ProfileError("client_ip_detection.mode %r is not supported" % mode)
+    return {
+        "apiVersion": "gateway.envoyproxy.io/v1alpha1",
+        "kind": "ClientTrafficPolicy",
+        "metadata": {"name": "sigstore-client-ip", "namespace": ns, "labels": _labels()},
+        "spec": {
+            "targetRefs": _gateway_target_refs("sigstore-gateway"),
+            "clientIPDetection": detection,
+        },
+    }
+
+
 def render(circuit: dict, anchors_dir: str | Path | None = None,
            independent: dict | None = None) -> list[dict]:
     c = require_confirmed(circuit)
@@ -600,9 +790,13 @@ def render(circuit: dict, anchors_dir: str | Path | None = None,
     svc = c["services"]
     docs: list[dict] = []
 
-    # render/plan MUST validate anchors before packaging (#207 п.2).
+    # render/plan MUST validate anchors before packaging (#207 п.2) AND must have
+    # a separate trusted record when anchors are being published (#210 п.1).
     if anchors_dir:
-        errs = validate_anchors(anchors_dir, independent)
+        if independent is None:
+            raise ProfileError("anchors publication requires a separate --independent "
+                               "trusted record (BLOCKED: trust-on-first-use forbidden)")
+        errs, _ = _analyze_anchors(anchors_dir, independent)
         if errs:
             raise ProfileError("anchors inconsistent:\n  - " + "\n  - ".join(errs))
 
@@ -694,7 +888,7 @@ def render(circuit: dict, anchors_dir: str | Path | None = None,
 
     # trust static server (Deployment + Service + ConfigMap с якорями).
     if anchors_dir:
-        cm_data, cm_items = build_anchor_configmap(anchors_dir)
+        cm_data, cm_items = build_anchor_configmap(anchors_dir, independent)
     else:
         cm_data, cm_items = {}, []
     trust_image = c.get("trust_image", "<TRUST_IMAGE@sha256:TRUST_IMAGE_DIGEST>")
@@ -774,18 +968,11 @@ def render(circuit: dict, anchors_dir: str | Path | None = None,
         },
     })
 
-    # Client visibility segment (spec #200 п.2): restrict clients to the agreed
-    # CIDR at the Gateway L7 (client IP preserved via externalTrafficPolicy Local).
-    docs.append({
-        "apiVersion": "gateway.envoyproxy.io/v1alpha1",
-        "kind": "SecurityPolicy",
-        "metadata": {"name": "sigstore-client-visibility", "namespace": ns, "labels": _labels()},
-        "spec": {
-            "targetRefs": [{"group": "gateway.networking.k8s.io", "kind": "Gateway",
-                            "name": "sigstore-gateway"}],
-            "ipBlock": {"cidr": c["visibility"]},
-        },
-    })
+    # Client visibility segment (spec #200 п.2, #210 п.4): default-deny
+    # authorization with the agreed CIDR allowed, plus client-IP detection. The
+    # generated specs are validated offline against the pinned v1.9.1 CRD schema.
+    docs.append(_security_policy(c, ns))
+    docs.append(_client_traffic_policy(c, ns))
     return docs
 
 
@@ -822,21 +1009,57 @@ def _is_owned(d: dict) -> bool:
     return labels.get(MANAGED_BY_LABEL) == MANAGED_BY_VALUE
 
 
+_SERVER_METADATA_KEYS = (
+    "resourceVersion", "uid", "creationTimestamp", "generation",
+    "managedFields", "selfLink",
+)
+_SERVER_SERVICE_SPEC_KEYS = (
+    "clusterIP", "clusterIPs", "ipFamilies", "ipFamilyPolicy",
+    "sessionAffinity", "type", "internalTrafficPolicy", "externalTrafficPolicy",
+)
+
+
+def _comparable(d: dict) -> dict:
+    """Strip server-populated fields so a re-plan over live inventory (which
+    carries status/resourceVersion/uid/generation/clusterIP) still compares
+    equal to the desired object (#210 п.3)."""
+    out = json.loads(json.dumps(d))
+    meta = out.get("metadata")
+    if isinstance(meta, dict):
+        for k in _SERVER_METADATA_KEYS:
+            meta.pop(k, None)
+        ann = meta.get("annotations")
+        if isinstance(ann, dict):
+            ann.pop("kubectl.kubernetes.io/last-applied-configuration", None)
+            if not ann:
+                meta.pop("annotations", None)
+    out.pop("status", None)
+    if out.get("kind") == "Service":
+        spec = out.get("spec") or {}
+        for k in _SERVER_SERVICE_SPEC_KEYS:
+            spec.pop(k, None)
+        for port in spec.get("ports") or []:
+            port.pop("nodePort", None)
+    return out
+
+
 def plan(circuit: dict, anchors_dir: str | Path | None = None,
          inventory: list[dict] | None = None,
          independent: dict | None = None) -> dict:
     """Return {"changes": [...], "conflicts": [...], "idempotent": bool}.
 
-    Ownership (#207 п.3): a pre-existing object with the SAME kind/ns/name is an
-    UPDATE only when it carries our managed-by label; otherwise it is a FOREIGN
-    owner and the plan stops. Hostname conflict check excludes our own objects by
-    namespace+kind+name, not by bare name.
+    Ownership (#207 п.3, #210 п.3): a pre-existing object with the SAME
+    kind/ns/name is an UPDATE only when it carries our managed-by label; otherwise
+    it is a FOREIGN owner and the plan stops. Contour/hostname checks use the FULL
+    identity (kind+namespace+name), and objects we ourselves render in a backend
+    namespace (ReferenceGrant) are recognised as ours, not foreign.
     """
     docs = render(circuit, anchors_dir, independent)
     c = require_confirmed(circuit)
     ns = c["namespace"]
     inv = inventory or []
     inv_by_id = {_identity(d): d for d in inv}
+    own_ids = {_identity(d) for d in docs}
 
     changes = []
     conflicts = []
@@ -850,37 +1073,37 @@ def plan(circuit: dict, anchors_dir: str | Path | None = None,
                                  % (ident[1], ident[2], ident[0],
                                     MANAGED_BY_LABEL, MANAGED_BY_VALUE))
                 continue
-            if existing != d:
+            if _comparable(existing) != _comparable(d):
                 changes.append((ident, "UPDATE"))
         else:
             changes.append((ident, "CREATE"))
 
-    # Contour mismatch (#207 п.3): our own managed-by objects must live in the
-    # circuit namespace; a same-kind/same-name object in a DIFFERENT namespace is
-    # a foreign contour.
-    own_names = {d.get("metadata", {}).get("name") for d in docs}
+    # Contour mismatch (#207 п.3, #210 п.3): a managed-by object whose full
+    # identity is NOT part of what we render (e.g. a leftover in a foreign
+    # namespace) is a contour mismatch. Our own ReferenceGrant in a backend
+    # namespace IS in `docs`, so it is NOT flagged.
+    own_names = {dd.get("metadata", {}).get("name") for dd in docs}
     for d in inv:
         m = d.get("metadata") or {}
-        if _is_owned(d) and m.get("namespace") not in (None, ns):
-            conflicts.append("our managed object %s/%s/%s lives in foreign namespace %r "
+        ident = _identity(d)
+        if _is_owned(d) and ident not in own_ids:
+            conflicts.append("our managed object %s/%s/%s is not part of this circuit "
                              "(contour mismatch)"
-                             % (d.get("kind"), m.get("name"), ns, m.get("namespace")))
-        elif (d.get("kind") in ("Gateway", "HTTPRoute") and m.get("namespace") != ns
+                             % (d.get("kind"), m.get("namespace") or "<none>", m.get("name")))
+        elif (d.get("kind") in ("Gateway", "HTTPRoute") and ident not in own_ids
               and m.get("name") in own_names and not _is_owned(d)):
-            conflicts.append("object %s/%s in namespace %r shadows our own %s/%s (foreign contour)"
-                             % (d.get("kind"), m.get("name"), m.get("namespace"),
-                                d.get("kind"), m.get("name")))
+            conflicts.append("object %s/%s in namespace %r shadows our own (foreign contour)"
+                             % (d.get("kind"), m.get("name"), m.get("namespace")))
 
     # Hostname conflict: a foreign Gateway/HTTPRoute/Ingress already routes one of
-    # our FQDNs. Exclude ONLY our own objects (namespace+kind+name+ownership).
+    # our FQDNs. Exclude ONLY our own objects by FULL identity (#210 п.3).
     fqdns = set(c["fqdns"].values())
     for d in inv:
         if d.get("kind") not in ("Gateway", "HTTPRoute", "Ingress"):
             continue
         m = d.get("metadata") or {}
-        if m.get("namespace") == ns and m.get("name") in ("sigstore-gateway", "fulcio",
-                                                          "rekor", "trust") and _is_owned(d):
-            continue  # our own objects
+        if _identity(d) in own_ids and _is_owned(d):
+            continue  # our own object (full identity)
         hosts = _hosts_of(d)
         if hosts & fqdns:
             conflicts.append("hostname %s already owned by %s/%s (%s)"
@@ -911,6 +1134,90 @@ def _hosts_of(d: dict) -> set[str]:
 
 
 # ---------------------------------------------------------------------------
+# Offline CRD schema validation (pinned Envoy Gateway target version, #210 п.4)
+# ---------------------------------------------------------------------------
+def _load_pinned_schema(kind: str) -> dict:
+    fname = CRD_SCHEMA_FILE.get(kind)
+    if not fname:
+        raise ProfileError("no pinned CRD schema for kind %r" % kind)
+    p = CRD_DIR / fname
+    if not p.is_file():
+        raise ProfileError("pinned CRD schema missing: %s" % p)
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as e:
+        raise ProfileError("pinned CRD schema %s is not valid JSON: %s" % (fname, e))
+
+
+def _schema_check(instance, schema, path: str, errs: list[str]) -> list[str]:
+    """Focused JSON-Schema subset validator (type/const/enum/format/required/
+    additionalProperties/minItems/minLength) — enough to validate the emitted
+    SecurityPolicy/ClientTrafficPolicy against the pinned CRD subset."""
+    if "const" in schema and instance != schema["const"]:
+        errs.append("%s: must equal %r" % (path, schema["const"]))
+    t = schema.get("type")
+    type_ok = True
+    if t == "object":
+        type_ok = isinstance(instance, dict)
+    elif t == "array":
+        type_ok = isinstance(instance, list)
+    elif t == "string":
+        type_ok = isinstance(instance, str)
+    elif t == "integer":
+        type_ok = isinstance(instance, int) and not isinstance(instance, bool)
+    elif t == "boolean":
+        type_ok = isinstance(instance, bool)
+    if not type_ok:
+        errs.append("%s: must be %s" % (path, t))
+        return errs
+    if "enum" in schema and instance not in schema["enum"]:
+        errs.append("%s: must be one of %s" % (path, schema["enum"]))
+    if schema.get("format") == "cidr":
+        if not isinstance(instance, str):
+            errs.append("%s: CIDR must be a string" % path)
+        else:
+            try:
+                ipaddress.ip_network(instance, strict=False)
+            except ValueError:
+                errs.append("%s: invalid CIDR %r" % (path, instance))
+    if "minLength" in schema and isinstance(instance, str) and len(instance) < schema["minLength"]:
+        errs.append("%s: shorter than minLength %d" % (path, schema["minLength"]))
+    if isinstance(instance, dict):
+        if schema.get("additionalProperties") is False:
+            for k in instance:
+                if k not in (schema.get("properties") or {}):
+                    errs.append("%s: unknown field %r (not in pinned CRD subset)" % (path, k))
+        for k, subschema in (schema.get("properties") or {}).items():
+            if k in instance:
+                _schema_check(instance[k], subschema, "%s.%s" % (path, k), errs)
+        for req in schema.get("required") or []:
+            if req not in instance:
+                errs.append("%s: missing required field %r" % (path, req))
+    elif isinstance(instance, list):
+        if "minItems" in schema and len(instance) < schema["minItems"]:
+            errs.append("%s: needs at least %d items" % (path, schema["minItems"]))
+        item_schema = schema.get("items")
+        if item_schema:
+            for i, it in enumerate(instance):
+                _schema_check(it, item_schema, "%s[%d]" % (path, i), errs)
+    return errs
+
+
+def validate_crd_schema(doc: dict) -> list[str]:
+    """Validate a rendered Gateway-API-extension doc against its pinned CRD schema."""
+    schema = _load_pinned_schema(doc.get("kind"))
+    errs: list[str] = []
+    if doc.get("apiVersion") != schema.get("apiVersion"):
+        errs.append("apiVersion %r != %r" % (doc.get("apiVersion"), schema.get("apiVersion")))
+    spec = doc.get("spec")
+    if not isinstance(spec, dict):
+        errs.append("spec missing or not an object")
+        return errs
+    _schema_check(spec, schema.get("schema"), "$.spec", errs)
+    return errs
+
+
+# ---------------------------------------------------------------------------
 # verify — full offline assertion set (positive) used by offline_verify_https
 # ---------------------------------------------------------------------------
 def _route_methods(r: dict) -> list[str]:
@@ -935,7 +1242,8 @@ def verify(circuit: dict, anchors_dir: str | Path | None = None,
     except ProfileError as e:
         out.append(("render", False, "STOP: %s" % e))
         return out
-    out.append(("render", True, "%d docs (Gateway+HTTPRoute×3+Certificate×3+trust)" % len(docs)))
+    out.append(("render", True, "%d docs (Gateway+HTTPRoute×3+Certificate×3+trust+policies)"
+                % len(docs)))
 
     by_kind = {}
     for d in docs:
@@ -1041,19 +1349,54 @@ def verify(circuit: dict, anchors_dir: str | Path | None = None,
     out.append(("configmap-keys", ok_cmkeys,
                 "flat keys + projection items" if ok_cmkeys else "; ".join(cm_detail)))
 
+    # Client visibility (#210 п.4): SecurityPolicy default-deny + allow CIDR.
+    sp = next((x for x in by_kind.get("SecurityPolicy", [])
+               if x["metadata"]["name"] == "sigstore-client-visibility"), None)
+    ok_vis = False
+    vis_detail = []
+    if sp is None:
+        vis_detail.append("SecurityPolicy sigstore-client-visibility missing")
+    else:
+        authz = (sp.get("spec") or {}).get("authorization") or {}
+        rules = authz.get("rules") or []
+        cidrs = rules[0].get("principal", {}).get("clientCIDRs") if rules else None
+        if authz.get("defaultAction") != "Deny":
+            vis_detail.append("authorization.defaultAction != Deny")
+        if cidrs != [c["visibility"]]:
+            vis_detail.append("allow CIDR %r != circuit.visibility %r"
+                              % (cidrs, c["visibility"]))
+        ok_vis = not vis_detail
+    out.append(("client-visibility", ok_vis,
+                "SecurityPolicy default-deny + allow %s" % c["visibility"]
+                if ok_vis else "; ".join(vis_detail)))
+
+    # Client IP detection (#210 п.4): ClientTrafficPolicy present with clientIPDetection.
+    ctp = next((x for x in by_kind.get("ClientTrafficPolicy", [])
+                if x["metadata"]["name"] == "sigstore-client-ip"), None)
+    ok_cip = bool(ctp and (ctp.get("spec") or {}).get("clientIPDetection"))
+    out.append(("client-ip-detection", ok_cip,
+                "ClientTrafficPolicy clientIPDetection present"
+                if ok_cip else "ClientTrafficPolicy clientIPDetection missing"))
+
+    # Offline CRD schema validation (#210 п.4).
+    crd_errs = []
+    if sp is not None:
+        crd_errs += validate_crd_schema(sp)
+    if ctp is not None:
+        crd_errs += validate_crd_schema(ctp)
+    out.append(("crd-schema", not crd_errs,
+                "SecurityPolicy + ClientTrafficPolicy valid per pinned %s schema"
+                % ENVOY_GATEWAY_RELEASE if not crd_errs else "; ".join(crd_errs)))
+
     if anchors_dir:
         if independent is None:
             out.append(("anchors", False,
                         "BLOCKED: no --independent trusted record (trust-on-first-use forbidden)"))
         else:
-            try:
-                errs = validate_anchors(anchors_dir, independent)
-            except ProfileError as e:
-                out.append(("anchors", False, "STOP: %s" % e))
-            else:
-                out.append(("anchors", not errs,
-                            "consistent + independent record bound"
-                            if not errs else "STOP: " + "; ".join(errs)))
+            errs = validate_anchors(anchors_dir, independent)
+            out.append(("anchors", not errs,
+                        "consistent + independent record bound"
+                        if not errs else "STOP: " + "; ".join(errs)))
     else:
         out.append(("anchors", False, "no --anchors-dir given (anchor integrity NOT verified)"))
 

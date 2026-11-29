@@ -45,8 +45,23 @@ circuit:
     duration: "720h"                          # 30 суток
     renewBefore: "168h"                       # 7 суток
 
-  # Видимость — согласованный сегмент (NetworkPolicy / DNS). НЕ публичный интернет.
+  # Видимость — согласованный сегмент (NetworkPolicy / SecurityPolicy). НЕ публичный
+  # интернет. CIDR попадает в SecurityPolicy authorization defaultAction:Deny +
+  # allow principal.clientCIDRs.
   visibility: "<allowed-client-segment>"      # напр. 172.30.140.0/24
+
+  # Способ определения адреса клиента (предпосылка работы CIDR-политики, #210 п.4).
+  # Значение подтверждается владельцем вместе с контуром (топология LB в #198):
+  #   directSourceIP — LB прозрачен по L4 (externalTrafficPolicy: Local, без SNAT);
+  #   xForwardedFor — доверять X-Forwarded-For (numTrustedHops ИЛИ trustedCIDRs);
+  #   customHeader   — доверять кастомный заголовок (имя ниже).
+  client_ip_detection:
+    mode: "<directSourceIP|xForwardedFor|customHeader>"
+    # для xForwardedFor — РОВНО одно из двух:
+    # numTrustedHops: 0                       # напр. доверять прямого соседа
+    # trustedCIDRs: ["10.0.0.0/8"]            # либо список доверенных CIDR
+    # для customHeader:
+    # header: "X-Real-IP"
 
   # DNS-записи (тип, цель, TTL) — фиксируются при admission.
   dns:

@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
 """Offline verification of the HTTPS + trust-anchors profile (#203, spec #200,
-rework #207).
+rework #207/#209/#210 → #211).
 
 Воспроизводимо на текущем HEAD, БЕЗ сети и БЕЗ кластера. Прогоняет профиль
 `profile.py` ЧЕРЕЗ ПУБЛИЧНЫЙ CLI (render/plan/verify) и проверяет ГОТОВЫЙ набор
 манифестов (не только функции валидатора), плюс негативные сценарии:
 незаданный контур, чужой CA, изменённый якорь, приватный ключ, запрещённое имя
-файла, возврат к отозванному ключу, сломанный overlap, чужое владение,
-неизвестный host, лишние методы, непубличные endpoints, TLS==Fulcio CA.
-«Успешный render» НЕ является развёртыванием (live BLOCKED).
+файла, возврат к отозванному ключу (в т.ч. независимый отзыв из trusted record),
+сломанный/изменённый overlap, лишнее содержимое PEM (несколько блоков / хвост),
+публикация без независимого входа, чужое владение/контур, ReferenceGrant в
+backend-namespace, серверный inventory (status/resourceVersion), неизвестный
+host, лишние методы, непубличные endpoints, TLS==Fulcio CA, схема CRD целевой
+версии Envoy Gateway v1.9.1. «Успешный render» НЕ является развёртыванием
+(live BLOCKED).
 
 Запуск:
   python3 offline_verify_https.py
@@ -124,8 +128,8 @@ def _manifest(root_pem, int_pem, rekor_pem, version="v1", revoked=None, overlap=
     }
 
 
-def _trusted_record(root_pem, int_pem, rekor_pem):
-    return {
+def _trusted_record(root_pem, int_pem, rekor_pem, revoked=None):
+    rec = {
         "mediaType": P.TRUSTED_RECORD_MEDIA_TYPE,
         "id": "offline-test-independent-source",
         "version": "1",
@@ -135,6 +139,9 @@ def _trusted_record(root_pem, int_pem, rekor_pem):
             "rekor": P.der_fingerprint(rekor_pem),
         },
     }
+    if revoked:
+        rec["revoked"] = revoked
+    return rec
 
 
 def _write_version(anchors: Path, version: str, fx: dict, root_pem=None, int_pem=None,
@@ -180,6 +187,7 @@ def _valid_circuit() -> dict:
                          "trust": {"name": "trust", "namespace": "sigstore", "port": 80}},
             "tls_renewal": {"duration": "720h", "renewBefore": "168h"},
             "visibility": "172.30.140.0/24",
+            "client_ip_detection": {"mode": "directSourceIP"},
             "dns": [{"name": "fulcio.offline.test", "type": "A", "target": "172.30.140.110", "ttl": 300},
                     {"name": "rekor.offline.test", "type": "A", "target": "172.30.140.110", "ttl": 300},
                     {"name": "trust.offline.test", "type": "A", "target": "172.30.140.110", "ttl": 300}],
@@ -202,6 +210,7 @@ def _placeholder_circuit() -> dict:
                          "trust": {"name": "trust", "namespace": "sigstore", "port": 80}},
             "tls_renewal": {"duration": "720h", "renewBefore": "168h"},
             "visibility": "<allowed-client-segment>",
+            "client_ip_detection": {"mode": "<directSourceIP|xForwardedFor|customHeader>"},
             "dns": [{"name": "fulcio.<contour>", "type": "A", "target": "<ingress-address>", "ttl": 300}],
         }
     }
@@ -233,6 +242,13 @@ def check_circuit() -> None:
     errs = P.validate_circuit(bad2)
     record("CIRCUIT_ISSUER_KIND", "PASS" if any("issuer.kind" in e for e in errs) else "FAIL",
            "issuer kind not cert-manager ClusterIssuer/Issuer -> STOP")
+
+    # client IP detection mode must be one of the supported modes (#210 п.4)
+    bad3 = _valid_circuit()
+    bad3["circuit"]["client_ip_detection"]["mode"] = "proxyProtocol"
+    errs = P.validate_circuit(bad3)
+    record("CIRCUIT_CLIENT_IP_MODE", "PASS" if any("client_ip_detection.mode" in e for e in errs) else "FAIL",
+           "unsupported client IP detection mode -> STOP")
 
 
 def check_render() -> None:
@@ -288,10 +304,37 @@ def check_render() -> None:
         record("RENDER_TRUST_SVC_PORT", "PASS" if port_ok else "FAIL",
                "trust Service port == circuit services.trust.port (80)")
 
+        # Client visibility (#210 п.4): default-deny authorization + allow CIDR,
+        # NOT the former (invalid) spec.ipBlock.
         sp = [x for x in kinds.get("SecurityPolicy", [])]
-        sp_ok = bool(sp and sp[0]["spec"]["ipBlock"]["cidr"] == "172.30.140.0/24")
+        sp_ok = False
+        sp_detail = "none"
+        if sp:
+            spec = sp[0].get("spec", {})
+            authz = spec.get("authorization") or {}
+            rules = authz.get("rules") or []
+            cidrs = rules[0].get("principal", {}).get("clientCIDRs") if rules else None
+            sp_ok = (authz.get("defaultAction") == "Deny"
+                     and cidrs == ["172.30.140.0/24"]
+                     and "ipBlock" not in spec)
+            sp_detail = ("ipBlock=%r defaultAction=%r clientCIDRs=%r"
+                         % (spec.get("ipBlock"), authz.get("defaultAction"), cidrs))
         record("RENDER_VISIBILITY_POLICY", "PASS" if sp_ok else "FAIL",
-               "SecurityPolicy restricts client visibility to circuit CIDR")
+               "SecurityPolicy default-deny + allow circuit CIDR (no ipBlock): %s" % sp_detail)
+
+        ctp = [x for x in kinds.get("ClientTrafficPolicy", [])]
+        ctp_ok = bool(ctp and (ctp[0].get("spec", {}).get("clientIPDetection")))
+        record("RENDER_CLIENT_IP_POLICY", "PASS" if ctp_ok else "FAIL",
+               "ClientTrafficPolicy with clientIPDetection present")
+
+        crd_errs = []
+        if sp:
+            crd_errs += P.validate_crd_schema(sp[0])
+        if ctp:
+            crd_errs += P.validate_crd_schema(ctp[0])
+        record("RENDER_CRD_SCHEMA", "PASS" if not crd_errs else "FAIL",
+               "SecurityPolicy + ClientTrafficPolicy valid per pinned %s schema"
+               % P.ENVOY_GATEWAY_RELEASE if not crd_errs else "; ".join(crd_errs))
 
         unowned = [d2["kind"] + "/" + d2["metadata"]["name"]
                    for d2 in docs if (d2.get("metadata") or {}).get("labels", {}).get(P.MANAGED_BY_LABEL) != P.MANAGED_BY_VALUE]
@@ -353,6 +396,41 @@ def check_plan() -> None:
         record("PLAN_HOSTNAME_NS", "FAIL", "foreign 'trust' in another namespace NOT detected")
     except P.ProfileError as e:
         record("PLAN_HOSTNAME_NS", "PASS", "STOP on foreign hostname (name+namespace): %s" % e)
+
+    # ReferenceGrant in a backend namespace is OURS (not foreign contour) (#210 п.3)
+    cross = _valid_circuit()
+    cross["circuit"]["services"]["fulcio"]["namespace"] = "backend-ns"
+    cross_docs = P.render(cross)
+    cross_ids = {P._identity(dd) for dd in cross_docs}
+    has_grant = any(k[0] == "ReferenceGrant" and k[1] == "backend-ns" for k in cross_ids)
+    try:
+        res_x = P.plan(cross, inventory=cross_docs)
+        record("PLAN_REFERENCE_GRANT", "PASS" if (has_grant and res_x["idempotent"]) else "FAIL",
+               "own ReferenceGrant in backend-ns not foreign; re-plan -> no changes")
+    except P.ProfileError as e:
+        record("PLAN_REFERENCE_GRANT", "FAIL", "STOP: %s" % e)
+
+    # server inventory: status/resourceVersion/uid/generation/clusterIP do NOT
+    # count as drift (#210 п.3)
+    server_inv = json.loads(json.dumps(cross_docs))
+    for d3 in server_inv:
+        m = d3.setdefault("metadata", {})
+        m["resourceVersion"] = "999999"
+        m["uid"] = "00000000-0000-0000-0000-000000000000"
+        m["generation"] = 5
+        m["creationTimestamp"] = "2026-11-29T00:00:00Z"
+        if d3["kind"] == "Service":
+            d3["spec"]["clusterIP"] = "10.96.0.10"
+            d3["spec"]["clusterIPs"] = ["10.96.0.10"]
+            for p in d3["spec"]["ports"]:
+                p["nodePort"] = 30080
+        d3["status"] = {"loadBalancer": {}, "conditions": []}
+    try:
+        res_s = P.plan(cross, inventory=server_inv)
+        record("PLAN_SERVER_INVENTORY", "PASS" if res_s["idempotent"] else "FAIL",
+               "server inventory (status/resourceVersion/clusterIP) -> no changes")
+    except P.ProfileError as e:
+        record("PLAN_SERVER_INVENTORY", "FAIL", "STOP: %s" % e)
 
 
 def check_anchors() -> None:
@@ -422,8 +500,6 @@ def check_anchors() -> None:
         (pk / "current.json").write_text(
             json.dumps({"mediaType": P.ANCHOR_POINTER_MEDIA_TYPE, "version": "v1"}))
         (pk / "v1" / "rekor.pem").write_bytes(fx["rekor_priv"].read_bytes())
-        # manifest must still claim a sha256 — but validate_anchors must reject the
-        # private-key block before trusting the fingerprint.
         errs = P.validate_anchors(pk, independent=tr)
         ok = any("PRIVATE KEY" in e for e in errs)
         record("ANCHORS_PRIVATE_KEY", "PASS" if ok else "FAIL",
@@ -461,11 +537,48 @@ def check_anchors() -> None:
         record("ANCHORS_OVERLAP_MISSING", "PASS" if ok else "FAIL",
                "missing overlap version -> STOP (%s)" % ("; ".join(errs) or "NONE"))
 
+        # overlap BYTES must be verified too (#210 п.1): corrupt v1's rekor.pem
+        ovm = d / "anchors-overlap-modified"
+        _write_version(ovm, "v1", fx)
+        _write_version(ovm, "v2", fx, manifest_overrides={"overlapWith": ["v1"]})
+        (ovm / "current.json").write_text(
+            json.dumps({"mediaType": P.ANCHOR_POINTER_MEDIA_TYPE, "version": "v2"}))
+        rk = bytearray((ovm / "v1" / "rekor.pem").read_bytes())
+        rk[rk.find(b"\nMF") + 1] ^= 0x01
+        (ovm / "v1" / "rekor.pem").write_bytes(bytes(rk))
+        errs = P.validate_anchors(ovm, independent=tr)
+        ok = any("overlap" in e and ("mismatch" in e or "MODIFIED" in e) for e in errs)
+        record("ANCHORS_OVERLAP_MODIFIED", "PASS" if ok else "FAIL",
+               "modified overlap bytes -> STOP (%s)" % ("; ".join(errs) or "NONE"))
+
+        # extra content: rekor.pem carries a SECOND block appended (#210 п.2)
+        xc = d / "anchors-extra"
+        _write_version(xc, "v1", fx)
+        (xc / "current.json").write_text(
+            json.dumps({"mediaType": P.ANCHOR_POINTER_MEDIA_TYPE, "version": "v1"}))
+        (xc / "v1" / "rekor.pem").write_bytes(
+            fx["rekor_pub_pem"].read_bytes() + fx["root_b"].read_bytes())
+        errs = P.validate_anchors(xc, independent=tr)
+        ok = any("exactly one PEM object" in e for e in errs)
+        record("ANCHORS_EXTRA_CONTENT", "PASS" if ok else "FAIL",
+               "rekor.pem with a second PEM block -> STOP (%s)" % ("; ".join(errs) or "NONE"))
+
+        # trailing junk: root.pem has non-PEM bytes after the END marker (#210 п.2)
+        tj = d / "anchors-junk"
+        _write_version(tj, "v1", fx)
+        (tj / "current.json").write_text(
+            json.dumps({"mediaType": P.ANCHOR_POINTER_MEDIA_TYPE, "version": "v1"}))
+        (tj / "v1" / "fulcio-root.pem").write_bytes(
+            fx["root_a"].read_bytes() + b"\nthis-is-not-pem-content\n")
+        errs = P.validate_anchors(tj, independent=tr)
+        ok = any("extra content" in e or "not exactly one" in e for e in errs)
+        record("ANCHORS_TRAILING_JUNK", "PASS" if ok else "FAIL",
+               "trailing junk after PEM END -> STOP (%s)" % ("; ".join(errs) or "NONE"))
+
         # rollback prohibition: history revokes a fingerprint, current re-uses it
         rb = d / "anchors-rollback"
         _write_version(rb, "v1", fx)
         old_revoked = [a["derSha256Fingerprint"] for a in json.loads((rb / "v1" / "manifest.json").read_text())["anchors"] if a["role"] == "rekor"]
-        # v1 manifest declares the OLD rekor fp revoked in history
         mf1 = json.loads((rb / "v1" / "manifest.json").read_text())
         mf1["revoked"] = old_revoked
         (rb / "v1" / "manifest.json").write_text(json.dumps(mf1, indent=2))
@@ -476,6 +589,15 @@ def check_anchors() -> None:
         ok = any("rolls back" in e for e in errs)
         record("ANCHORS_ROLLBACK", "PASS" if ok else "FAIL",
                "rollback to revoked fingerprint -> STOP (%s)" % ("; ".join(errs) or "NONE"))
+
+        # independent revocation: trusted record revokes a fingerprint (#210 п.1)
+        indep_rev = _trusted_record(fx["root_a"].read_bytes(), fx["int_a"].read_bytes(),
+                                    fx["rekor_pub_pem"].read_bytes(),
+                                    revoked=[P.der_fingerprint(fx["rekor_pub_pem"].read_bytes())])
+        errs = P.validate_anchors(anchors, independent=indep_rev)
+        ok = any("rolls back" in e or "revoked" in e for e in errs)
+        record("ANCHORS_INDEPENDENT_REVOKED", "PASS" if ok else "FAIL",
+               "independent trusted-record revocation -> STOP (%s)" % ("; ".join(errs) or "NONE"))
 
 
 def check_cli() -> None:
@@ -509,6 +631,18 @@ def check_cli() -> None:
                  "--anchors-dir", str(anchors)])
         record("CLI_VERIFY_NO_INDEP", "PASS" if r.returncode != 0 else "FAIL",
                "verify without --independent -> nonzero (BLOCKED)")
+
+        # render WITHOUT --independent but WITH anchors must be nonzero (#210 п.1)
+        r = run([sys.executable, "-B", prof, "render", "--circuit", str(circuit),
+                 "--anchors-dir", str(anchors)])
+        record("CLI_RENDER_NO_INDEP", "PASS" if r.returncode != 0 else "FAIL",
+               "render without --independent -> nonzero (no applicable bundle)")
+
+        # plan WITHOUT --independent but WITH anchors must be nonzero (#210 п.1)
+        r = run([sys.executable, "-B", prof, "plan", "--circuit", str(circuit),
+                 "--anchors-dir", str(anchors)])
+        record("CLI_PLAN_NO_INDEP", "PASS" if r.returncode != 0 else "FAIL",
+               "plan without --independent -> nonzero (no applicable bundle)")
 
         # plan (CLI)
         r = run([sys.executable, "-B", prof, "plan", "--circuit", str(circuit),

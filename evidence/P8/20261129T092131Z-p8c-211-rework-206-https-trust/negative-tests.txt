@@ -1,0 +1,32 @@
+placeholder circuit (render): exit=2 (expected nonzero)
+STOP: circuit NOT confirmed (BLOCKED until owner responds in PR #198):
+  - circuit.namespace is still a placeholder: '<sigstore-namespace>'
+  - circuit.dns_zone is still a placeholder: '<contour>'
+  - circuit.gateway_class is still a placeholder: '<gateway-class>'
+  - circuit.fqdns.fulcio is still a placeholder: 'fulcio.<contour>'
+  - circuit.fqdns.rekor is still a placeholder: 'rekor.<contour>'
+  - circuit.fqdns.trust is still a placeholder: 'trust.<contour>'
+  - circuit.issuer.name is still a placeholder: '<issuer-name>'
+  - circuit.visibility is still a placeholder: '<allowed-client-segment
+
+render no --independent: exit=2 (expected nonzero)
+STOP: anchors publication requires a separate --independent trusted record (BLOCKED: trust-on-first-use forbidden)
+
+plan no --independent: exit=2 (expected nonzero)
+STOP: anchors publication requires a separate --independent trusted record (BLOCKED: trust-on-first-use forbidden)
+
+modified anchor (render): exit=2 (expected nonzero)
+STOP: anchors inconsistent:
+  - anchor fulcio-root.pem SHA-256 mismatch (manifest 02f0d2cbd949d63bdc4cdb5e3f9ffbe2386197a5ffeb33ab76faa0f2fbc8ee11 != canonical file 7360e25d9e12c7e89032dc0507d57e82e68e8eddc90b3e659d8e0fdef1886922) — MODIFIED anchor
+  - anchor fulcio-root.pem DER fingerprint mismatch (manifest d6395e7cb086bde9d7f16fe07a76d98776f76847d8ec3c4600b847488eab417e != file 7f459a4f4b3e61089ceb4cac02aed4ead94040d6273470afd2946943b355df05)
+  - foreign CA: pinned fulcio-root fingerprint d6395e7cb086bde9d7f16fe07a76d98776f76847d8ec3c4600b847488eab417e != published 7f459a4f4b3e61089ceb4cac0
+
+extra PEM block (verify): exit=1 (expected nonzero)
+render               FAIL  STOP: anchors inconsistent:
+  - anchor rekor.pem: expected exactly one PEM object, found 2 blocks: PUBLIC KEY, CERTIFICATE
+
+modified overlap bytes (verify): exit=1 (expected nonzero)
+render               FAIL  STOP: anchors inconsistent:
+  - overlap v1: anchor rekor.pem SHA-256 mismatch (manifest 75bd60ba1204bd46a22d4d9f51975a95c264be1d309749d2eebb1831efb11354 != canonical file 710638235ec468963f144cb4e11351e21a20974beaf32000170bdd7d491a0722) — MODIFIED anchor
+  - overlap v1: anchor rekor.pem DER fingerprint mismatch (manifest 6e32fb7318ddbeac0db43644cb5209a6b4c33c47729ec3687b829d129b7769b0 != file e16f26c6f10e5273f9ebef2a4cc02a2ff0ce978ceaf40256ecd7c2d4461a094f)
+

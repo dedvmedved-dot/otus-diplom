@@ -1,0 +1,136 @@
+$ profile.py render --circuit circuit.yaml --anchors-dir anchors/ --independent trusted.json
+exit=0
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: sigstore-gateway
+  namespace: sigstore
+  labels:
+    app.kubernetes.io/managed-by: sigstore-https-profile
+spec:
+  gatewayClassName: eg
+  listeners:
+  - name: fulcio-https
+    port: 443
+    protocol: HTTPS
+    hostname: fulcio.offline.test
+    tls:
+      mode: Terminate
+      certificateRefs:
+      - kind: Secret
+        name: fulcio-tls
+    allowedRoutes:
+      namespaces:
+        from: Same
+  - name: rekor-https
+    port: 443
+    protocol: HTTPS
+    hostname: rekor.offline.test
+    tls:
+      mode: Terminate
+      certificateRefs:
+      - kind: Secret
+        name: rekor-tls
+    allowedRoutes:
+      namespaces:
+        from: Same
+  - name: trust-https
+    port: 443
+    protocol: HTTPS
+    hostname: trust.offline.test
+    tls:
+      mode: Terminate
+      certificateRefs:
+      - kind: Secret
+        name: trust-tls
+    allowedRoutes:
+      namespaces:
+        from: Same
+
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: fulcio
+  namespace: sigstore
+  labels:
+    app.kubernetes.io/managed-by: sigstore-https-profile
+spec:
+  parentRefs:
+  - name: sigstore-gateway
+    sectionName: fulcio-https
+  hostnames:
+  - fulcio.offline.test
+  rules:
+  - matches:
+    - path:
+        type: PathPrefix
+        value: /
+    backendRefs:
+    - name: fulcio
+      port: 80
+
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: rekor
+  namespace: sigstore
+  labels:
+    app.kubernetes.io/managed-by: sigstore-https-profile
+spec:
+  parentRefs:
+  - name: sigstore-gateway
+    sectionName: rekor-https
+  hostnames:
+  - rekor.offline.test
+  rules:
+  - matches:
+    - path:
+        type: PathPrefix
+        value: /
+    backendRefs:
+    - name: rekor
+      port: 80
+
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: trust
+  namespace: sigstore
+  labels:
+    app.kubernetes.io/managed-by: sigstore-https-profile
+spec:
+  parentRefs:
+  - name: sigstore-
+
+$ profile.py plan --circuit circuit.yaml --anchors-dir anchors/ --independent trusted.json
+exit=0
+plan: CREATE sigstore/sigstore-gateway/Gateway
+plan: CREATE sigstore/fulcio/HTTPRoute
+plan: CREATE sigstore/rekor/HTTPRoute
+plan: CREATE sigstore/trust/HTTPRoute
+plan: CREATE sigstore/fulcio-tls/Certificate
+plan: CREATE sigstore/rekor-tls/Certificate
+plan: CREATE sigstore/trust-tls/Certificate
+plan: CREATE sigstore/trust-anchors/ConfigMap
+plan: CREATE sigstore/trust/Deployment
+plan: CREATE sigstore/trust/Service
+plan: CREATE sigstore/sigstore-https-ingress/NetworkPolicy
+plan: CREATE sigstore/sigstore-client-visibility/SecurityPolicy
+plan: CREATE sigstore/sigstore-client-ip/ClientTrafficPolicy
+
+$ profile.py verify --circuit circuit.yaml --anchors-dir anchors/ --independent trusted.json
+exit=0
+render               OK    13 docs (Gateway+HTTPRoute×3+Certificate×3+trust+policies)
+gateway https-only   OK    listeners: fulcio-https, rekor-https, trust-https (3×HTTPS:443 exact hostname, no HTTP, no catch-all)
+routes               OK    fulcio/rekor/trust -> Services; trust GET/HEAD /anchors/ only
+certificates         OK    3× cert-manager Certificate, exact dnsNames + issuerRef (TLS CA)
+tls-vs-fulcio-ca     OK    TLS issuer cert-manager sigstore-ca distinct from Fulcio CA (subject=O = offline-test, CN = Offline-Root-A)
+trust-service-port   OK    Service trust port == circuit 80
+configmap-keys       OK    flat keys + projection items
+client-visibility    OK    SecurityPolicy default-deny + allow 172.30.140.0/24
+client-ip-detection  OK    ClientTrafficPolicy clientIPDetection present
+crd-schema           OK    SecurityPolicy + ClientTrafficPolicy valid per pinned v1.9.1 schema
+anchors              OK    consistent + independent record bound

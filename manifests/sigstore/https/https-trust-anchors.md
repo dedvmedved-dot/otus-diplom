@@ -49,9 +49,14 @@ issuerRef, политика доступа/продления, видимост�
   `hostname`, HTTP-route без совпадения hostname не матчится.
 - HTTP **отключён**: у Gateway ТОЛЬКО HTTPS-слушатели (порт 443), порта 80 нет.
 - Видимость клиентов ограничена согласованным сегментом (`circuit.visibility`,
-  валидный CIDR) через Envoy Gateway `SecurityPolicy` (ipBlock) на Gateway; backend
-  `namespace` сервиса учитывается (cross-namespace -> `namespace` в backendRef +
-  ReferenceGrant).
+  валидный CIDR) через Envoy Gateway `SecurityPolicy` — политику АВТОРИЗАЦИИ с
+  запретом по умолчанию (`authorization.defaultAction: Deny`) и разрешением
+  согласованного CIDR (`rules[].principal.clientCIDRs`), а НЕ устаревший
+  `spec.ipBlock` (не существует в CRD целевой версии v1.9.1). Адрес клиента
+  сохраняется через `ClientTrafficPolicy` (`clientIPDetection`, способ из
+  `circuit.client_ip_detection`); предпосылки сохранения адреса — отдельно
+  (BLOCKED до топологии LB в #198). backend `namespace` сервиса учитывается
+  (cross-namespace -> `namespace` в backendRef + ReferenceGrant).
 
 ## TLS (п.3)
 
@@ -107,13 +112,23 @@ issuerRef, политика доступа/продления, видимост�
   (все SHA-256 + DER-отпечатки + независимый источник + цепочка root->intermediate).
 - При ротации публикуется новая версия с `overlapWith` на прежнюю; возврат к
   версии с отозванными ключами ЗАПРЕЩЁН (валидатор отказывает).
+- **Строгий публичный PEM** (#210 п.2): каждый файл разбирается РОВНО как один
+  публичный объект требуемого типа (`CERTIFICATE`/`PUBLIC KEY`); лишнее
+  содержимое (второй блок, хвост, комментарии), приватный ключ, неканоничный
+  base64 -> STOP. Публикуются ТОЛЬКО канонические публичные объекты,
+  перекодированные из проверенного DER (никогда сырые байты файла).
+- **Фактические байты всех публикуемых наборов** (#210 п.1): проверяются файлы
+  ТЕКУЩЕЙ версии И всех `overlapWith`-версий (SHA-256 канонического PEM +
+  DER-отпечаток + цепочка root->intermediate по роли). ConfigMap формируется
+  ТОЛЬКО из уже проверенных канонических байтов. При отсутствии
+  `--independent` `render`/`plan` НЕ выдают применимый комплект (STOP).
 - Публикуются только файлы, перечисленные в `anchors` манифеста (+ `manifest.json`
   и `current.json`), по allowlist имён (`fulcio-root.pem` / `fulcio-intermediate.pem`
   / `rekor.pem`); ConfigMap использует ПЛОСКИЕ ключи (без `/`) и `items`-проекцию
   томов. Приватные ключи / чужие блоки PEM отклоняются.
-- Возврат к отозванному ключу по доверенной истории идентификаторов запрещён:
-  отпечатки текущей версии сверяются с историей `revoked` всех опубликованных
-  версий.
+- Возврат к отозванному ключу запрещён по доверенной истории отпечатков ВСЕХ
+  опубликованных версий (текущей и overlap), дополненной независимым списком
+  `revoked` из trusted record (#210 п.1).
 
 ## Независимый канал (п.5)
 
@@ -122,7 +137,8 @@ issuerRef, политика доступа/продления, видимост�
 корня. Это ОТДЕЛЬНАЯ доверенная запись `trusted record` (mediaType
 `application/vnd.otus-diplom.sigstore-trusted-record+json;version=1`), передаваемая
 в `profile.py verify --independent trusted.json` и привязывающая ВСЕ роли
-(`fulcio-root` / `fulcio-intermediate` / `rekor`), версию и DER-отпечатки.
+(`fulcio-root` / `fulcio-intermediate` / `rekor`), версию, DER-отпечатки и
+(опционально) независимый список отозванных отпечатков/ролей `revoked`.
 Манифест якорей несёт только `independentSource.id/version` (документация) —
 отпечатки НЕ берутся из проверяемого манифеста (эталон отделён от проверяемого
 артефакта). Запись доступна коннектору независимо от `trust`-ingress. Копия хеша
@@ -194,19 +210,29 @@ kubectl delete -f rendered.yaml          # только объекты этог�
 набор манифестов, а не только функции валидатора:
 
 - `CIRCUIT_*` — подтверждённый контур проходит; плейсхолдер, невалидный CIDR
-  видимости, не cert-manager issuer -> STOP (fail-closed).
+  видимости, не cert-manager issuer, неподдерживаемый способ client-IP-detection
+  -> STOP (fail-closed).
 - `RENDER_*` — Gateway 3×HTTPS (без HTTP) с точным hostname; 3 HTTPRoute;
   3 Certificate; trust GET/HEAD `/anchors/` только; ConfigMap с ПЛОСКИМИ ключами
   (без `/`); volume с `items`-проекцией; trust Service port из circuit;
-  SecurityPolicy ограничивает видимость CIDR; managed-by label на всех объектах.
+  SecurityPolicy `authorization.defaultAction: Deny` + `clientCIDRs` (без
+  `ipBlock`); ClientTrafficPolicy с `clientIPDetection`; обе политики валидны по
+  закреплённой схеме CRD v1.9.1; managed-by label на всех объектах.
 - `PLAN_*` — CREATE на пустом inventory; идемпотентность; STOP на чужом hostname;
-  STOP на чужом владении (тот же identity без managed-by); STOP на чужом контуре.
+  STOP на чужом владении (тот же identity без managed-by); STOP на чужом контуре;
+  свой ReferenceGrant в backend-namespace не чужой + повторный plan «no changes»;
+  серверный inventory (status/resourceVersion/uid/generation/clusterIP) -> «no
+  changes» (сравниваются желаемые поля).
 - `ANCHORS_*` — позитив + trusted record; чужой CA/чужой Rekor SPKI -> STOP;
   изменённый якорь -> STOP; отозванный ключ -> STOP; приватный ключ -> STOP;
-  не-allowlist имя файла -> STOP; сломанный overlap -> STOP; возврат к
-  отозванному отпечатку -> STOP.
+  не-allowlist имя файла -> STOP; сломанный overlap -> STOP; ИЗМЕНЁННЫЕ байты
+  overlap-версии -> STOP; второй PEM-блок / хвост после END -> STOP; возврат к
+  отозванному отпечатку (по истории И по независимому `revoked` из trusted
+  record) -> STOP.
 - `CLI_*` — `profile.py render/plan/verify` по subprocess; `verify` без
-  `--independent` -> ненулевой код; render по изменённому якорю -> STOP.
+  `--independent` -> ненулевой код; `render`/`plan` без `--independent` при
+  заданном `--anchors-dir` -> ненулевой код (нет применимого комплекта); render
+  по изменённому якорю -> STOP.
 - `NEG_*` — неизвестный host (нет catch-all), лишние методы (нет POST/PUT/DELETE),
   непубличные endpoints (нет admin/БД/metrics/trillian), cross-namespace backend.
 - `TLS_VS_FULCIO_SEPARATED` — TLS issuer (cert-manager) отделён от Fulcio CA.

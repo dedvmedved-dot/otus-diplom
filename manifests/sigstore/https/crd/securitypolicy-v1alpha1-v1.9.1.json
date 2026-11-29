@@ -1,0 +1,60 @@
+{
+  "$id": "gateway.envoyproxy.io/v1alpha1 SecurityPolicy — Envoy Gateway v1.9.1 (pinned subset)",
+  "apiVersion": "gateway.envoyproxy.io/v1alpha1",
+  "kind": "SecurityPolicy",
+  "release": "v1.9.1",
+  "source": "https://raw.githubusercontent.com/envoyproxy/gateway/v1.9.1/charts/gateway-crds-helm/templates/generated/gateway.envoyproxy.io_securitypolicies.yaml",
+  "upstreamSha256": "a54e23542ed96d5c908962f9d1162bdb44567ea5b2e7e68f501093bc526ddeb9",
+  "note": "Pinned structural subset of the upstream v1.9.1 SecurityPolicy CRD openAPIV3Schema, restricted (additionalProperties:false) to exactly the fields this profile emits. Any drift — including the former spec.ipBlock.cidr shape — is rejected. The full upstream CRD is identified by upstreamSha256 for traceability.",
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["targetRefs"],
+    "properties": {
+      "targetRefs": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["group", "kind", "name"],
+          "properties": {
+            "group": {"type": "string", "const": "gateway.networking.k8s.io"},
+            "kind": {"type": "string", "enum": ["Gateway", "ListenerSet", "HTTPRoute", "GRPCRoute", "TCPRoute"]},
+            "name": {"type": "string"},
+            "sectionName": {"type": "string"}
+          }
+        }
+      },
+      "authorization": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "defaultAction": {"type": "string", "enum": ["Allow", "Deny"]},
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "name": {"type": "string"},
+                "action": {"type": "string", "enum": ["Allow", "Deny"]},
+                "principal": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "clientCIDRs": {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {"type": "string", "format": "cidr"}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

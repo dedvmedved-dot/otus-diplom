@@ -1,0 +1,56 @@
+{
+  "$id": "gateway.envoyproxy.io/v1alpha1 ClientTrafficPolicy — Envoy Gateway v1.9.1 (pinned subset)",
+  "apiVersion": "gateway.envoyproxy.io/v1alpha1",
+  "kind": "ClientTrafficPolicy",
+  "release": "v1.9.1",
+  "source": "https://raw.githubusercontent.com/envoyproxy/gateway/v1.9.1/charts/gateway-crds-helm/templates/generated/gateway.envoyproxy.io_clienttrafficpolicies.yaml",
+  "upstreamSha256": "083d4ec14fa4426a7557b64bb002dbfc92da1d2570ca00e400f83f994771ff06",
+  "note": "Pinned structural subset of the upstream v1.9.1 ClientTrafficPolicy CRD openAPIV3Schema, restricted (additionalProperties:false) to exactly the fields this profile emits (targetRefs + clientIPDetection). The full upstream CRD is identified by upstreamSha256 for traceability.",
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["targetRefs"],
+    "properties": {
+      "targetRefs": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["group", "kind", "name"],
+          "properties": {
+            "group": {"type": "string", "const": "gateway.networking.k8s.io"},
+            "kind": {"type": "string", "enum": ["Gateway", "ListenerSet"]},
+            "name": {"type": "string"},
+            "sectionName": {"type": "string"}
+          }
+        }
+      },
+      "clientIPDetection": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "xForwardedFor": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "numTrustedHops": {"type": "integer"},
+              "trustedCIDRs": {"type": "array", "items": {"type": "string", "format": "cidr"}},
+              "disableXForwardedForAppend": {"type": "boolean"}
+            }
+          },
+          "customHeader": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name"],
+            "properties": {
+              "name": {"type": "string"},
+              "failClosed": {"type": "boolean"}
+            }
+          },
+          "directSourceIP": {"type": "object", "additionalProperties": false}
+        }
+      }
+    }
+  }
+}
