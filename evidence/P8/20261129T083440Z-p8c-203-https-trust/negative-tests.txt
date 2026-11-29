@@ -1,0 +1,74 @@
+$ python3 profile.py render --circuit circuit.yaml.example
+rc=2
+STOP: circuit NOT confirmed (BLOCKED until owner responds in PR #198):
+  - circuit.namespace is still a placeholder: '<sigstore-namespace>'
+  - circuit.dns_zone is still a placeholder: '<contour>'
+  - circuit.gateway_class is still a placeholder: '<gateway-class>'
+  - circuit.fqdns.fulcio is still a placeholder: 'fulcio.<contour>'
+  - circuit.fqdns.rekor is still a placeholder: 'rekor.<contour>'
+  - circuit.fqdns.trust is still a placeholder: 'trust.<contour>'
+  - circuit.issuer.name is still a placeholder: '<issuer-name>'
+  - circuit.issuer.kind is still a placeholder: '<ClusterIssuer|Issuer>'
+  - circuit.visibility is still a placeholder: '<allowed-client-segment>'
+  - circuit.dns[0].name is still a placeholder: 'fulcio.<contour>'
+  - circuit.dns[0].type is still a placeholder: '<A|AAAA|CNAME>'
+  - circuit.dns[0].type must be A/AAAA/CNAME
+  - circuit.dns[0].target is still a placeholder: '<ingress-address>'
+  - circuit.dns[1].name is still a placeholder: 'rekor.<contour>'
+  - circuit.dns[1].type is still a placeholder: '<A|AAAA|CNAME>'
+  - circuit.dns[1].type must be A/AAAA/CNAME
+  - circuit.dns[1].target is still a placeholder: '<ingress-address>'
+  - circuit.dns[2].name is still a placeholder: 'trust.<contour>'
+  - circuit.dns[2].type is still a placeholder: '<A|AAAA|CNAME>'
+  - circuit.dns[2].type must be A/AAAA/CNAME
+  - circuit.dns[2].target is still a placeholder: '<ingress-address>'
+
+$ python3 profile.py plan --circuit circuit.yaml.example
+rc=2
+STOP: circuit NOT confirmed (BLOCKED until owner responds in PR #198):
+  - circuit.namespace is still a placeholder: '<sigstore-namespace>'
+  - circuit.dns_zone is still a placeholder: '<contour>'
+  - circuit.gateway_class is still a placeholder: '<gateway-class>'
+  - circuit.fqdns.fulcio is still a placeholder: 'fulcio.<contour>'
+  - circuit.fqdns.rekor is still a placeholder: 'rekor.<contour>'
+  - circuit.fqdns.trust is still a placeholder: 'trust.<contour>'
+  - circuit.issuer.name is still a placeholder: '<issuer-name>'
+  - circuit.issuer.kind is still a placeholder: '<ClusterIssuer|Issuer>'
+  - circuit.visibility is still a placeholder: '<allowed-client-segment>'
+  - circuit.dns[0].name is still a placeholder: 'fulcio.<contour>'
+  - circuit.dns[0].type is still a placeholder: '<A|AAAA|CNAME>'
+  - circuit.dns[0].type must be A/AAAA/CNAME
+  - circuit.dns[0].target is still a placeholder: '<ingress-address>'
+  - circuit.dns[1].name is still a placeholder: 'rekor.<contour>'
+  - circuit.dns[1].type is still a placeholder: '<A|AAAA|CNAME>'
+  - circuit.dns[1].type must be A/AAAA/CNAME
+  - circuit.dns[1].target is still a placeholder: '<ingress-address>'
+  - circuit.dns[2].name is still a placeholder: 'trust.<contour>'
+  - circuit.dns[2].type is still a placeholder: '<A|AAAA|CNAME>'
+  - circuit.dns[2].type must be A/AAAA/CNAME
+  - circuit.dns[2].target is still a placeholder: '<ingress-address>'
+
+$ python3 profile.py verify --circuit circuit.yaml.example
+rc=2
+STOP: circuit NOT confirmed (BLOCKED until owner responds in PR #198):
+  - circuit.namespace is still a placeholder: '<sigstore-namespace>'
+  - circuit.dns_zone is still a placeholder: '<contour>'
+  - circuit.gateway_class is still a placeholder: '<gateway-class>'
+  - circuit.fqdns.fulcio is still a placeholder: 'fulcio.<contour>'
+  - circuit.fqdns.rekor is still a placeholder: 'rekor.<contour>'
+  - circuit.fqdns.trust is still a placeholder: 'trust.<contour>'
+  - circuit.issuer.name is still a placeholder: '<issuer-name>'
+  - circuit.issuer.kind is still a placeholder: '<ClusterIssuer|Issuer>'
+  - circuit.visibility is still a placeholder: '<allowed-client-segment>'
+  - circuit.dns[0].name is still a placeholder: 'fulcio.<contour>'
+  - circuit.dns[0].type is still a placeholder: '<A|AAAA|CNAME>'
+  - circuit.dns[0].type must be A/AAAA/CNAME
+  - circuit.dns[0].target is still a placeholder: '<ingress-address>'
+  - circuit.dns[1].name is still a placeholder: 'rekor.<contour>'
+  - circuit.dns[1].type is still a placeholder: '<A|AAAA|CNAME>'
+  - circuit.dns[1].type must be A/AAAA/CNAME
+  - circuit.dns[1].target is still a placeholder: '<ingress-address>'
+  - circuit.dns[2].name is still a placeholder: 'trust.<contour>'
+  - circuit.dns[2].type is still a placeholder: '<A|AAAA|CNAME>'
+  - circuit.dns[2].type must be A/AAAA/CNAME
+  - circuit.dns[2].target is still a placeholder: '<ingress-address>'

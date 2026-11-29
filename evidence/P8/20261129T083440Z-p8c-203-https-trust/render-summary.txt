@@ -1,0 +1,389 @@
+### render (valid offline fixture)
+rc=0
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: sigstore-gateway
+  namespace: sigstore
+spec:
+  gatewayClassName: eg
+  listeners:
+  - name: fulcio-https
+    port: 443
+    protocol: HTTPS
+    hostname: fulcio.offline.test
+    tls:
+      mode: Terminate
+      certificateRefs:
+      - kind: Secret
+        name: fulcio-tls
+    allowedRoutes:
+      namespaces:
+        from: Same
+  - name: rekor-https
+    port: 443
+    protocol: HTTPS
+    hostname: rekor.offline.test
+    tls:
+      mode: Terminate
+      certificateRefs:
+      - kind: Secret
+        name: rekor-tls
+    allowedRoutes:
+      namespaces:
+        from: Same
+  - name: trust-https
+    port: 443
+    protocol: HTTPS
+    hostname: trust.offline.test
+    tls:
+      mode: Terminate
+      certificateRefs:
+      - kind: Secret
+        name: trust-tls
+    allowedRoutes:
+      namespaces:
+        from: Same
+
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: fulcio
+  namespace: sigstore
+spec:
+  parentRefs:
+  - name: sigstore-gateway
+    sectionName: fulcio-https
+  hostnames:
+  - fulcio.offline.test
+  rules:
+  - matches:
+    - path:
+        type: PathPrefix
+        value: /
+    backendRefs:
+    - name: fulcio
+      port: 80
+
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: rekor
+  namespace: sigstore
+spec:
+  parentRefs:
+  - name: sigstore-gateway
+    sectionName: rekor-https
+  hostnames:
+  - rekor.offline.test
+  rules:
+  - matches:
+    - path:
+        type: PathPrefix
+        value: /
+    backendRefs:
+    - name: rekor
+      port: 80
+
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: trust
+  namespace: sigstore
+spec:
+  parentRefs:
+  - name: sigstore-gateway
+    sectionName: trust-https
+  hostnames:
+  - trust.offline.test
+  rules:
+  - matches:
+    - path:
+        type: PathPrefix
+        value: /anchors/
+    backendRefs:
+    - name: trust
+      port: 80
+
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: fulcio-tls
+  namespace: sigstore
+spec:
+  secretName: fulcio-tls
+  dnsNames:
+  - fulcio.offline.test
+  duration: 720h
+  renewBefore: 168h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  usages:
+  - digital signature
+  - server auth
+  issuerRef:
+    name: sigstore-ca
+    kind: ClusterIssuer
+    group: cert-manager.io
+
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: rekor-tls
+  namespace: sigstore
+spec:
+  secretName: rekor-tls
+  dnsNames:
+  - rekor.offline.test
+  duration: 720h
+  renewBefore: 168h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  usages:
+  - digital signature
+  - server auth
+  issuerRef:
+    name: sigstore-ca
+    kind: ClusterIssuer
+    group: cert-manager.io
+
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: trust-tls
+  namespace: sigstore
+spec:
+  secretName: trust-tls
+  dnsNames:
+  - trust.offline.test
+  duration: 720h
+  renewBefore: 168h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  usages:
+  - digital signature
+  - server auth
+  issuerRef:
+    name: sigstore-ca
+    kind: ClusterIssuer
+    group: cert-manager.io
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: trust-anchors
+  namespace: sigstore
+data:
+  anchors/current.json: '{"mediaType": "application/vnd.otus-diplom.sigstore-anchor-pointer+json;version=1",
+    "version": "v1"}
+
+    '
+  anchors/v1/fulcio-intermediate.pem: '-----BEGIN CERTIFICATE-----
+
+    MIIBxTCCAWqgAwIBAgIUcpe5R6u7KC3lVTETi76GyryKI2IwCgYIKoZIzj0EAwIw
+
+    MDEVMBMGA1UECgwMb2ZmbGluZS10ZXN0MRcwFQYDVQQDDA5PZmZsaW5lLVJvb3Qt
+
+    QTAeFw0yNjExMjkwODM0NDBaFw0zMTExMjgwODM0NDBaMC8xFTATBgNVBAoMDG9m
+
+    ZmxpbmUtdGVzdDEWMBQGA1UEAwwNT2ZmbGluZS1JbnQtQTBZMBMGByqGSM49AgEG
+
+    CCqGSM49AwEHA0IABDd0s+aKfFPDAI7jDhtOtNSTRjLeINtuZljDr2+sTpCwj4Zf
+
+    w3mqvB+fj8wh+q0QkI6bzA4AUpNU82pYnphTCN+jYzBhMA8GA1UdEwEB/wQFMAMB
+
+    Af8wDgYDVR0PAQH/BAQDAgEGMB0GA1UdDgQWBBSrfjWQVNPifP2WW1nLs+WRDthD
+
+    yTAfBgNVHSMEGDAWgBQFARiXpu4bYpdz6gVo9riEKi7tsDAKBggqhkjOPQQDAgNJ
+
+    ADBGAiEAqATmLL4Qc9bwIB8iR4EtVVJOBX2eApjyRdAclqaAR6YCIQDAa7VT2Eba
+
+    QiE5RmA0ltXunDkl/RUvVKVXStDhGtaSxw==
+
+    -----END CERTIFICATE-----
+
+    '
+  anchors/v1/fulcio-root.pem: '-----BEGIN CERTIFICATE-----
+
+    MIIBxjCCAWugAwIBAgIUYZSCYLdbwWTjRuGeJL2J5bk0vuowCgYIKoZIzj0EAwIw
+
+    MDEVMBMGA1UECgwMb2ZmbGluZS10ZXN0MRcwFQYDVQQDDA5PZmZsaW5lLVJvb3Qt
+
+    QTAeFw0yNjExMjkwODM0NDBaFw0zNjExMjYwODM0NDBaMDAxFTATBgNVBAoMDG9m
+
+    ZmxpbmUtdGVzdDEXMBUGA1UEAwwOT2ZmbGluZS1Sb290LUEwWTATBgcqhkjOPQIB
+
+    BggqhkjOPQMBBwNCAARx5ZPUFwj4BNv8o3KhlEpo/nZwwGo5YikWnWzxM7TavoEA
+
+    m4bdaNNP/OSDWNQG/g3VwRVGfHk+UZZhVtkWqI8Mo2MwYTAdBgNVHQ4EFgQUBQEY
+
+    l6buG2KXc+oFaPa4hCou7bAwHwYDVR0jBBgwFoAUBQEYl6buG2KXc+oFaPa4hCou
+
+    7bAwDwYDVR0TAQH/BAUwAwEB/zAOBgNVHQ8BAf8EBAMCAQYwCgYIKoZIzj0EAwID
+
+    SQAwRgIhAMxgZh8lzO8xwwLFkfudWUnjUbbppnroQFSU0fVTMQAMAiEAkOn5rehn
+
+    esirTXFCNez3podg8ifm86ehvXqFThbCLT0=
+
+    -----END CERTIFICATE-----
+
+    '
+  anchors/v1/manifest.json: "{\n  \"mediaType\": \"application/vnd.otus-diplom.sigstore-anchor-manifest+json;version=1\"\
+    ,\n  \"version\": \"v1\",\n  \"publishedAt\": \"2026-11-29T00:00:00Z\",\n  \"\
+    anchors\": [\n    {\n      \"role\": \"fulcio-root\",\n      \"name\": \"fulcio-root.pem\"\
+    ,\n      \"format\": \"x509-pem\",\n      \"sha256\": \"dfa5ad6be2d7b3520cdbf5b7d40fea2677e609afcf2ba7b4774387d3902c79de\"\
+    ,\n      \"derSha256Fingerprint\": \"23236015772ae4fb97bf55736184f8702483bea4ea0f0261130cb77b84adb725\"\
+    \n    },\n    {\n      \"role\": \"fulcio-intermediate\",\n      \"name\": \"\
+    fulcio-intermediate.pem\",\n      \"format\": \"x509-pem\",\n      \"sha256\"\
+    : \"4e14ac7b94f958b108e76ef2db4b2e53d27c3c087875b57b78e1e971d5f0d888\",\n    \
+    \  \"derSha256Fingerprint\": \"7fd461398aa999ae40aad2b27862e9a19d4b5649f60b00ccbe6aaa76733c2093\"\
+    \n    },\n    {\n      \"role\": \"rekor\",\n      \"name\": \"rekor.pem\",\n\
+    \      \"format\": \"spki-pem\",\n      \"sha256\": \"75fc7081c8648e394576936ccd9327f2942e794620a1be31e75316f005d70f89\"\
+    ,\n      \"derSha256Fingerprint\": \"f164b56bc3d75949c818d7026c801f45bc61d78544ade249444168accd651a2b\"\
+    \n    }\n  ],\n  \"revoked\": [],\n  \"overlapWith\": [],\n  \"independentSource\"\
+    : {\n    \"id\": \"offline-test-independent-source\",\n    \"version\": \"1\"\
+    ,\n    \"pinnedRootFingerprint\": \"23236015772ae4fb97bf55736184f8702483bea4ea0f0261130cb77b84adb725\"\
+    \n  }\n}\n"
+  anchors/v1/rekor.pem: '-----BEGIN PUBLIC KEY-----
+
+    MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEzQhHqfMs6ZHfXg4R2biv1vba0QOz
+
+    vmcbm+6Kj0IlPhbo117d/fwXuKcnIaawZiUf2IHoTGAApF2rP0urfUb3jQ==
+
+    -----END PUBLIC KEY-----
+
+    '
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: trust
+  namespace: sigstore
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: trust-anchors
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: trust-anchors
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: trust
+        image: <TRUST_IMAGE@sha256:TRUST_IMAGE_DIGEST>
+        imagePullPolicy: IfNotPresent
+        ports:
+        - name: http
+          containerPort: 8080
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        volumeMounts:
+        - name: anchors
+          mountPath: /usr/share/nginx/html/anchors
+          readOnly: true
+      volumes:
+      - name: anchors
+        configMap:
+          name: trust-anchors
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: trust
+  namespace: sigstore
+spec:
+  selector:
+    app.kubernetes.io/name: trust-anchors
+  ports:
+  - name: http
+    port: 80
+    targetPort: 8080
+
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: sigstore-https-ingress
+  namespace: sigstore
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: trust-anchors
+  policyTypes:
+  - Ingress
+  - Egress
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: envoy-gateway-system
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/component: proxy
+    ports:
+    - port: 8080
+  egress:
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+      podSelector:
+        matchLabels:
+          k8s-app: kube-dns
+    ports:
+    - port: 53
+      protocol: UDP
+    - port: 53
+      protocol: TCP
+
+
+
+### plan (empty inventory)
+rc=0
+plan: CREATE sigstore/sigstore-gateway/Gateway
+plan: CREATE sigstore/fulcio/HTTPRoute
+plan: CREATE sigstore/rekor/HTTPRoute
+plan: CREATE sigstore/trust/HTTPRoute
+plan: CREATE sigstore/fulcio-tls/Certificate
+plan: CREATE sigstore/rekor-tls/Certificate
+plan: CREATE sigstore/trust-tls/Certificate
+plan: CREATE sigstore/trust-anchors/ConfigMap
+plan: CREATE sigstore/trust/Deployment
+plan: CREATE sigstore/trust/Service
+plan: CREATE sigstore/sigstore-https-ingress/NetworkPolicy
+
+
+### verify (valid offline fixture)
+rc=0
+render       OK    11 docs (Gateway+HTTPRoute×3+Certificate×3+trust)
+gateway https-only OK    listeners: fulcio-https, rekor-https, trust-https (3×HTTPS:443, no HTTP)
+routes       OK    fulcio/rekor/trust -> Services, trust /anchors/ only
+certificates OK    3× cert-manager Certificate, exact dnsNames + issuerRef
+anchors      OK    consistent
+

@@ -18,6 +18,7 @@ trust evidence — **BLOCKED** до admission с оператором по #162.
 | `rollback-residue-check.sh` | Канонический скрипт §7 rollback.md (подтверждение отсутствия остатков), прогоняется офлайн-проверкой с kubectl-заглушкой и в чистом shell |
 | `trust-verification.md` | Проверка доверия cosign v3.1.3 (парные sign/attest/verify + матрица P1/N1–N6; STOP по CT) |
 | `offline_verify.py` | Воспроизводимая офлайн-проверка пакета, включая прогон ЗАКРЕПЛЁННОГО гейта (см. ниже) |
+| `https/` | **Наряд #203 (spec #200)**: HTTPS-маршрут Fulcio/Rekor/trust + публикация публичных якорей `/anchors/<version>/` (снимает STOP «HTTPS-маршрут» ниже); применение BLOCKED до ответа владельца в PR #198 |
 
 ## Зафиксированный allowlist (литералы)
 

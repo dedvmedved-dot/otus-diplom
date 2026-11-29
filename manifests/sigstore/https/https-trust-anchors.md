@@ -1,0 +1,193 @@
+# HTTPS Fulcio/Rekor + публикация проверяемых trust anchors (spec #200)
+
+Роль: engineer. Наряд #203 (спецификация `docs/architecture/P8C_HTTPS_TRUST_200.md`,
+PR #202 @ `d7f59b3c69114c8e8f3ced6d9817e636bde2243e`). Статус: **ПОДГОТОВКА** —
+профиль и офлайн-проверки готовы; применение и live evidence — **BLOCKED** до
+ответа владельца в PR #198 (контур + ответственный за TLS).
+
+Этот пакет — надстройка над приватным Sigstore (PR #184,
+`manifests/sigstore/`). Он НЕ создаёт новый Sigstore и НЕ подменяет bootstrap;
+он только добавляет HTTPS-маршрут (п.2/п.3) и публикацию публичных якорей
+(п.4/п.5) поверх уже согласованных Fulcio/Rekor/Trillian.
+
+## Единственный вход владельца (BLOCKED)
+
+До ответа владельца в PR #198 параметры контура НЕ известны. Профиль
+параметризован `circuit.yaml` (см. `circuit.yaml.example`) и fail-closed: любой
+плейсхолдер `<...>` или отсутствующее значение -> STOP. НЕ выводить согласие из
+наличия доступа к кластеру.
+
+## Что делает профиль (п.1)
+
+Единый профиль `circuit.yaml` + одна документированная последовательность
+`plan → apply → verify → rollback`. Параметры: подтверждённый контур, имена
+сервисов/портов действующего развёртывания (PR #184), класс/listener входа,
+issuerRef, политика доступа/продления, видимость. **Без значений секретов.**
+
+`plan` показывает изменения и прекращает работу (STOP, ненулевой код) при:
+- пустом/неподтверждённом входе (плейсхолдер в `circuit.yaml`);
+- несовпадении контекста (FQDN вне подтверждённой DNS-зоны);
+- конфликте с существующим ресурсом (hostname уже занят чужим Gateway/HTTPRoute/Ingress).
+
+Повторный `plan` без изменений — «no changes» (идемпотентность). Профиль НЕ
+подменяет отсутствующий Sigstore новым bootstrap: Services `fulcio`/`rekor`
+приходят из действующего развёртывания PR #184.
+
+## Имена и маршрутизация (п.2)
+
+- Имена `fulcio`, `rekor`, `trust` заводятся в согласованной зоне (`dns_zone`) как
+  A/AAAA/CNAME по типу адреса (записи в `circuit.dns`, TTL фиксируется).
+- HTTPS:443 маршрутизирует по имени к соответствующему Service:
+  `fulcio.<contour>` -> Service `fulcio`, `rekor.<contour>` -> Service `rekor`,
+  `trust.<contour>` -> Service `trust` (только `/anchors/`).
+- `trust` отдаёт ТОЛЬКО статические публичные файлы через GET/HEAD; метод-запрет
+  на сервере (nginx: не-GET/HEAD -> 405), маршрут ограничен префиксом `/anchors/`.
+- НЕ экспортируются Trillian, БД, метрики, административные сервисы (в маршруте
+  их нет; NetworkPolicy закрывает ingress).
+- Неизвестный host НЕ попадает в backend: у Gateway listeners задан точный
+  `hostname`, HTTP-route без совпадения hostname не матчится.
+- HTTP **отключён**: у Gateway ТОЛЬКО HTTPS-слушатели (порт 443), порта 80 нет.
+
+## TLS (п.3)
+
+- TLS терминируется на штатном Gateway (Envoy Gateway, GatewayClass из
+  `circuit.gateway_class`), сертификаты — cert-manager `Certificate` (3 шт.:
+  fulcio/rekor/trust), `dnsNames` = точные FQDN, `issuerRef` = назначенный
+  владельцем issuer (`circuit.issuer`).
+- Закрытые ключи создаются и остаются в штатном хранилище (cert-manager Secret);
+  в Git их нет.
+- Продление: `duration`/`renewBefore` из `circuit.tls_renewal`. Сигнал ошибки —
+  статус `Certificate` (Ready=False); адресат — ответственный за TLS (владелец).
+- Если разрешённого issuer/прав автоматики нет — STOP с конкретной причиной
+  (fail-closed в `profile.py render`), самоподписанный обход НЕ создаётся.
+- TLS CA НЕ используется как Fulcio CA (разные материалы: TLS-сертификат от
+  cert-manager, Fulcio CA — из bootstrap PR #184).
+
+## Публикация trust anchors (п.4)
+
+Из авторитетного хранилища действующего private Sigstore извлекаются **ТОЛЬКО
+публичные** материалы (НЕ ключи из TLS-handshake, НЕ публичный Sigstore):
+- Fulcio root (X.509 PEM);
+- Fulcio intermediate (X.509 PEM);
+- ключ Rekor (PEM SubjectPublicKeyInfo, публичный).
+
+Они публикуются по `/anchors/<version>/` как неизменяемые файлы + манифест:
+
+```
+/anchors/
+  current.json                    # указатель текущей версии
+  v1/
+    fulcio-root.pem
+    fulcio-intermediate.pem
+    rekor.pem
+    manifest.json                 # роль/имя/формат/версия/SHA-256 файла +
+                                  # отпечаток SHA-256 DER сертификата / DER-SPKI ключа
+```
+
+`manifest.json` (mediaType `application/vnd.otus-diplom.sigstore-anchor-manifest+json;version=1`):
+
+| Поле | Значение |
+|---|---|
+| `anchors[].role` | `fulcio-root` / `fulcio-intermediate` / `rekor` |
+| `anchors[].name` | имя файла |
+| `anchors[].format` | `x509-pem` (Fulcio) / `spki-pem` (Rekor) |
+| `anchors[].sha256` | SHA-256 файла (целого PEM) |
+| `anchors[].derSha256Fingerprint` | SHA-256 DER сертификата / DER-SPKI ключа |
+| `revoked` | отпечатки/роли, отозванные — публиковать ЗАПРЕЩЕНО |
+| `overlapWith` | версии, остающиеся валидными при ротации |
+| `independentSource` | id/version/pinnedRootFingerprint независимого источника |
+
+Правила:
+- Указатель `current.json` обновляется ТОЛЬКО после проверки ПОЛНОГО набора
+  (все SHA-256 + DER-отпечатки + независимый источник + цепочка root->intermediate).
+- При ротации публикуется новая версия с `overlapWith` на прежнюю; возврат к
+  версии с отозванными ключами ЗАПРЕЩЁН (валидатор отказывает).
+
+## Независимый канал (п.5)
+
+Ожидаемые отпечатки берутся из исходного доверенного реестра ключей или
+проверенных метаданных private TUF, со сверкой подписей от **ранее закреплённого**
+корня. Фиксируются: id источника, версия, подтверждённые отпечатки — в защищённой
+записи (манифест `independentSource` + внеполосная запись), доступной коннектору
+независимо от `trust`-ingress. Копия хеша скачанного PEM на другой странице НЕ
+является подтверждением. Нет предварительно доверенного источника — **BLOCKED**
+(валидатор: `pinnedRootFingerprint` обязателен, иначе STOP; доверие при первом
+обращении НЕ устанавливается).
+
+## Последовательность plan → apply → verify → rollback
+
+Требуемое: `circuit.yaml` (подтверждён владельцем), каталог якорей `anchors/`,
+`python3` + `pyyaml`.
+
+### plan
+
+```sh
+python3 manifests/sigstore/https/profile.py plan \
+  --circuit circuit.yaml \
+  --anchors-dir anchors/ \
+  --inventory inventory.yaml
+```
+
+Показывает CREATE/UPDATE и останавливается (STOP) на пустом входе, несовпадении
+контекста или конфликте. Повторный прогон — «no changes».
+
+### render (валидация до применения)
+
+```sh
+python3 manifests/sigstore/https/profile.py render \
+  --circuit circuit.yaml --anchors-dir anchors/ --out rendered.yaml
+python3 manifests/sigstore/https/profile.py verify \
+  --circuit circuit.yaml --anchors-dir anchors/
+```
+
+`render` НЕ является развёртыванием; `verify` fail-closed (ненулевой код при
+любом несоответствии якорей).
+
+### apply (BLOCKED до ответа владельца; исполняется оператором)
+
+```sh
+kubectl apply -f rendered.yaml
+# + DNS-записи circuit.dns (A/AAAA/CNAME) в согласованной зоне
+```
+
+Этим нарядом apply НЕ выполняется.
+
+### verify (клиентская сторона, live BLOCKED)
+
+После применения: DNS → ожидаемая цель; SNI/hostname и полная TLS-цепочка без
+`-k`; read-only ответы API Fulcio/Rekor; загрузка всех якорей, проверка цепочки
+Fulcio и соответствия ключа Rekor действующему журналу; совпадение независимых
+отпечатков. Подмена одного файла обязана завершать проверку ненулевым кодом
+(`profile.py verify`). Повторный `plan` не предлагает изменений.
+
+### rollback (собственные DNS/route/публикация, БЕЗ удаления общих ресурсов)
+
+```sh
+kubectl delete -f rendered.yaml          # только объекты этого профиля
+# DNS-записи circuit.dns — восстановить сохранённую исправную версию
+# namespace sigstore и Service fulcio/rekor (PR #184) НЕ удаляются
+```
+
+Откат НЕ трогает общие ресурсы (namespace, Services PR #184, cert-manager issuer).
+
+## Офлайн-проверки (воспроизводимые)
+
+`python3 manifests/sigstore/https/offline_verify_https.py` (без сети/кластера):
+
+- `CIRCUIT_VALID` / `CIRCUIT_UNSET` — подтверждённый контур проходит; плейсхолдер
+  даёт STOP (fail-closed).
+- `RENDER_*` — Gateway 3×HTTPS (без HTTP), 3 HTTPRoute, 3 Certificate, trust
+  только `/anchors/`.
+- `PLAN_*` — CREATE на пустом inventory; идемпотентность; STOP на чужом hostname.
+- `ANCHORS_*` — позитив; чужой CA (несовпадение pinned root) -> STOP; изменённый
+  якорь (SHA-256 mismatch) -> STOP; отозванный ключ -> STOP.
+- `SECRET_SCAN` — PEM/JWT/token отсутствуют.
+
+Тестовые входы маркированы offline (фикстуры `offline.test`). Это НЕ live evidence.
+
+## Чего здесь НЕТ (намеренно)
+
+- Приватных ключей, секретов, JWT, kubeconfig, дампов Secret.
+- Merge/main, dispatch/rerun, выпуска B, изменений admission-политики.
+- Обращений к публичному Sigstore (`*.sigstore.dev`) и извлечения ключей из
+  TLS-handshake.

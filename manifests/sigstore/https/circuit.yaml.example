@@ -1,0 +1,68 @@
+# circuit.yaml.example — параметры HTTPS-маршрута и публикации якорей (spec #200).
+#
+# Роль: engineer. Наряд #203. Статус: ШАБЛОН. Каждое значение ниже — плейсхолдер
+# `<...>` и ОСТАНЕТСЯ плейсхолдером до ответа владельца в PR #198 (контур + TLS-
+# ответственный). profile.py fail-closed: любое `<...>` -> STOP (render/plan/verify
+# возвращают ненулевой код). Копировать в `circuit.yaml` и заполнить ТОЛЬКО после
+# подтверждения владельца; секреты/ключи/JWT сюда НЕ попадают.
+#
+# Источники имён/портов сервисов — действующее развёртывание PR #184
+# (manifests/sigstore/values.yaml): Service fulcio (80->5555) и rekor (80->3000)
+# в namespace sigstore.
+
+circuit:
+  # Подтверждённый контур (namespace единый, по #162).
+  namespace: "<sigstore-namespace>"          # напр. sigstore
+
+  # DNS-зона (частная зона CoreDNS, ADR-005 demo-pak.test).
+  dns_zone: "<contour>"                       # напр. demo-pak.test
+
+  # Класс входа (GatewayClass Envoy Gateway, см. manifests/envoy-gateway/p6c-gatewayclass.yaml).
+  gateway_class: "<gateway-class>"            # напр. eg
+
+  # Имена fulcio / rekor / trust, адресующие РАЗРЕШЁННЫЙ ingress через A/AAAA/CNAME.
+  fqdns:
+    fulcio: "fulcio.<contour>"
+    rekor:  "rekor.<contour>"
+    trust:  "trust.<contour>"
+
+  # TLS-issuer (cert-manager) — НАЗНАЧАЕТ владелец; инженер его НЕ создаёт и не
+  # подменяет самоподписанным обходом. НЕ использовать TLS CA как Fulcio CA.
+  issuer:
+    name: "<issuer-name>"                     # напр. <cluster-issuer>
+    kind: "<ClusterIssuer|Issuer>"            # ClusterIssuer или Issuer (контур)
+    group: "cert-manager.io"
+
+  # Имена сервисов/портов из действующего развёртывания (PR #184). trust — новый
+  # статический сервер публикации якорей.
+  services:
+    fulcio: {name: fulcio, namespace: sigstore, port: 80}
+    rekor:  {name: rekor,  namespace: sigstore, port: 80}
+    trust:  {name: trust,  namespace: sigstore, port: 80}
+
+  # Политика продления TLS (cert-manager): срок + заблаговременное продление.
+  tls_renewal:
+    duration: "720h"                          # 30 суток
+    renewBefore: "168h"                       # 7 суток
+
+  # Видимость — согласованный сегмент (NetworkPolicy / DNS). НЕ публичный интернет.
+  visibility: "<allowed-client-segment>"      # напр. 172.30.140.0/24
+
+  # DNS-записи (тип, цель, TTL) — фиксируются при admission.
+  dns:
+    - name: "fulcio.<contour>"
+      type: "<A|AAAA|CNAME>"
+      target: "<ingress-address>"
+      ttl: 300
+    - name: "rekor.<contour>"
+      type: "<A|AAAA|CNAME>"
+      target: "<ingress-address>"
+      ttl: 300
+    - name: "trust.<contour>"
+      type: "<A|AAAA|CNAME>"
+      target: "<ingress-address>"
+      ttl: 300
+
+  # Образ trust-сервера (статический файловый сервер) — закрепить по digest при
+  # admission (правило «никогда не mutable tag»).
+  trust_image: "<TRUST_IMAGE@sha256:TRUST_IMAGE_DIGEST>"

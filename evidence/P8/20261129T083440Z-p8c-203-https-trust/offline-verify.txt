@@ -1,0 +1,20 @@
+CIRCUIT_VALID        PASS  valid circuit -> 0 errors
+CIRCUIT_UNSET        PASS  placeholder circuit -> 10 STOP reasons (fail-closed)
+RENDER_GATEWAY       PASS  Gateway 3×HTTPS listeners (no HTTP): fulcio-https, rekor-https, trust-https
+RENDER_ROUTES        PASS  3 HTTPRoutes (fulcio/rekor/trust)
+RENDER_CERTS         PASS  3 cert-manager Certificates
+RENDER_TRUST_PATH    PASS  trust route paths = /anchors/ only (no admin/DB/metrics export)
+RENDER_TRUST_CM      PASS  trust-anchors ConfigMap present
+PLAN_CREATE          PASS  empty inventory -> 11 CREATE
+PLAN_IDEMPOTENT      PASS  re-plan over rendered docs -> no changes (idempotent)
+PLAN_CONFLICT        PASS  STOP on foreign hostname owner: resource conflict:
+  - hostname ['fulcio.offline.test'] already owned by other/other-gateway (Gateway)
+ANCHORS_POSITIVE     PASS  valid anchors -> 0 errors
+ANCHORS_FOREIGN_CA   PASS  foreign CA pinned root -> STOP (foreign CA: pinned root fingerprint 011eee21cfd38894029657367eabd211d3be3fc0f6694314e843e475499cce3b != published root 0305db647a89fae90b595d8ba283b70d06f2ef438e736e61f23d6c578a96b17d)
+ANCHORS_MODIFIED     PASS  modified anchor -> SHA-256 mismatch STOP (anchor fulcio-root.pem SHA-256 mismatch (manifest d5fde3e1eef7981c1f58c8d21aada589b5750365818ae6d6dd95038addf203c6 != file fe5e619cb6ccb9e4cb6df9ef452a1396672bb1e0e828af01d589ae61f7c48072) — MODIFIED anchor; anchor fulcio-root.pem DER fingerprint mismatch (manifest 0305db647a89fae90b595d8ba283b70d06f2ef438e736e61f23d6c578a96b17d != file 0486561c3e4b2d872ee36159a42461f2e1503dfcb90ccf4a436ce44041c3430e); foreign CA: pinned root fingerprint != computed root fingerprint; Fulcio chain root->intermediate does NOT verify: Error loading file /tmp/profile-chain-_v53g8_x/root.pem | 40B73294BA7D0000:error:068000A8:asn1 encoding routines:asn1_check_tlen:wrong tag:../crypto/asn1/tasn_dec.c:1198: | 40B73294BA7D0000:error:0688010A:asn1 encoding routines:asn1_item_embed_d2i:nested asn1 error:../crypto/asn1/tasn_dec.c:349:Type=X509 | 40B73294BA7D0000:error:0488000D:PEM routines:PEM_X509_INFO_read_bio_ex:ASN1 lib:../crypto/pem/pem_info.c:169: | 40B73294BA7D0000:error:05880009:x509 certificate routines:X509_load_cert_crl_file_ex:PEM lib:../crypto/x509/by_file.c:234:)
+ANCHORS_REVOKED      PASS  revoked anchor published -> STOP (anchor role fulcio-root is revoked and MUST NOT be published)
+SECRET_SCAN          PASS  no PEM/JWT/token in https package
+
+---- SUMMARY ----
+checks=15 passed=15 failed=0
+OFFLINE_HTTPS_ANCHORS_VERIFICATION = PASS (offline fixtures; live BLOCKED)
