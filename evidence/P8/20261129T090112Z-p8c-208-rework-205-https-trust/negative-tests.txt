@@ -1,0 +1,34 @@
+$ render.py --plan  (contour.zone='')
+STOP: contour: contour.zone пуст — контур не задан (STOP)
+EXIT=2
+
+$ render.py --plan  (tls.issuer.name='')
+STOP: issuer: tls.issuer.name пуст — разрешённый issuer не задан (STOP)
+EXIT=2
+
+$ render.py --plan --context <foreign Gateway>
+STOP: conflict: Gateway sigstore/sigstore-gateway уже существует и НЕ принадлежит пакету (нет label app.kubernetes.io/part-of=sigstore-https-trust) — чужой объект не перезаписывается
+EXIT=3
+
+$ render.py --plan --context <foreign Service trust>
+STOP: conflict: Service sigstore/trust уже существует и НЕ принадлежит пакету (нет label app.kubernetes.io/part-of=sigstore-https-trust) — чужой объект не перезаписывается
+EXIT=3
+
+$ render.py --plan --context <no cluster field>
+STOP: context.cluster не задан — контекст не привязан к кластеру (STOP)
+EXIT=5
+
+$ render.py --plan --context <rendered state>  (repeat plan)
+rendered -> /tmp/<tmp>/r2: 9 k8s-ресурсов (all.yaml) + 1 DNS-документ (dns-records.yaml, НЕ для kubectl)
+plan: cluster=pak-portal — 9 ресурсов
+  NO_CHANGE Certificate/sigstore/sigstore-tls
+  NO_CHANGE Gateway/sigstore/sigstore-gateway
+  NO_CHANGE HTTPRoute/sigstore/fulcio
+  NO_CHANGE HTTPRoute/sigstore/rekor
+  NO_CHANGE HTTPRoute/sigstore/trust
+  NO_CHANGE ConfigMap/sigstore/trust-nginx-conf
+  NO_CHANGE ConfigMap/sigstore/trust-anchors
+  NO_CHANGE Deployment/sigstore/trust
+  NO_CHANGE Service/sigstore/trust
+plan: no changes (идемпотентно)
+EXIT=0

@@ -1,0 +1,20 @@
+$ bash rollback.sh --plan <snapshot: gateway+fulcio+trust-anchors>
+# rollback: restore own resources to saved good version (/tmp/<tmp>/snapshot)
+kubectl apply -f /tmp/<tmp>/snapshot/all.yaml
+kubectl -n sigstore delete certificates.cert-manager.io sigstore-tls --ignore-not-found
+kubectl -n sigstore delete configmaps trust-nginx-conf --ignore-not-found
+kubectl -n sigstore delete deployments.apps trust --ignore-not-found
+kubectl -n sigstore delete httproutes.gateway.networking.k8s.io rekor --ignore-not-found
+kubectl -n sigstore delete httproutes.gateway.networking.k8s.io trust --ignore-not-found
+kubectl -n sigstore delete services trust --ignore-not-found
+# guard: shared resources (namespace, GatewayClass, fulcio/rekor Services, bootstrap Secrets) are NEVER deleted by this rollback
+EXIT=0
+
+$ bash rollback.sh --plan <snapshot: foreign Secret evil>
+STOP: doc 1: foreign resource Secret/sigstore/evil — не принадлежит пакету
+EXIT=3
+
+$ bash rollback.sh <snapshot>  # kubectl stub exits 42
+# rollback: restore own resources to saved good version (/tmp/<tmp>/snapshot)
+STOP: команда завершилась с кодом 42: kubectl apply -f /tmp/<tmp>/snapshot/all.yaml
+EXIT=42

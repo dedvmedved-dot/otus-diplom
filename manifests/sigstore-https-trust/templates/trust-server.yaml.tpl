@@ -39,12 +39,15 @@ metadata:
   labels:
     app.kubernetes.io/part-of: sigstore-https-trust
 data:
-  # Плейсхолдер структуры: реальные якоря подставляет оператор при bootstrap
-  # (manifests/sigstore/bootstrap.md). Без реальных корней/ключей в Git.
-  anchors-version.txt: |
+  # Дерево версии/current-version (см. anchors/README.md): ConfigMap-ключи с "/"
+  # разворачиваются при монтировании в подкаталоги — /srv/anchors/current-version
+  # и /srv/anchors/v1/manifest.json. Реальные якоря (public Fulcio root/intermediate
+  # X.509 PEM, Rekor SPKI PEM) подставляет оператор при bootstrap из авторитетного
+  # хранилища; в Git реальных корней/ключей нет.
+  current-version: |
     none
-  anchors-manifest-placeholder.json: |
-    {"note": "populated at bootstrap from the authoritative private-Sigstore storage; see anchors/README.md and anchors/manifest.schema.json"}
+  v1/manifest.json: |
+    {"version":"v1","anchors":[],"note":"populated at bootstrap from the authoritative private-Sigstore storage; see anchors/README.md and anchors/manifest.schema.json"}
 ---
 apiVersion: apps/v1
 kind: Deployment

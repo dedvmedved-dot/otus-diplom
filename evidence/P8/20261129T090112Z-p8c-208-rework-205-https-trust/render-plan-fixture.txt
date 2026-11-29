@@ -1,0 +1,44 @@
+rendered -> /tmp/tmp.2TSOPoU2vo/rendered: 9 k8s-ресурсов (all.yaml) + 1 DNS-документ (dns-records.yaml, НЕ для kubectl)
+plan: cluster=(context не задан) — 9 ресурсов
+  CREATE    Certificate/sigstore/sigstore-tls
+  CREATE    Gateway/sigstore/sigstore-gateway
+  CREATE    HTTPRoute/sigstore/fulcio
+  CREATE    HTTPRoute/sigstore/rekor
+  CREATE    HTTPRoute/sigstore/trust
+  CREATE    ConfigMap/sigstore/trust-nginx-conf
+  CREATE    ConfigMap/sigstore/trust-anchors
+  CREATE    Deployment/sigstore/trust
+  CREATE    Service/sigstore/trust
+plan: контекст не задан — baseline CREATE (dry-run); для diff передайте --context existing.json
+render --plan (fixture) EXIT=0
+--- files in rendered/ ---
+all.yaml
+certificates.yaml
+dns-records.yaml
+gateway.yaml
+httproutes.yaml
+trust-server.yaml
+--- kinds in all.yaml (kubectl) ---
+['Certificate', 'Gateway', 'HTTPRoute', 'HTTPRoute', 'HTTPRoute', 'ConfigMap', 'ConfigMap', 'Deployment', 'Service']
+--- dns-records.yaml (BIND9, not kubectl) ---
+# Декларативные DNS-записи согласованной зоны (НЕ k8s-ресурс).
+# Применяется оператором к авторитетному BIND9 (172.30.143.10, зона demo-pak.test,
+# ADR-005/010). Видимость ограничена согласованным сегментом (не публичный DNS).
+# FQDN фиксируются; TTL задан; тип A/AAAA/CNAME — по типу адреса входа.
+zone: demo-pak.test
+ttl: 300
+authoritative: "172.30.143.10"
+visibility: "agreed-segment-only"
+records:
+  - name: "fulcio"
+    fqdn: "fulcio.sigstore.demo-pak.test"
+    type: "A"
+    target: "172.30.140.110"
+  - name: "rekor"
+    fqdn: "rekor.sigstore.demo-pak.test"
+    type: "A"
+    target: "172.30.140.111"
+  - name: "trust"
+    fqdn: "trust.sigstore.demo-pak.test"
+    type: "A"
+    target: "172.30.140.112"

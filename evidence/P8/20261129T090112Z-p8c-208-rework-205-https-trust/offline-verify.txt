@@ -1,0 +1,21 @@
+[PASS] PROFILE: meta.state=blocked, meta.cluster привязан, все секции на месте
+[PASS] RENDER: 9 k8s-ресурсов (all.yaml) + 1 DNS-документ (dns-records.yaml) — раздельно
+[PASS] RENDER_STRUCT: Gateway/HTTPRoute/Certificate/DNS/trust (+ ConfigMap-дерево) — по контракту
+[PASS] ROUTES: точная маршрутизация по имени; unknown host без backend
+[PASS] FOREIGN_CA: валидатор: разрешённый issuer 'pak-ca' принят, чужой 'evil-ca' отвергнут (issuerRef.name='evil-ca' != разрешённый 'pak-ca')
+[PASS] PLAN_EMPTY: пустой контур/DNS/issuer -> plan STOP (rc=2) с точной причиной
+[PASS] PLAN_CONFLICT: чужой объект (любой kind, items-конверт) -> plan STOP (rc=3)
+[PASS] PLAN_CLUSTER: контекст без cluster -> STOP (rc=5)
+[PASS] PLAN_REPEAT: повторный plan против отрендеренного состояния -> no changes
+[PASS] ANCHORS_MANIFEST: real X.509/SPKI + manifest + independent pins -> verify_anchors.py rc=0
+[PASS] MODIFIED_ANCHOR: изменение одного файла якоря -> CLI rc != 0 (sha mismatch)
+[PASS] ANCHORS_PINS_MISSING: пустой независимый источник -> CLI rc != 0 (no-TOFU)
+[PASS] ANCHORS_PINS_MISMATCH: неверный закреплённый отпечаток -> CLI rc != 0
+[PASS] ANCHORS_SET_CHANGE: файл + manifest изменены согласованно, но pins не изменены -> CLI rc != 0
+[PASS] ROLLBACK: stub kubectl: apply snapshot + delete только остатки (не пересоздаёт восстановленное)
+[PASS] ROLLBACK_FOREIGN: чужой объект в snapshot -> rc=3 (owner check)
+[PASS] ROLLBACK_KUBECTL_ERR: ошибка kubectl (rc=42) прерывает откат: rc=42
+[PASS] SECRET_SCAN: нет PEM/приватных ключей/JWT/token
+
+OFFLINE_PACKAGE_VERIFICATION = PASS (18 checks; HTTPS route + trust anchors; live BLOCKED)
+offline_verify.py EXIT=0

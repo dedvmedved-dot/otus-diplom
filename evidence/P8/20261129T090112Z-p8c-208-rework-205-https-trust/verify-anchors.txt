@@ -1,0 +1,23 @@
+### positive: real X.509/SPKI + manifest + independent pins
+$ python3 verify_anchors.py --anchors-dir <anchors> --pins pins-ok.json
+ANCHORS_VERIFIED = PASS (manifest + files + independent pins)
+EXIT=0
+
+### modified anchor file (one byte; same tree, same pins)
+FAIL: fulcio-root.pem: sha256(file) mismatch
+EXIT=1
+
+### empty independent pins (no-TOFU)
+FAIL: independentSource: id/pinned_root_fingerprint empty — no-TOFU BLOCKED
+FAIL: independent pins: fulcio-root-ca fingerprint mismatch (pinned vs published)
+FAIL: independent pins: fulcio-intermediate-ca fingerprint mismatch (pinned vs published)
+FAIL: independent pins: rekor-public-key fingerprint mismatch (pinned vs published)
+EXIT=1
+
+### wrong pinned fingerprint
+FAIL: independent pins: fulcio-root-ca fingerprint mismatch (pinned vs published)
+EXIT=1
+
+### set change: file AND manifest updated consistently, pins NOT updated
+FAIL: independent pins: fulcio-root-ca fingerprint mismatch (pinned vs published)
+EXIT=1

@@ -1,0 +1,5 @@
+STOP: dns: target для fulcio не задан — DNS-цель пуста (STOP)
+STOP: dns: target для rekor не задан — DNS-цель пуста (STOP)
+STOP: dns: target для trust не задан — DNS-цель пуста (STOP)
+STOP: issuer: tls.issuer.name пуст — разрешённый issuer не задан (STOP)
+render --plan (blocked profile) EXIT=2

@@ -10,19 +10,20 @@ render НЕ выдаётся за развёртывание.
 
 | Файл | Назначение |
 |---|---|
-| `profile.yaml` | Идемпотентный профиль конфигурации (параметры, БЕЗ секретов). `meta.state=blocked`; пустые DNS-цели/issuer — намеренно (BLOCKED). |
-| `render.py` | Рендер шаблонов + `--plan` (STOP на пустом контуре/DNS/issuer, STOP на конфликте) + `--apply` (заблокирован до confirmed). |
+| `profile.yaml` | Идемпотентный профиль конфигурации (параметры, БЕЗ секретов). `meta.state=blocked`; `meta.cluster` привязывает план к целевому кластеру; пустые DNS-цели/issuer — намеренно (BLOCKED). |
+| `render.py` | Рендер шаблонов + `--plan` (STOP на пустом контуре/DNS/issuer rc=2, конфликте любого kind rc=3, apply до confirmed rc=4, непривязанном кластере rc=5) + план CREATE/UPDATE/NO_CHANGE + `--apply` (gated, fresh render). Разделяет Kubernetes-ресурсы (`all.yaml`) и DNS-документ (`dns-records.yaml`). |
 | `templates/gateway.yaml.tpl` | Gateway Envoy (класс `eg`): ТОЛЬКО HTTPS 443, три listener'а с точными hostname, TLS Terminate → Secret `sigstore-tls`. |
 | `templates/httproutes.yaml.tpl` | HTTPRoute по имени: fulcio/rekor/trust → свои Service; trust — только GET/HEAD `/anchors`. Нет trillian/БД/метрик/admin. |
 | `templates/certificates.yaml.tpl` | cert-manager Certificate: точные SAN, issuerRef = разрешённый issuer, usage server auth. |
-| `templates/dns-records.yaml.tpl` | Декларативные DNS-записи зоны demo-pak.test (BIND9 172.30.143.10): fulcio/rekor/trust, FQDN+TTL+тип. |
-| `templates/trust-server.yaml.tpl` | Публикатор `trust` (nginx digest-pinned): ConfigMap якорей (заполняется при bootstrap) + nginx GET/HEAD-only + Service. |
+| `templates/dns-records.yaml.tpl` | Декларативные DNS-записи зоны demo-pak.test (BIND9 172.30.143.10): fulcio/rekor/trust, FQDN+TTL+тип. НЕ k8s-ресурс, не попадает в `all.yaml`. |
+| `templates/trust-server.yaml.tpl` | Публикатор `trust` (nginx digest-pinned): ConfigMap якорей как **дерево версии/current-version** (`current-version` + `v1/...`), nginx GET/HEAD-only, Service. |
 | `anchors/manifest.schema.json` | Схема `/anchors/<version>/manifest.json` (роль/имя/формат/версия/SHA-256 + DER-отпечаток). |
 | `anchors/README.md` | Раскладка якорей, неизменяемость, указатель версии, ротация, запрет возврата к отозванным ключам. |
 | `anchors/independent-expected.md` | Независимый канал сверки отпечатков (п.5); no-TOFU. |
 | `anchors/expected-fingerprints.pinned.json` | Защищённая запись ожидаемых отпечатков (пустая → BLOCKED). |
-| `offline_verify.py` | Воспроизводимая офлайн-проверка пакета (см. ниже). |
-| `rollback.sh` | Откат собственных ресурсов к сохранённой версии; общие ресурсы не трогает. |
+| `verify_anchors.py` | **Потребительская команда** проверки опубликованного дерева якорей: манифест + файлы + независимые pins; rc=0 / ненулевой. |
+| `offline_verify.py` | Воспроизводимая офлайн-проверка пакета (18 проверок, см. ниже). |
+| `rollback.sh` / `rollback.py` | Откат собственных ресурсов к сохранённой версии: owner/content-проверка snapshot, apply + удаление только остатков; общие ресурсы не трогает; ошибка kubectl прерывает откат. |
 | `plan-apply-verify-rollback.md` | Документированная последовательность. |
 
 ## Как это связано с пакетом sigstore (PR #184)
@@ -43,7 +44,7 @@ targetPort 3000) в namespace `sigstore`.
   обход запрещён). TLS CA ≠ Fulcio CA.
 - **trust — статика.** Только GET/HEAD по `/anchors`; якоря неизменяемы, манифест
   с SHA-256 файла + отдельным DER/SHA-256 отпечатком; `current-version` — только
-  после проверки полного набора.
+  после проверки полного набора. ConfigMap якорей хранит дерево версии.
 - **Независимый канал.** Отпечатки сверяются с `expected-fingerprints.pinned.json`
   (доверенный источник), НЕ копией хеша со страницы trust; нет доверенного
   источника — BLOCKED (no-TOFU).
@@ -54,12 +55,18 @@ targetPort 3000) в namespace `sigstore`.
 python3 offline_verify.py
 ```
 
-Проверяет на текущем HEAD (без сети, без кластера): PROFILE, RENDER (структурный
-контракт на fixture-профиле), RENDER_STRUCT, ROUTES (точная маршрутизация),
-PLAN_EMPTY (пустой контур/DNS/issuer → STOP), PLAN_CONFLICT (конфликт → STOP),
-FOREIGN_CA (чужой issuer → отказ), ANCHORS_MANIFEST (схема + SHA-256 + DER),
-MODIFIED_ANCHOR (подмена файла → отказ), ROLLBACK (только свои ресурсы),
-SECRET_SCAN (нет PEM/ключей/JWT/token). Exit 0 = PASS; live — BLOCKED отдельно.
+Требует PyYAML, jsonschema, cryptography (для синтетических X.509/SPKI-фикстур,
+генерируемых в памяти на время прогона — в Git они не попадают).
+
+Проверяет на текущем HEAD (без сети, без кластера) 18 проверок, каждая по коду
+возврата потребительских команд: PROFILE, RENDER (9 k8s + 1 DNS раздельно),
+RENDER_STRUCT (вкл. ConfigMap-дерево версии), ROUTES, PLAN_EMPTY (rc=2),
+PLAN_CONFLICT (чужой объект любого kind, rc=3), PLAN_CLUSTER (rc=5),
+PLAN_REPEAT (no changes), FOREIGN_CA (валидатор на изменённом входе),
+ANCHORS_MANIFEST / MODIFIED_ANCHOR / ANCHORS_PINS_MISSING /
+ANCHORS_PINS_MISMATCH / ANCHORS_SET_CHANGE (через `verify_anchors.py` rc),
+ROLLBACK (stub kubectl: argv/разность наборов/ошибка/чужой объект), SECRET_SCAN.
+Exit 0 = PASS; live — BLOCKED отдельно.
 
 ## Чего здесь НЕТ (намеренно)
 

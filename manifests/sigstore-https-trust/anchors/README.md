@@ -50,12 +50,33 @@ openssl pkey -pubin -in rekor.pub -outform DER | sha256sum
 sha256sum fulcio-root.pem fulcio-intermediate.pem rekor.pub
 ```
 
-Эквивалент в `offline_verify.py` — `_der_fingerprint()` (без openssl, по
+Эквивалент в коде — `verify_anchors.der_fingerprint()` (без openssl, по
 base64-decode тела PEM), детерминированно совпадает с командой выше.
+
+## Проверка опубликованного дерева (CLI, независимая сверка)
+
+`verify_anchors.py` — потребительская команда, проверяющая опубликованное
+дерево `/anchors/<version>/` по ДВУМ источникам:
+
+```sh
+python3 verify_anchors.py \
+  --anchors-dir /srv/anchors \
+  --pins anchors/expected-fingerprints.pinned.json
+```
+
+Проверяет: схему `manifest.json`, SHA-256 каждого файла, DER-отпечаток
+(сертификат x509 / ключ SPKI), соответствие `manifest.version` указателю
+`current-version`, и — обязательно — **сверку с независимым источником**
+(`expected-fingerprints.pinned.json`): `source.pinned_root_fingerprint` непустой
+(иначе no-TOFU BLOCKED) и каждый `fingerprint_sha256_der` совпадает с
+опубликованным. Любое расхождение → ненулевой код возврата (rc=1); отсутствие
+pins/файлов → rc=2.
 
 ## Реализация на trust-сервере
 
 nginx (`trust-server.yaml.tpl`) отдаёт `/anchors/` только через GET/HEAD
 (`limit_except GET HEAD { deny all; }`, `autoindex off`). Файлы — из ConfigMap
-`trust-anchors`, который оператор заполняет при bootstrap из авторитетного
-хранилища. Реальные корни/ключи в Git НЕ попадают.
+`trust-anchors`, который хранит **дерево версии/current-version** (ключи
+`current-version` и `v1/...` разворачиваются при монтировании в подкаталоги) и
+заполняется оператором при bootstrap из авторитетного хранилища. Реальные
+корни/ключи в Git НЕ попадают.
