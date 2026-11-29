@@ -1,0 +1,11 @@
+render               OK    13 docs (Gateway+HTTPRoute×3+Certificate×3+trust+policies)
+gateway https-only   OK    listeners: fulcio-https, rekor-https, trust-https (3×HTTPS:443 exact hostname, no HTTP, no catch-all)
+routes               OK    fulcio/rekor/trust -> Services; trust GET/HEAD /anchors/ only
+certificates         OK    3× cert-manager Certificate, exact dnsNames + issuerRef (TLS CA)
+tls-vs-fulcio-ca     OK    TLS issuer cert-manager sigstore-tls-ca distinct from Fulcio CA (subject=O = aiopslab, CN = otus-diplom private Sigstore Fulcio Root CA)
+trust-service-port   OK    Service trust port == circuit 80
+configmap-keys       OK    flat keys + projection items
+client-visibility    OK    SecurityPolicy default-deny + allow 172.30.140.0/24
+client-ip-detection  OK    ClientTrafficPolicy clientIPDetection present
+crd-schema           OK    SecurityPolicy + ClientTrafficPolicy valid per pinned v1.9.1 schema
+anchors              OK    consistent + independent record bound

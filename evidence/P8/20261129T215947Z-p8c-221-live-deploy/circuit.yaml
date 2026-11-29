@@ -1,0 +1,62 @@
+# circuit.yaml — подтверждённый контур private Sigstore (#221 live-деплой)
+#
+# Роль: engineer. Все значения — фактические (из read-only инвентаря 2026-11-29),
+# не шаблон. Секретов/ключей/JWT здесь нет. Источники:
+#   - контур: ответ владельца #197 (комментарий id 14050)
+#   - зона: ADR-005/ADR-010 (demo-pak.test, CoreDNS -> BIND9 172.30.143.10)
+#   - GatewayClass: eg (Envoy Gateway v1.9.1, уже развёрнут)
+#   - issuer: создаётся этим нарядом (ClusterIssuer CA контура, cert-manager v1.21.0)
+#   - services: имена/порты действующего развёртывания PR #184 (values.yaml)
+
+circuit:
+  # Единый namespace — sigstore (approved origins *.sigstore.svc.cluster.local).
+  namespace: "sigstore"
+
+  # Частная зона CoreDNS (ADR-005/ADR-010).
+  dns_zone: "demo-pak.test"
+
+  # Класс входа Envoy Gateway (GatewayClass 'eg', controller gateway.envoyproxy.io).
+  gateway_class: "eg"
+
+  # FQDN Fulcio/Rekor/trust в согласованной зоне.
+  fqdns:
+    fulcio: "fulcio.demo-pak.test"
+    rekor:  "rekor.demo-pak.test"
+    trust:  "trust.demo-pak.test"
+
+  # TLS issuer: CA контура (cert-manager ClusterIssuer), создаётся этим нарядом.
+  # TLS CA отделён от Fulcio CA (root/intermediate подписи — из bootstrap #184).
+  issuer:
+    name: "sigstore-tls-ca"
+    kind: "ClusterIssuer"
+    group: "cert-manager.io"
+
+  # Имена сервисов/портов действующего развёртывания (PR #184): fulcio (80->5555),
+  # rekor (80->3000). trust — новый статический сервер публикации якорей (80).
+  services:
+    fulcio: {name: fulcio, namespace: sigstore, port: 80}
+    rekor:  {name: rekor,  namespace: sigstore, port: 80}
+    trust:  {name: trust,  namespace: sigstore, port: 80}
+
+  # Политика продления TLS (cert-manager).
+  tls_renewal:
+    duration: "720h"
+    renewBefore: "168h"
+
+  # Видимость клиентов — согласованный внутренний сегмент (VLAN140 кластера).
+  # См. read-only inventory: MetalLB pool 172.30.140.110-119, nodes 172.30.140.101-103.
+  visibility: "172.30.140.0/24"
+
+  # Способ определения адреса клиента: LB прозрачен по L4 (внутренний L2-маршрут).
+  client_ip_detection:
+    mode: "directSourceIP"
+
+  # DNS-записи (A) в зоне demo-pak.test (BIND9 172.30.143.10) -> MetalLB ingress.
+  # Первый адрес пула p6-ingress-pool; фактический IP фиксируется при apply.
+  dns:
+    - {name: "fulcio.demo-pak.test", type: A, target: "172.30.140.110", ttl: 300}
+    - {name: "rekor.demo-pak.test",  type: A, target: "172.30.140.110", ttl: 300}
+    - {name: "trust.demo-pak.test",  type: A, target: "172.30.140.110", ttl: 300}
+
+  # Статический сервер trust (nginx) — закреплён по digest (amd64 linux).
+  trust_image: "docker.io/library/nginx@sha256:62223d644fa234c3a1cc785ee14242ec47a77364226f1c811d2f669f96dc2ac8"

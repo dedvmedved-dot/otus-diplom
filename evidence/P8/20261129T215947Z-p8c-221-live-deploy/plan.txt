@@ -1,0 +1,13 @@
+plan: CREATE sigstore/sigstore-gateway/Gateway
+plan: CREATE sigstore/fulcio/HTTPRoute
+plan: CREATE sigstore/rekor/HTTPRoute
+plan: CREATE sigstore/trust/HTTPRoute
+plan: CREATE sigstore/fulcio-tls/Certificate
+plan: CREATE sigstore/rekor-tls/Certificate
+plan: CREATE sigstore/trust-tls/Certificate
+plan: CREATE sigstore/trust-anchors/ConfigMap
+plan: CREATE sigstore/trust/Deployment
+plan: CREATE sigstore/trust/Service
+plan: CREATE sigstore/sigstore-https-ingress/NetworkPolicy
+plan: CREATE sigstore/sigstore-client-visibility/SecurityPolicy
+plan: CREATE sigstore/sigstore-client-ip/ClientTrafficPolicy
