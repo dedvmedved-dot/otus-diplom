@@ -1,0 +1,63 @@
+$ python3 profile.py render --circuit circuit.yaml.example
+rc=2
+STOP: circuit NOT confirmed (BLOCKED until owner responds in PR #198):
+  - circuit.namespace is still a placeholder: '<sigstore-namespace>'
+  - circuit.dns_zone is still a placeholder: '<contour>'
+  - circuit.gateway_class is still a placeholder: '<gateway-class>'
+  - circuit.fqdns.fulcio is still a placeholder: 'fulcio.<contour>'
+  - circuit.fqdns.rekor is still a placeholder: 'rekor.<contour>'
+  - circuit.fqdns.trust is still a placeholder: 'trust.<contour>'
+  - circuit.issuer.name is still a placeholder: '<issuer-name>'
+  - circuit.issuer.kind is still a placeholder: '<ClusterIssuer|Issuer>'
+  - circuit.issuer.kind must be ClusterIssuer or Issuer (TLS CA, not the Fulcio CA)
+  - circuit.visibility is still a placeholder: '<allowed-client-segment>'
+  - circuit.client_ip_detection.mode is still a placeholder: '<directSourceIP|xForwardedFor|customHeader>'
+  - circuit.dns[0].name is still 
+$ python3 profile.py plan --circuit circuit.yaml.example
+rc=2
+STOP: circuit NOT confirmed (BLOCKED until owner responds in PR #198):
+  - circuit.namespace is still a placeholder: '<sigstore-namespace>'
+  - circuit.dns_zone is still a placeholder: '<contour>'
+  - circuit.gateway_class is still a placeholder: '<gateway-class>'
+  - circuit.fqdns.fulcio is still a placeholder: 'fulcio.<contour>'
+  - circuit.fqdns.rekor is still a placeholder: 'rekor.<contour>'
+  - circuit.fqdns.trust is still a placeholder: 'trust.<contour>'
+  - circuit.issuer.name is still a placeholder: '<issuer-name>'
+  - circuit.issuer.kind is still a placeholder: '<ClusterIssuer|Issuer>'
+  - circuit.issuer.kind must be ClusterIssuer or Issuer (TLS CA, not the Fulcio CA)
+  - circuit.visibility is still a placeholder: '<allowed-client-segment>'
+  - circuit.client_ip_detection.mode is still a placeholder: '<directSourceIP|xForwardedFor|customHeader>'
+  - circuit.dns[0].name is still 
+$ python3 profile.py verify --circuit circuit.yaml.example
+rc=2
+STOP: circuit NOT confirmed (BLOCKED until owner responds in PR #198):
+  - circuit.namespace is still a placeholder: '<sigstore-namespace>'
+  - circuit.dns_zone is still a placeholder: '<contour>'
+  - circuit.gateway_class is still a placeholder: '<gateway-class>'
+  - circuit.fqdns.fulcio is still a placeholder: 'fulcio.<contour>'
+  - circuit.fqdns.rekor is still a placeholder: 'rekor.<contour>'
+  - circuit.fqdns.trust is still a placeholder: 'trust.<contour>'
+  - circuit.issuer.name is still a placeholder: '<issuer-name>'
+  - circuit.issuer.kind is still a placeholder: '<ClusterIssuer|Issuer>'
+  - circuit.issuer.kind must be ClusterIssuer or Issuer (TLS CA, not the Fulcio CA)
+  - circuit.visibility is still a placeholder: '<allowed-client-segment>'
+  - circuit.client_ip_detection.mode is still a placeholder: '<directSourceIP|xForwardedFor|customHeader>'
+  - circuit.dns[0].name is still 
+$ profile.py render --anchors-dir ... (no --independent)
+rc=2
+STOP: anchors publication requires a separate --independent trusted record (BLOCKED: trust-on-first-use forbidden)
+$ R215 п.1 render (trusted record revokes ROLE 'rekor')
+rc=2
+STOP: anchors inconsistent:
+  - anchor rekor rolls back to a revoked key fingerprint/role (history)
+$ R215 п.2 render (overlap v2 without independent pin)
+rc=2
+STOP: anchors inconsistent:
+  - version 'v2' has no independently pinned fingerprints (unconfirmed anchor origin — STOP before ConfigMap)
+$ R215 п.3 render (X.509 DER under 'PUBLIC KEY' label)
+rc=2
+STOP: anchors inconsistent:
+  - anchor rekor.pem: DER is not a valid SubjectPublicKeyInfo: Could not read key of Public Key from /tmp/profile-der-01z4uprs/obj.der
+$ R215 п.4 plan (inventory Service type=LoadBalancer)
+rc=0
+plan: UPDATE sigstore/trust/Service

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """HTTPS route + trust-anchor publication profile for the private Sigstore.
 
-Наряд #203 (спецификация #200), rework #207 (#209) и #210 (#211). Роль: engineer.
+Наряд #203 (спецификация #200), rework #207 (#209), #210 (#211) и #215 (#216).
+Роль: engineer.
 Статус: ПОДГОТОВКА — профиль НЕ применяется к кластеру до ответа владельца по
 контуру (PR #198) и admission с оператором (#162). Всё ниже — offline (без сети,
 без кластера); «успешный render» НЕ является развёртыванием.
@@ -10,12 +11,14 @@
 контур, имена сервисов/портов действующего развёртывания PR #184, класс/listener
 входа, issuerRef, политика доступа/продления, видимость). Без значений секретов.
 
-Доверие к якорям (#207 п.1, #210): эталон НЕ берётся из проверяемого манифеста.
-Есть отдельный заранее доверенный реестр — запись `trusted record`
+Доверие к якорям (#207 п.1, #210, #215 п.2): эталон НЕ берётся из проверяемого
+манифеста. Есть отдельный заранее доверенный реестр — запись `trusted record`
 (`--independent`), которая привязывает ВСЕ роли (fulcio-root /
-fulcio-intermediate / rekor), версию, DER-отпечатки и (опционально) независимый
-список отозванных отпечатков `revoked`. Манифест якорей несёт только
-id/version независимого источника (документация), а не отпечатки.
+fulcio-intermediate / rekor) ДЛЯ КАЖДОЙ публикуемой версии (текущей и
+overlap), DER-отпечатки и (опционально) независимый список отозванных
+отпечатков/ролей `revoked`. Отсутствие записи для версии — STOP до выдачи
+ConfigMap. Манифест якорей несёт только id/version независимого источника
+(документация), а не отпечатки.
 
 Публикация (#210 п.1/п.2): проверяются ФАКТИЧЕСКИЕ байты каждого публикуемого
 набора (текущая версия И все overlap-версии) по независимому реестру, истории
@@ -171,6 +174,8 @@ def _parse_single_pem(pem: bytes) -> tuple[str, bytes, bytes]:
         der = base64.b64decode(b64, validate=True)
     except Exception as e:  # noqa: BLE001
         raise ProfileError("PEM body is not valid base64: %s" % e) from e
+    if base64.b64encode(der) != b64:
+        raise ProfileError("PEM body is not canonical base64 (re-encoding differs)")
 
     b64enc = base64.b64encode(der)
     canonical = (b"-----BEGIN " + label_bytes + b"-----\n"
@@ -180,12 +185,84 @@ def _parse_single_pem(pem: bytes) -> tuple[str, bytes, bytes]:
 
 
 def strict_pem_object(pem: bytes, expected_label: str) -> tuple[bytes, bytes]:
-    """Strictly parse exactly one object of `expected_label`; return (der, canonical)."""
+    """Strictly parse exactly one object of `expected_label`; return (der, canonical).
+
+    Besides the PEM-level checks, the DER is verified to be EXACTLY ONE object of
+    the needed type with no trailing bytes (#215 п.3): canonical base64, a single
+    DER SEQUENCE, and an openssl type confirmation (X.509 for CERTIFICATE,
+    SubjectPublicKeyInfo for PUBLIC KEY). Only this VERIFIED object is published.
+    """
     label, der, canonical = _parse_single_pem(pem)
     if label != expected_label:
         raise ProfileError("PEM block %r != expected %r for role format"
                            % (label, expected_label))
+    _verify_der_type(der, expected_label)
     return der, canonical
+
+
+def _parse_der_tlv(der: bytes) -> tuple[int, bytes, bytes]:
+    """Parse ONE DER TLV. Returns (tag, content, remainder).
+
+    Strict: rejects indefinite length, non-minimal length, truncation and the
+    high-tag-number form (never used by X.509 / SubjectPublicKeyInfo).
+    """
+    if not der:
+        raise ProfileError("DER is empty")
+    tag = der[0]
+    if tag & 0x1F == 0x1F:
+        raise ProfileError("DER high-tag-number form is not supported")
+    pos = 1
+    if pos >= len(der):
+        raise ProfileError("DER truncated (missing length)")
+    first = der[pos]
+    pos += 1
+    if first < 0x80:
+        length = first
+    elif first == 0x80:
+        raise ProfileError("DER indefinite length is not allowed")
+    else:
+        nbytes = first & 0x7F
+        if nbytes == 0 or nbytes > 8 or pos + nbytes > len(der):
+            raise ProfileError("DER invalid/truncated length")
+        length = int.from_bytes(der[pos:pos + nbytes], "big")
+        pos += nbytes
+        if length < 0x80:
+            raise ProfileError("DER non-minimal length encoding")
+    if pos + length > len(der):
+        raise ProfileError("DER truncated value")
+    return tag, der[pos:pos + length], der[pos + length:]
+
+
+def _verify_der_type(der: bytes, expected_label: str) -> None:
+    """Parse EXACTLY ONE DER object of the needed type with no remainder (#215 п.3).
+
+    Confirms the top level is a single DER SEQUENCE (no trailing bytes) and that
+    openssl accepts it as the claimed type: X.509 certificate for CERTIFICATE,
+    SubjectPublicKeyInfo for PUBLIC KEY (Rekor SPKI). A label + successful base64
+    decode alone does NOT prove the type — this does.
+    """
+    tag, _content, remainder = _parse_der_tlv(der)
+    if remainder:
+        raise ProfileError("DER has %d trailing byte(s) after the object "
+                           "(exactly one object required)" % len(remainder))
+    if tag != 0x30:  # SEQUENCE
+        raise ProfileError("DER top-level is not a SEQUENCE (tag 0x%02x)" % tag)
+    with tempfile.TemporaryDirectory(prefix="profile-der-") as td:
+        f = Path(td) / "obj.der"
+        f.write_bytes(der)
+        if expected_label == "CERTIFICATE":
+            r = subprocess.run(["openssl", "x509", "-inform", "DER", "-in", str(f),
+                                "-noout"], capture_output=True, text=True)
+            what = "X.509 certificate"
+        elif expected_label == "PUBLIC KEY":
+            r = subprocess.run(["openssl", "pkey", "-pubin", "-inform", "DER",
+                                "-in", str(f), "-noout"], capture_output=True, text=True)
+            what = "SubjectPublicKeyInfo"
+        else:
+            raise ProfileError("cannot verify DER type for label %r" % expected_label)
+    if r.returncode != 0:
+        raise ProfileError("DER is not a valid %s: %s"
+                           % (what, (r.stderr or "").strip() or "openssl rejected"))
 
 
 def pem_der_only(pem: bytes) -> bytes:
@@ -468,13 +545,21 @@ def validate_trusted_record(record: dict) -> list[str]:
     if not isinstance(record.get("version"), str) or not record.get("version"):
         errs.append("trusted record version missing")
     fps = record.get("pinnedFingerprints")
-    if not isinstance(fps, dict):
-        errs.append("trusted record pinnedFingerprints missing (must bind ALL roles)")
+    if not isinstance(fps, dict) or not fps:
+        errs.append("trusted record pinnedFingerprints missing (must bind ALL roles "
+                    "for EVERY published version, keyed by version)")
     else:
-        for role in ANCHOR_ROLES:
-            fp = fps.get(role)
-            if not (isinstance(fp, str) and _HEX64_RE.match(fp)):
-                errs.append("trusted record pinnedFingerprints.%s must be 64 hex" % role)
+        for ver, roles in fps.items():
+            if not isinstance(ver, str) or not _SAFE_VERSION_RE.match(ver):
+                errs.append("trusted record pinnedFingerprints key %r is not a safe version" % ver)
+                continue
+            if not isinstance(roles, dict):
+                errs.append("trusted record pinnedFingerprints.%s must be a dict of roles" % ver)
+                continue
+            for role in ANCHOR_ROLES:
+                fp = roles.get(role)
+                if not (isinstance(fp, str) and _HEX64_RE.match(fp)):
+                    errs.append("trusted record pinnedFingerprints.%s.%s must be 64 hex" % (ver, role))
     revoked = record.get("revoked")
     if revoked is not None:
         if not isinstance(revoked, list):
@@ -488,7 +573,12 @@ def validate_trusted_record(record: dict) -> list[str]:
 
 
 def _all_version_manifests(anchors_dir: str | Path) -> dict[str, dict]:
-    """Map version -> manifest.json for every published version dir on disk."""
+    """Map version -> manifest.json for every published version dir on disk.
+
+    A corrupted historical manifest is a STOP, never a silent empty dict: the
+    revocation history is read from these records, so dropping one would drop a
+    revocation (#215 п.1).
+    """
     root = Path(anchors_dir)
     out: dict[str, dict] = {}
     for d in root.iterdir():
@@ -498,22 +588,23 @@ def _all_version_manifests(anchors_dir: str | Path) -> dict[str, dict]:
         if mf.is_file():
             try:
                 out[d.name] = json.loads(mf.read_text(encoding="utf-8"))
-            except json.JSONDecodeError:
-                out[d.name] = {}  # caller reports it via schema/load errors
+            except json.JSONDecodeError as e:
+                raise ProfileError(
+                    "historical manifest %s is not valid JSON (revocation history "
+                    "unreadable): %s" % (mf, e))
     return out
 
 
 def _verify_version_files(ver_dir: Path, manifest: dict,
                           trusted_fps: dict | None,
-                          hist_revoked: set[str],
-                          is_current: bool) -> tuple[list[str], dict[str, bytes]]:
+                          hist_revoked: set[str]) -> tuple[list[str], dict[str, bytes]]:
     """Verify the ACTUAL bytes of one published version (#210 п.1).
 
     Returns (errs, canonical_by_name). Every anchor file is strictly parsed as
     EXACTLY ONE public object, its canonical bytes are SHA-256/DER-fingerprint
     checked against the manifest, checked against the independent pinned
-    fingerprints (current version) and against the revocation history (every
-    published version).
+    fingerprints FOR THIS VERSION (per version + role, #215 п.2) and against the
+    revocation history (role AND fingerprint, every published version).
     """
     errs: list[str] = []
     canonical: dict[str, bytes] = {}
@@ -551,11 +642,14 @@ def _verify_version_files(ver_dir: Path, manifest: dict,
                         % (name, a.get("derSha256Fingerprint"), actual_fp))
         if role in revoked or actual_fp in revoked or a.get("derSha256Fingerprint") in revoked:
             errs.append("anchor role/fingerprint %s is revoked and MUST NOT be published" % role)
-        if actual_fp in hist_revoked or a.get("derSha256Fingerprint") in hist_revoked:
-            errs.append("anchor %s rolls back to a revoked key fingerprint (history)" % role)
-        if is_current and trusted_fps is not None:
+        if role in hist_revoked or actual_fp in hist_revoked or a.get("derSha256Fingerprint") in hist_revoked:
+            errs.append("anchor %s rolls back to a revoked key fingerprint/role (history)" % role)
+        if trusted_fps is not None:
             pinned = trusted_fps.get(role)
-            if pinned is not None and pinned != actual_fp:
+            if pinned is None:
+                errs.append("foreign CA: no independently pinned fingerprint for role %s "
+                            "(unconfirmed origin)" % role)
+            elif pinned != actual_fp:
                 errs.append("foreign CA: pinned %s fingerprint %s != published %s"
                             % (role, pinned, actual_fp))
         by_role[role] = a
@@ -586,7 +680,7 @@ def _analyze_anchors(anchors_dir: str | Path, independent: dict | None) -> tuple
     root = Path(anchors_dir)
     errs += _validate_manifest_schema(manifest, ver_dir.name)
 
-    trusted_fps: dict | None = None
+    trusted_fps: dict | None = None  # {version: {role: fingerprint}} (#215 п.2)
     if independent is not None:
         trec_errs = validate_trusted_record(independent)
         errs += trec_errs
@@ -608,7 +702,12 @@ def _analyze_anchors(anchors_dir: str | Path, independent: dict | None) -> tuple
         for r in independent.get("revoked") or []:
             if isinstance(r, str) and r:
                 hist_revoked.add(r)
-    for v, m in _all_version_manifests(anchors_dir).items():
+    try:
+        all_manifests = _all_version_manifests(anchors_dir)
+    except ProfileError as e:
+        errs.append(str(e))
+        all_manifests = {}
+    for v, m in all_manifests.items():
         for r in m.get("revoked") or []:
             if isinstance(r, str) and r:
                 hist_revoked.add(r)
@@ -635,9 +734,12 @@ def _analyze_anchors(anchors_dir: str | Path, independent: dict | None) -> tuple
     for v in versions:
         if v not in manifests:
             continue
+        vpins = trusted_fps.get(v) if trusted_fps is not None else None
+        if trusted_fps is not None and vpins is None:
+            errs.append("version %r has no independently pinned fingerprints "
+                        "(unconfirmed anchor origin — STOP before ConfigMap)" % v)
         vdir = ver_dir if v == current_name else root / v
-        verr, vcanon = _verify_version_files(vdir, manifests[v], trusted_fps, hist_revoked,
-                                             is_current=(v == current_name))
+        verr, vcanon = _verify_version_files(vdir, manifests[v], vpins, hist_revoked)
         if v == current_name:
             errs += verr
         else:
@@ -1015,8 +1117,13 @@ _SERVER_METADATA_KEYS = (
 )
 _SERVER_SERVICE_SPEC_KEYS = (
     "clusterIP", "clusterIPs", "ipFamilies", "ipFamilyPolicy",
-    "sessionAffinity", "type", "internalTrafficPolicy", "externalTrafficPolicy",
+    "sessionAffinity", "internalTrafficPolicy", "externalTrafficPolicy",
 )
+# NOTE: "type" is handled separately in `_comparable` — the server default
+# (ClusterIP) is normalized to absent, but a NON-default type (LoadBalancer/
+# NodePort/ExternalName) is a real change of exposure and MUST be preserved as
+# drift (#215 п.4).
+_SERVICE_DEFAULT_TYPE = "ClusterIP"
 
 
 def _comparable(d: dict) -> dict:
@@ -1040,6 +1147,12 @@ def _comparable(d: dict) -> dict:
             spec.pop(k, None)
         for port in spec.get("ports") or []:
             port.pop("nodePort", None)
+        # Server-default type (ClusterIP) is normalized away so a server-defaulted
+        # Service still compares equal to the desired object; a NON-default type
+        # (LoadBalancer/NodePort/ExternalName) is a real change of exposure and is
+        # KEPT so the plan reports the drift instead of "no changes" (#215 п.4).
+        if spec.get("type") in (None, "", _SERVICE_DEFAULT_TYPE):
+            spec.pop("type", None)
     return out
 
 

@@ -87,18 +87,29 @@ def _gen_fixtures(d: Path) -> dict:
        "-addext", "basicConstraints=critical,CA:TRUE",
        "-addext", "keyUsage=critical,keyCertSign,cRLSign",
        "-out", "root-b.crt")
+    sh("openssl", "ecparam", "-genkey", "-name", "prime256v1", "-noout", "-out", "int-b.key")
+    sh("openssl", "req", "-new", "-key", "int-b.key", "-sha256",
+       "-subj", "/O=offline-test/CN=Offline-Int-B", "-out", "int-b.csr")
+    sh("openssl", "x509", "-req", "-in", "int-b.csr", "-CA", "root-b.crt", "-CAkey", "root-b.key",
+       "-CAcreateserial", "-sha256", "-days", "1825",
+       "-extfile", str(cfg), "-extensions", "v3_ca", "-out", "int-b.crt")
 
     sh("openssl", "ecparam", "-genkey", "-name", "prime256v1", "-noout", "-out", "rekor.key")
     sh("openssl", "ec", "-in", "rekor.key", "-pubout", "-out", "rekor.pub.pem")
     sh("openssl", "ec", "-in", "rekor.key", "-pubout", "-outform", "DER", "-out", "rekor.pub.der")
 
+    sh("openssl", "ecparam", "-genkey", "-name", "prime256v1", "-noout", "-out", "rekor-b.key")
+    sh("openssl", "ec", "-in", "rekor-b.key", "-pubout", "-out", "rekor-b.pub.pem")
+
     return {
         "root_a": d / "root-a.crt",
         "int_a": d / "int-a.crt",
         "root_b": d / "root-b.crt",
+        "int_b": d / "int-b.crt",
         "rekor_pub_pem": d / "rekor.pub.pem",
         "rekor_priv": d / "rekor.key",
         "rekor_pub_der": d / "rekor.pub.der",
+        "rekor_b_pub_pem": d / "rekor-b.pub.pem",
     }
 
 
@@ -128,15 +139,20 @@ def _manifest(root_pem, int_pem, rekor_pem, version="v1", revoked=None, overlap=
     }
 
 
-def _trusted_record(root_pem, int_pem, rekor_pem, revoked=None):
+def _trusted_record(root_pem, int_pem, rekor_pem, revoked=None, versions=("v1",)):
     rec = {
         "mediaType": P.TRUSTED_RECORD_MEDIA_TYPE,
         "id": "offline-test-independent-source",
         "version": "1",
+        # #215 п.2: pins are keyed by VERSION (current + every overlap version),
+        # each binding ALL three roles.
         "pinnedFingerprints": {
-            "fulcio-root": P.der_fingerprint(root_pem),
-            "fulcio-intermediate": P.der_fingerprint(int_pem),
-            "rekor": P.der_fingerprint(rekor_pem),
+            v: {
+                "fulcio-root": P.der_fingerprint(root_pem),
+                "fulcio-intermediate": P.der_fingerprint(int_pem),
+                "rekor": P.der_fingerprint(rekor_pem),
+            }
+            for v in versions
         },
     }
     if revoked:
@@ -440,6 +456,8 @@ def check_anchors() -> None:
         anchors = _build_anchors(d, fx)
         tr = _trusted_record(fx["root_a"].read_bytes(), fx["int_a"].read_bytes(),
                              fx["rekor_pub_pem"].read_bytes())
+        tr_v12 = _trusted_record(fx["root_a"].read_bytes(), fx["int_a"].read_bytes(),
+                                 fx["rekor_pub_pem"].read_bytes(), versions=("v1", "v2"))
 
         errs = P.validate_anchors(anchors, independent=tr)
         record("ANCHORS_POSITIVE", "PASS" if not errs else "FAIL",
@@ -477,9 +495,10 @@ def check_anchors() -> None:
             root_data[idx + 1] ^= 0x01
         (mod / "v1" / "fulcio-root.pem").write_bytes(bytes(root_data))
         errs = P.validate_anchors(mod, independent=tr)
-        ok = any("MODIFIED anchor" in e or "SHA-256 mismatch" in e for e in errs)
+        ok = any("MODIFIED anchor" in e or "SHA-256 mismatch" in e or "fulcio-root.pem" in e
+                 for e in errs)
         record("ANCHORS_MODIFIED", "PASS" if ok else "FAIL",
-               "modified anchor -> SHA-256 mismatch STOP (%s)" % ("; ".join(errs) or "NONE"))
+               "modified anchor -> STOP (%s)" % ("; ".join(errs) or "NONE"))
 
         # revoked reuse: mark fulcio-root revoked
         rev = d / "anchors-rev"
@@ -524,7 +543,7 @@ def check_anchors() -> None:
         _write_version(ov, "v2", fx, manifest_overrides={"overlapWith": ["v1"]})
         (ov / "current.json").write_text(
             json.dumps({"mediaType": P.ANCHOR_POINTER_MEDIA_TYPE, "version": "v2"}))
-        errs = P.validate_anchors(ov, independent=tr)
+        errs = P.validate_anchors(ov, independent=tr_v12)
         record("ANCHORS_OVERLAP", "PASS" if not errs else "FAIL",
                "overlap version present + consistent -> %d errors (%s)" % (len(errs), "; ".join(errs)))
 
@@ -532,7 +551,7 @@ def check_anchors() -> None:
         _write_version(ovb, "v2", fx, manifest_overrides={"overlapWith": ["v9"]})
         (ovb / "current.json").write_text(
             json.dumps({"mediaType": P.ANCHOR_POINTER_MEDIA_TYPE, "version": "v2"}))
-        errs = P.validate_anchors(ovb, independent=tr)
+        errs = P.validate_anchors(ovb, independent=tr_v12)
         ok = any("overlap" in e for e in errs)
         record("ANCHORS_OVERLAP_MISSING", "PASS" if ok else "FAIL",
                "missing overlap version -> STOP (%s)" % ("; ".join(errs) or "NONE"))
@@ -546,8 +565,9 @@ def check_anchors() -> None:
         rk = bytearray((ovm / "v1" / "rekor.pem").read_bytes())
         rk[rk.find(b"\nMF") + 1] ^= 0x01
         (ovm / "v1" / "rekor.pem").write_bytes(bytes(rk))
-        errs = P.validate_anchors(ovm, independent=tr)
-        ok = any("overlap" in e and ("mismatch" in e or "MODIFIED" in e) for e in errs)
+        errs = P.validate_anchors(ovm, independent=tr_v12)
+        ok = any("overlap" in e and ("mismatch" in e or "MODIFIED" in e or "rekor.pem" in e)
+                 for e in errs)
         record("ANCHORS_OVERLAP_MODIFIED", "PASS" if ok else "FAIL",
                "modified overlap bytes -> STOP (%s)" % ("; ".join(errs) or "NONE"))
 
@@ -585,7 +605,7 @@ def check_anchors() -> None:
         _write_version(rb, "v2", fx)  # v2 re-uses the same rekor key
         (rb / "current.json").write_text(
             json.dumps({"mediaType": P.ANCHOR_POINTER_MEDIA_TYPE, "version": "v2"}))
-        errs = P.validate_anchors(rb, independent=tr)
+        errs = P.validate_anchors(rb, independent=tr_v12)
         ok = any("rolls back" in e for e in errs)
         record("ANCHORS_ROLLBACK", "PASS" if ok else "FAIL",
                "rollback to revoked fingerprint -> STOP (%s)" % ("; ".join(errs) or "NONE"))
@@ -761,6 +781,181 @@ def check_secret_scan() -> None:
            "no PEM/JWT/token in https package" if not hits else "HITS: " + ",".join(hits))
 
 
+def _pem_wrap(b64: bytes, label: str) -> bytes:
+    lbl = label.encode()
+    return (b"-----BEGIN " + lbl + b"-----\n"
+            + b"\n".join(b64[i:i + 64] for i in range(0, len(b64), 64))
+            + b"\n-----END " + lbl + b"-----\n")
+
+
+def _noncanonical_pem(pem: bytes) -> bytes:
+    """Re-encode a PEM's DER with flipped UNUSED base64 bits -> non-canonical."""
+    _B64 = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    label, der, _ = P._parse_single_pem(pem)
+    n = len(der) % 3
+    if n == 0:
+        raise RuntimeError("DER length divisible by 3: cannot flip unused bits")
+    b64 = bytearray(base64.b64encode(der))
+    idx = -3 if n == 1 else -2          # last significant char (padding '==' / '=')
+    unused = (3 - n) * 2                # n==1 -> 4, n==2 -> 2
+    pos = _B64.index(b64[idx])          # flip the UNUSED low bits of the 6-bit value
+    b64[idx] = _B64[pos ^ ((1 << unused) - 1)]
+    return _pem_wrap(bytes(b64), label)
+
+
+def check_rework_215() -> None:
+    """Regression tests for review #215 rework (#216): independent trust of EVERY
+    published (incl. overlap) version by version+role, revocation by role across the
+    aggregated history, strict canonical-base64/single-DER, and Service exposure drift."""
+    with tempfile.TemporaryDirectory(prefix="offline-215-") as td:
+        d = Path(td)
+        fx = _gen_fixtures(d)
+        ra, ia, rp = fx["root_a"].read_bytes(), fx["int_a"].read_bytes(), fx["rekor_pub_pem"].read_bytes()
+        tr_v1 = _trusted_record(ra, ia, rp)
+        tr_v12 = _trusted_record(ra, ia, rp, versions=("v1", "v2"))
+
+        # --- п.1: отзыв ПО РОЛИ из независимой записи (не по отпечатку) ---
+        anchors = _build_anchors(d, fx)
+        indep_role_rev = _trusted_record(ra, ia, rp, revoked=["rekor"])
+        errs = P.validate_anchors(anchors, independent=indep_role_rev)
+        ok = any("revoked" in e or "rolls back" in e for e in errs)
+        record("R215_INDEP_ROLE_REVOKED", "PASS" if ok else "FAIL",
+               "independent record revokes ROLE 'rekor' -> STOP (%s)" % ("; ".join(errs) or "NONE"))
+
+        # --- п.1: отзыв ПО РОЛИ из overlap-истории (v1 revokes role, v2 re-publishes) ---
+        rbr = d / "anchors-rolehist"
+        _write_version(rbr, "v1", fx)
+        mf1 = json.loads((rbr / "v1" / "manifest.json").read_text())
+        mf1["revoked"] = ["fulcio-root"]
+        (rbr / "v1" / "manifest.json").write_text(json.dumps(mf1, indent=2))
+        _write_version(rbr, "v2", fx, manifest_overrides={"overlapWith": ["v1"]})
+        (rbr / "current.json").write_text(
+            json.dumps({"mediaType": P.ANCHOR_POINTER_MEDIA_TYPE, "version": "v2"}))
+        errs = P.validate_anchors(rbr, independent=tr_v12)
+        ok = any("rolls back" in e or "revoked" in e for e in errs)
+        record("R215_OVERLAP_ROLE_REVOKED", "PASS" if ok else "FAIL",
+               "overlap history revokes ROLE 'fulcio-root', current re-publishes -> STOP (%s)"
+               % ("; ".join(errs) or "NONE"))
+
+        # --- п.1: повреждённая историческая запись не заменяется пустым dict ---
+        corr = d / "anchors-corrupt-hist"
+        _write_version(corr, "v1", fx)
+        _write_version(corr, "v0", fx)          # orphan historical version
+        (corr / "v0" / "manifest.json").write_text("{ this is not valid json\n")
+        (corr / "current.json").write_text(
+            json.dumps({"mediaType": P.ANCHOR_POINTER_MEDIA_TYPE, "version": "v1"}))
+        errs = P.validate_anchors(corr, independent=tr_v1)
+        ok = any("not valid JSON" in e for e in errs)
+        record("R215_CORRUPT_HISTORY", "PASS" if ok else "FAIL",
+               "corrupted historical manifest -> STOP, not silent {} (%s)"
+               % ("; ".join(errs) or "NONE"))
+
+        # --- п.2: положительная ротация с РАЗНЫМИ ключами по версиям ---
+        rot = d / "anchors-rot"
+        _write_version(rot, "v1", fx)
+        _write_version(rot, "v2", fx, root_pem=fx["root_b"].read_bytes(),
+                       int_pem=fx["int_b"].read_bytes(),
+                       rekor_pem=fx["rekor_b_pub_pem"].read_bytes(),
+                       manifest_overrides={"overlapWith": ["v1"]})
+        (rot / "current.json").write_text(
+            json.dumps({"mediaType": P.ANCHOR_POINTER_MEDIA_TYPE, "version": "v2"}))
+        tr_rot = {
+            "mediaType": P.TRUSTED_RECORD_MEDIA_TYPE,
+            "id": "offline-test-independent-source",
+            "version": "1",
+            "pinnedFingerprints": {
+                "v1": {"fulcio-root": P.der_fingerprint(ra),
+                       "fulcio-intermediate": P.der_fingerprint(ia),
+                       "rekor": P.der_fingerprint(rp)},
+                "v2": {"fulcio-root": P.der_fingerprint(fx["root_b"].read_bytes()),
+                       "fulcio-intermediate": P.der_fingerprint(fx["int_b"].read_bytes()),
+                       "rekor": P.der_fingerprint(fx["rekor_b_pub_pem"].read_bytes())},
+            },
+        }
+        errs = P.validate_anchors(rot, independent=tr_rot)
+        record("R215_ROTATION_POSITIVE", "PASS" if not errs else "FAIL",
+               "rotation with different per-version keys + pins -> %d errors (%s)"
+               % (len(errs), "; ".join(errs)))
+
+        # --- п.2: отрицательный случай — версия БЕЗ подтверждённого pin ---
+        nopin = d / "anchors-nopin"
+        _write_version(nopin, "v1", fx)
+        _write_version(nopin, "v2", fx, manifest_overrides={"overlapWith": ["v1"]})
+        (nopin / "current.json").write_text(
+            json.dumps({"mediaType": P.ANCHOR_POINTER_MEDIA_TYPE, "version": "v2"}))
+        errs = P.validate_anchors(nopin, independent=tr_v1)
+        ok = any("no independently pinned" in e for e in errs)
+        record("R215_MISSING_VERSION_PIN", "PASS" if ok else "FAIL",
+               "overlap version without independent pin -> STOP (%s)"
+               % ("; ".join(errs) or "NONE"))
+
+        # --- п.3: неканоничный base64 ---
+        nc = d / "anchors-noncanon"
+        _write_version(nc, "v1", fx)
+        (nc / "current.json").write_text(
+            json.dumps({"mediaType": P.ANCHOR_POINTER_MEDIA_TYPE, "version": "v1"}))
+        (nc / "v1" / "rekor.pem").write_bytes(_noncanonical_pem(rp))
+        errs = P.validate_anchors(nc, independent=tr_v1)
+        ok = any("not canonical base64" in e for e in errs)
+        record("R215_NONCANONICAL_BASE64", "PASS" if ok else "FAIL",
+               "non-canonical base64 body -> STOP (%s)" % ("; ".join(errs) or "NONE"))
+
+        # --- п.3: DER с хвостом (не полное потребление) ---
+        trail = d / "anchors-der-tail"
+        _write_version(trail, "v1", fx)
+        (trail / "current.json").write_text(
+            json.dumps({"mediaType": P.ANCHOR_POINTER_MEDIA_TYPE, "version": "v1"}))
+        spki_der = P.pem_der_only(rp)
+        (trail / "v1" / "rekor.pem").write_bytes(
+            _pem_wrap(base64.b64encode(spki_der + b"\x00"), "PUBLIC KEY"))
+        errs = P.validate_anchors(trail, independent=tr_v1)
+        ok = any("trailing byte" in e for e in errs)
+        record("R215_DER_TRAILING", "PASS" if ok else "FAIL",
+               "DER with trailing byte(s) -> STOP (%s)" % ("; ".join(errs) or "NONE"))
+
+        # --- п.3: чужой DER-тип под верной меткой (cert в PUBLIC KEY) ---
+        wt = d / "anchors-der-wrongtype"
+        _write_version(wt, "v1", fx)
+        (wt / "current.json").write_text(
+            json.dumps({"mediaType": P.ANCHOR_POINTER_MEDIA_TYPE, "version": "v1"}))
+        cert_der = P.pem_der_only(ra)
+        (wt / "v1" / "rekor.pem").write_bytes(_pem_wrap(base64.b64encode(cert_der), "PUBLIC KEY"))
+        errs = P.validate_anchors(wt, independent=tr_v1)
+        ok = any("not a valid SubjectPublicKeyInfo" in e for e in errs)
+        record("R215_DER_WRONG_TYPE", "PASS" if ok else "FAIL",
+               "X.509 DER under 'PUBLIC KEY' label -> STOP (%s)" % ("; ".join(errs) or "NONE"))
+
+        # --- п.3: CLI ненулевой код без полного комплекта (DER неверного типа) ---
+        circuit = d / "circuit.yaml"
+        circuit.write_text(yaml.safe_dump(_valid_circuit(), sort_keys=False))
+        trfile = d / "trusted.json"
+        trfile.write_text(json.dumps(tr_v1, indent=2))
+        prof = str(HERE / "profile.py")
+        r = run([sys.executable, "-B", prof, "render", "--circuit", str(circuit),
+                 "--anchors-dir", str(wt), "--independent", str(trfile)])
+        record("R215_CLI_DER_NONZERO", "PASS" if r.returncode != 0 else "FAIL",
+               "render over wrong-DER-type anchor -> nonzero (STOP)")
+
+        # --- п.4: серверный default ClusterIP — idempotent (сохранить positive) ---
+        docs = P.render(_valid_circuit())
+        inv_default = json.loads(json.dumps(docs))
+        for dq in inv_default:
+            if dq["kind"] == "Service":
+                dq["spec"]["type"] = "ClusterIP"
+        res = P.plan(_valid_circuit(), inventory=inv_default)
+        record("R215_SERVICE_DEFAULT_TYPE", "PASS" if res["idempotent"] else "FAIL",
+               "server-default Service type=ClusterIP -> no changes (idempotent)")
+
+        # --- п.4: фактическое изменение экспозиции (LoadBalancer) — НЕ 'no changes' ---
+        inv_lb = json.loads(json.dumps(docs))
+        for dq in inv_lb:
+            if dq["kind"] == "Service":
+                dq["spec"]["type"] = "LoadBalancer"
+        res2 = P.plan(_valid_circuit(), inventory=inv_lb)
+        record("R215_SERVICE_LOADBALANCER", "PASS" if not res2["idempotent"] else "FAIL",
+               "Service type=LoadBalancer drift -> change reported (not 'no changes')")
+
+
 def main() -> int:
     check_circuit()
     check_render()
@@ -770,6 +965,7 @@ def main() -> int:
     check_manifest_set()
     check_tls_fulcio()
     check_secret_scan()
+    check_rework_215()
 
     failed = [n for n, s, _ in RESULTS if s == "FAIL"]
     passed = [n for n, s, _ in RESULTS if s == "PASS"]

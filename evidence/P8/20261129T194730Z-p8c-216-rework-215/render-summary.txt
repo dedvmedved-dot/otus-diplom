@@ -1,0 +1,468 @@
+### render (valid offline fixture, rc=0)
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: sigstore-gateway
+  namespace: sigstore
+  labels:
+    app.kubernetes.io/managed-by: sigstore-https-profile
+spec:
+  gatewayClassName: eg
+  listeners:
+  - name: fulcio-https
+    port: 443
+    protocol: HTTPS
+    hostname: fulcio.offline.test
+    tls:
+      mode: Terminate
+      certificateRefs:
+      - kind: Secret
+        name: fulcio-tls
+    allowedRoutes:
+      namespaces:
+        from: Same
+  - name: rekor-https
+    port: 443
+    protocol: HTTPS
+    hostname: rekor.offline.test
+    tls:
+      mode: Terminate
+      certificateRefs:
+      - kind: Secret
+        name: rekor-tls
+    allowedRoutes:
+      namespaces:
+        from: Same
+  - name: trust-https
+    port: 443
+    protocol: HTTPS
+    hostname: trust.offline.test
+    tls:
+      mode: Terminate
+      certificateRefs:
+      - kind: Secret
+        name: trust-tls
+    allowedRoutes:
+      namespaces:
+        from: Same
+
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: fulcio
+  namespace: sigstore
+  labels:
+    app.kubernetes.io/managed-by: sigstore-https-profile
+spec:
+  parentRefs:
+  - name: sigstore-gateway
+    sectionName: fulcio-https
+  hostnames:
+  - fulcio.offline.test
+  rules:
+  - matches:
+    - path:
+        type: PathPrefix
+        value: /
+    backendRefs:
+    - name: fulcio
+      port: 80
+
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: rekor
+  namespace: sigstore
+  labels:
+    app.kubernetes.io/managed-by: sigstore-https-profile
+spec:
+  parentRefs:
+  - name: sigstore-gateway
+    sectionName: rekor-https
+  hostnames:
+  - rekor.offline.test
+  rules:
+  - matches:
+    - path:
+        type: PathPrefix
+        value: /
+    backendRefs:
+    - name: rekor
+      port: 80
+
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: trust
+  namespace: sigstore
+  labels:
+    app.kubernetes.io/managed-by: sigstore-https-profile
+spec:
+  parentRefs:
+  - name: sigstore-gateway
+    sectionName: trust-https
+  hostnames:
+  - trust.offline.test
+  rules:
+  - matches:
+    - path:
+        type: PathPrefix
+        value: /anchors/
+      method: GET
+    - path:
+        type: PathPrefix
+        value: /anchors/
+      method: HEAD
+    backendRefs:
+    - name: trust
+      port: 80
+
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: fulcio-tls
+  namespace: sigstore
+  labels:
+    app.kubernetes.io/managed-by: sigstore-https-profile
+spec:
+  secretName: fulcio-tls
+  dnsNames:
+  - fulcio.offline.test
+  duration: 720h
+  renewBefore: 168h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  usages:
+  - digital signature
+  - server auth
+  issuerRef:
+    name: sigstore-ca
+    kind: ClusterIssuer
+    group: cert-manager.io
+
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: rekor-tls
+  namespace: sigstore
+  labels:
+    app.kubernetes.io/managed-by: sigstore-https-profile
+spec:
+  secretName: rekor-tls
+  dnsNames:
+  - rekor.offline.test
+  duration: 720h
+  renewBefore: 168h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  usages:
+  - digital signature
+  - server auth
+  issuerRef:
+    name: sigstore-ca
+    kind: ClusterIssuer
+    group: cert-manager.io
+
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: trust-tls
+  namespace: sigstore
+  labels:
+    app.kubernetes.io/managed-by: sigstore-https-profile
+spec:
+  secretName: trust-tls
+  dnsNames:
+  - trust.offline.test
+  duration: 720h
+  renewBefore: 168h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  usages:
+  - digital signature
+  - server auth
+  issuerRef:
+    name: sigstore-ca
+    kind: ClusterIssuer
+    group: cert-manager.io
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: trust-anchors
+  namespace: sigstore
+  labels:
+    app.kubernetes.io/managed-by: sigstore-https-profile
+data:
+  current.json: '{"mediaType": "application/vnd.otus-diplom.sigstore-anchor-pointer+json;version=1",
+    "version": "v1"}
+
+    '
+  v1.manifest.json: "{\n  \"mediaType\": \"application/vnd.otus-diplom.sigstore-anchor-manifest+json;version=1\"\
+    ,\n  \"version\": \"v1\",\n  \"publishedAt\": \"2026-11-29T00:00:00Z\",\n  \"\
+    anchors\": [\n    {\n      \"role\": \"fulcio-root\",\n      \"name\": \"fulcio-root.pem\"\
+    ,\n      \"format\": \"x509-pem\",\n      \"sha256\": \"e46e295cc3d2f7b4c731342f000851ea21040897ce0162033d59d8a5995ac0c0\"\
+    ,\n      \"derSha256Fingerprint\": \"93d7f4e3a5845bb45f2d54ad8e40dd9f63fcb4a6a7c5c2fcf9f7356a4fedc62d\"\
+    \n    },\n    {\n      \"role\": \"fulcio-intermediate\",\n      \"name\": \"\
+    fulcio-intermediate.pem\",\n      \"format\": \"x509-pem\",\n      \"sha256\"\
+    : \"26ec58e65fb740a40f551db9486c19dab8230ce41e0a1d56cab5f529b8218c51\",\n    \
+    \  \"derSha256Fingerprint\": \"2ab1e764e44abc3b5083e3c4bc87ab136109603037bcd7b4f8b12ef179a27a14\"\
+    \n    },\n    {\n      \"role\": \"rekor\",\n      \"name\": \"rekor.pem\",\n\
+    \      \"format\": \"spki-pem\",\n      \"sha256\": \"a760749880b96d29cfa2b0e4534f0be0bd37e8aef23355d75d52e3ceed7c1711\"\
+    ,\n      \"derSha256Fingerprint\": \"ba486acd07bd3c5920f7e23c9aeb157430776a98081dc368d0885a7b0edd95ad\"\
+    \n    }\n  ],\n  \"revoked\": [],\n  \"overlapWith\": [],\n  \"independentSource\"\
+    : {\n    \"id\": \"offline-test-independent-source\",\n    \"version\": \"1\"\n\
+    \  }\n}\n"
+  v1.fulcio-root.pem: '-----BEGIN CERTIFICATE-----
+
+    MIIBxTCCAWugAwIBAgIUHVnKa8X2Zs0RfomwhWL22iWMJf8wCgYIKoZIzj0EAwIw
+
+    MDEVMBMGA1UECgwMb2ZmbGluZS10ZXN0MRcwFQYDVQQDDA5PZmZsaW5lLVJvb3Qt
+
+    QTAeFw0yNjExMjkxOTQ3NDhaFw0zNjExMjYxOTQ3NDhaMDAxFTATBgNVBAoMDG9m
+
+    ZmxpbmUtdGVzdDEXMBUGA1UEAwwOT2ZmbGluZS1Sb290LUEwWTATBgcqhkjOPQIB
+
+    BggqhkjOPQMBBwNCAAQWwUPW0jxysp/McNyjfggGUKNIoxnWZu+o3qHj+MK8rBIo
+
+    oetnK21yRq5oV1bGaavh2MJzGi4COHN6FjwL5JyDo2MwYTAdBgNVHQ4EFgQUkstC
+
+    yjrhSCA+IsO/8HAQnKGPuWowHwYDVR0jBBgwFoAUkstCyjrhSCA+IsO/8HAQnKGP
+
+    uWowDwYDVR0TAQH/BAUwAwEB/zAOBgNVHQ8BAf8EBAMCAQYwCgYIKoZIzj0EAwID
+
+    SAAwRQIgHw4q+zgBbJNKYu2KsXFIqonEUVCjreS+f58MXk84msoCIQDMHDRWLaK9
+
+    0oENvJ6c+tzyDoG5jCbQV9RUFSWSTBGXng==
+
+    -----END CERTIFICATE-----
+
+    '
+  v1.fulcio-intermediate.pem: '-----BEGIN CERTIFICATE-----
+
+    MIIBwzCCAWqgAwIBAgIUIW9DKF3PRKfVnwgPQ8d3TfQdCykwCgYIKoZIzj0EAwIw
+
+    MDEVMBMGA1UECgwMb2ZmbGluZS10ZXN0MRcwFQYDVQQDDA5PZmZsaW5lLVJvb3Qt
+
+    QTAeFw0yNjExMjkxOTQ3NDhaFw0zMTExMjgxOTQ3NDhaMC8xFTATBgNVBAoMDG9m
+
+    ZmxpbmUtdGVzdDEWMBQGA1UEAwwNT2ZmbGluZS1JbnQtQTBZMBMGByqGSM49AgEG
+
+    CCqGSM49AwEHA0IABGei+wtpdoAjplbG7BM0IJI7MCWULBJSsNE1CZghB4LvXkUY
+
+    K/DNsDqOs8f1uT2S9uLcQjjuva9ts0SXQ6FcoJ6jYzBhMA8GA1UdEwEB/wQFMAMB
+
+    Af8wDgYDVR0PAQH/BAQDAgEGMB0GA1UdDgQWBBRuHGxV74wNdPoWIINclcnuDUpa
+
+    7TAfBgNVHSMEGDAWgBSSy0LKOuFIID4iw7/wcBCcoY+5ajAKBggqhkjOPQQDAgNH
+
+    ADBEAiAIxvNVfZL2wFEQrCLYlCRJa8dHz+DiQl9QobHNMMFsawIgK8VqmrchDXV7
+
+    2KrQPvszCR/j5mdVj9Qse7U7XhCszYU=
+
+    -----END CERTIFICATE-----
+
+    '
+  v1.rekor.pem: '-----BEGIN PUBLIC KEY-----
+
+    MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEHGTXJHtCHEM+ouqDrkve08gclA4
+
+    UJY32ERqthIIRPNa2rpZJf8LMKilIYNBtVX8K36XLi8dsGEXQPDEdmw7nw==
+
+    -----END PUBLIC KEY-----
+
+    '
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: trust
+  namespace: sigstore
+  labels:
+    app.kubernetes.io/managed-by: sigstore-https-profile
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: trust-anchors
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/managed-by: sigstore-https-profile
+        app.kubernetes.io/name: trust-anchors
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: trust
+        image: <TRUST_IMAGE@sha256:TRUST_IMAGE_DIGEST>
+        imagePullPolicy: IfNotPresent
+        ports:
+        - name: http
+          containerPort: 8080
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        volumeMounts:
+        - name: anchors
+          mountPath: /usr/share/nginx/html/anchors
+          readOnly: true
+      volumes:
+      - name: anchors
+        configMap:
+          name: trust-anchors
+          items:
+          - key: current.json
+            path: current.json
+          - key: v1.manifest.json
+            path: v1/manifest.json
+          - key: v1.fulcio-root.pem
+            path: v1/fulcio-root.pem
+          - key: v1.fulcio-intermediate.pem
+            path: v1/fulcio-intermediate.pem
+          - key: v1.rekor.pem
+            path: v1/rekor.pem
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: trust
+  namespace: sigstore
+  labels:
+    app.kubernetes.io/managed-by: sigstore-https-profile
+spec:
+  selector:
+    app.kubernetes.io/name: trust-anchors
+  ports:
+  - name: http
+    port: 80
+    targetPort: 8080
+
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: sigstore-https-ingress
+  namespace: sigstore
+  labels:
+    app.kubernetes.io/managed-by: sigstore-https-profile
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: trust-anchors
+  policyTypes:
+  - Ingress
+  - Egress
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: envoy-gateway-system
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/component: proxy
+    ports:
+    - port: 8080
+  egress:
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+      podSelector:
+        matchLabels:
+          k8s-app: kube-dns
+    ports:
+    - port: 53
+      protocol: UDP
+    - port: 53
+      protocol: TCP
+
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: sigstore-client-visibility
+  namespace: sigstore
+  labels:
+    app.kubernetes.io/managed-by: sigstore-https-profile
+spec:
+  targetRefs:
+  - group: gateway.networking.k8s.io
+    kind: Gateway
+    name: sigstore-gateway
+  authorization:
+    defaultAction: Deny
+    rules:
+    - name: allow-agreed-client-cidr
+      action: Allow
+      principal:
+        clientCIDRs:
+        - 172.30.140.0/24
+
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: ClientTrafficPolicy
+metadata:
+  name: sigstore-client-ip
+  namespace: sigstore
+  labels:
+    app.kubernetes.io/managed-by: sigstore-https-profile
+spec:
+  targetRefs:
+  - group: gateway.networking.k8s.io
+    kind: Gateway
+    name: sigstore-gateway
+  clientIPDetection:
+    directSourceIP: {}
+
+
+### plan (empty inventory -> CREATE)
+rc=0
+plan: CREATE sigstore/sigstore-gateway/Gateway
+plan: CREATE sigstore/fulcio/HTTPRoute
+plan: CREATE sigstore/rekor/HTTPRoute
+plan: CREATE sigstore/trust/HTTPRoute
+plan: CREATE sigstore/fulcio-tls/Certificate
+plan: CREATE sigstore/rekor-tls/Certificate
+plan: CREATE sigstore/trust-tls/Certificate
+plan: CREATE sigstore/trust-anchors/ConfigMap
+plan: CREATE sigstore/trust/Deployment
+plan: CREATE sigstore/trust/Service
+plan: CREATE sigstore/sigstore-https-ingress/NetworkPolicy
+plan: CREATE sigstore/sigstore-client-visibility/SecurityPolicy
+plan: CREATE sigstore/sigstore-client-ip/ClientTrafficPolicy
+
+### verify (rc=0)
+render               OK    13 docs (Gateway+HTTPRoute×3+Certificate×3+trust+policies)
+gateway https-only   OK    listeners: fulcio-https, rekor-https, trust-https (3×HTTPS:443 exact hostname, no HTTP, no catch-all)
+routes               OK    fulcio/rekor/trust -> Services; trust GET/HEAD /anchors/ only
+certificates         OK    3× cert-manager Certificate, exact dnsNames + issuerRef (TLS CA)
+tls-vs-fulcio-ca     OK    TLS issuer cert-manager sigstore-ca distinct from Fulcio CA (subject=O = offline-test, CN = Offline-Root-A)
+trust-service-port   OK    Service trust port == circuit 80
+configmap-keys       OK    flat keys + projection items
+client-visibility    OK    SecurityPolicy default-deny + allow 172.30.140.0/24
+client-ip-detection  OK    ClientTrafficPolicy clientIPDetection present
+crd-schema           OK    SecurityPolicy + ClientTrafficPolicy valid per pinned v1.9.1 schema
+anchors              OK    consistent + independent record bound
