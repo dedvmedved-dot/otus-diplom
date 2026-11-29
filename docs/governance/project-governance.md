@@ -40,6 +40,18 @@ Hermes is **not** the architect, acceptance authority, requirements owner,
 baseline owner, Gate owner, or the owner of the project PASS/FAIL decision.
 Hermes may not assign itself or a stage the status `CONNECTOR VERIFIED`.
 
+## Task review by tier
+
+The owner's decision in [Forgejo #217](https://git.aiopslab.online/aiopslab/otus-diplom/issues/217) sets the review limit for the whole task, not per commit, PR, or follow-up issue.
+
+| Task tier | Route |
+| --- | --- |
+| Tier 1 | The engineer completes and reports the work directly. No architect review or review issue. |
+| Tier 2 | The architect reviews once and reports all findings together. The engineer addresses them and records the checks; there is no second review. |
+| Tier 3 | Apply the full gate. Use a second pass only if needed to verify corrections; never start a third pass. |
+
+If a blocker remains at the limit, record it in the original issue and refer it to the owner for a decision. Do not mark blocked work as accepted or open another review issue to reset the count. These limits govern task review; they do not waive engineering checks or authorize stage transitions.
+
 ## Gate authority
 
 Gate model P0–P9. After each Gate: **STOP AND REPORT**. Stage transition is
