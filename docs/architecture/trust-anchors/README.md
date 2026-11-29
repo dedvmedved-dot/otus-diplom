@@ -16,7 +16,7 @@ live-деплой private Sigstore + сверка HTTPS trust anchors, #220). П
 | Роль | Файл | Формат | SHA-256 (PEM) | SHA-256 (DER / DER-SPKI) |
 |---|---|---|---|---|
 | fulcio-root | `v1/fulcio-root.pem` | x509-pem | `f38e7fe6c8e11b24300624ba9591a4c3a455bbf600ebf7ebb9f2f5144312068c` | `ddc5db37e14d5e68f117486211ca8a5337064489f361ff495fab8ac258371da9` |
-| fulcio-intermediate | `v1/fulcio-intermediate.pem` | x509-pem | `f790bf35cf8bb5dc67832cc07797e142aa8299185e4086ff42e8aeb8b188f40e` | `6c424e7c8488da200437ea5ae418350d60c2bdccb118cc984e8ed41eb53babc0` |
+| fulcio-intermediate | `v1/fulcio-intermediate.pem` | x509-pem | `97ee4ce723b365edb9df6b236da481d8eff4e2ead33207d452d295e2330eb091` | `82ec9c20ba63190aaea044b66743fd26c23480bd84ff462623f61fd92f400b05` |
 | rekor | `v1/rekor.pem` | spki-pem | `e5b443f022fdb510593a0c18899c42077bee11f0d534170042d366e3d66ca39d` | `04b682aa0bc91d0fc32614b803f13aabc04fdac31840d39e664794f9b1979e10` |
 
 Rekor `logId.keyId` (base64(sha256(DER SPKI))): `BLaCqgvJHQ/DJhS4A/E6q8BP2sMYQNOeZkeU+bGXnhA=`.

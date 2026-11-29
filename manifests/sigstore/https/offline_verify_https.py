@@ -297,8 +297,10 @@ def check_render() -> None:
         trust = [x for x in kinds.get("HTTPRoute", []) if x["metadata"]["name"] == "trust"][0]
         methods = P._route_methods(trust)
         paths = P._route_paths(trust)
-        record("RENDER_TRUST_METHOD_PATH", "PASS" if (sorted(methods) == ["GET", "HEAD"] and paths == ["/anchors/", "/anchors/"]) else "FAIL",
-               "trust route GET/HEAD /anchors/ only (methods=%s paths=%s)" % (methods, paths))
+        ok_m = sorted(set(methods)) == ["GET", "HEAD"]
+        ok_p = sorted(set(paths)) == ["/.well-known/trust-anchors/", "/anchors/"]
+        record("RENDER_TRUST_METHOD_PATH", "PASS" if (ok_m and ok_p) else "FAIL",
+               "trust route GET/HEAD /anchors/ + /.well-known/trust-anchors/ only (methods=%s paths=%s)" % (methods, paths))
 
         cm_anchors = [x for x in kinds.get("ConfigMap", []) if x["metadata"]["name"] == "trust-anchors"]
         has_cm = bool(cm_anchors)

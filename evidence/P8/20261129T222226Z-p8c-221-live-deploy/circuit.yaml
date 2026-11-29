@@ -43,9 +43,10 @@ circuit:
     duration: "720h"
     renewBefore: "168h"
 
-  # Видимость клиентов — согласованный внутренний сегмент (VLAN140 кластера).
-  # См. read-only inventory: MetalLB pool 172.30.140.110-119, nodes 172.30.140.101-103.
-  visibility: "172.30.140.0/24"
+  # Видимость клиентов — внутренний сегмент. Эмпирически (live): при MetalLB L2 +
+  # Calico клиент из узлов/под кластера приходит с source = pod-network
+  # (10.244.x.0, SNAT Calico), а НЕ 172.30.140.x. Поэтому сегмент = pod-network.
+  visibility: "10.244.0.0/16"
 
   # Способ определения адреса клиента: LB прозрачен по L4 (внутренний L2-маршрут).
   client_ip_detection:
@@ -58,5 +59,6 @@ circuit:
     - {name: "rekor.demo-pak.test",  type: A, target: "172.30.140.110", ttl: 300}
     - {name: "trust.demo-pak.test",  type: A, target: "172.30.140.110", ttl: 300}
 
-  # Статический сервер trust (nginx) — закреплён по digest (amd64 linux).
-  trust_image: "docker.io/library/nginx@sha256:62223d644fa234c3a1cc785ee14242ec47a77364226f1c811d2f669f96dc2ac8"
+  # Статический сервер trust (nginx unprivileged, порт 8080) — закреплён по digest
+  # (amd64 linux). non-root + readOnlyRootFilesystem, temp в emptyDir /tmp.
+  trust_image: "docker.io/nginxinc/nginx-unprivileged@sha256:28d91bdce70ad09025ea901458fdd149259d8e05982ade79d4ef2c0d9470eb48"

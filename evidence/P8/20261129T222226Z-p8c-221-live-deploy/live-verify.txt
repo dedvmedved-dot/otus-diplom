@@ -1,0 +1,36 @@
+=== LIVE VERIFICATION (2026-11-29, node-02 172.30.140.102) ===
+LB=172.30.140.110, CA=contour TLS CA (cert-manager ClusterIssuer sigstore-tls-ca)
+
+1. TLS (без -k, с --cacert contour CA):
+   fulcio.demo-pak.test -> issuer=O=aiopslab, CN=otus-diplom contour TLS CA, SAN=DNS:fulcio.demo-pak.test
+   rekor.demo-pak.test  -> cert-manager Certificate rekor-tls (READY=True)
+   trust.demo-pak.test  -> cert-manager Certificate trust-tls (READY=True)
+
+2. Fulcio readiness: GET /healthz -> {"status":"SERVING"}
+
+3. Rekor readiness: GET /api/v1/log -> valid log (rootHash, signedTreeHead); treeSize 0 -> 1 after test entry
+
+4. Trust anchors (3 источника, SHA-256 идентичны):
+   /anchors/v1/  ==  /.well-known/trust-anchors/v1/  ==  docs/architecture/trust-anchors/v1/
+   fulcio-root.pem          f38e7fe6c8e11b24300624ba9591a4c3a455bbf600ebf7ebb9f2f5144312068c
+   fulcio-intermediate.pem  97ee4ce723b365edb9df6b236da481d8eff4e2ead33207d452d295e2330eb091
+   rekor.pem                e5b443f022fdb510593a0c18899c42077bee11f0d534170042d366e3d66ca39d
+   manifest.json            57ecb4c852ead3fb08f1247063cfebc24eab5e7419fd4f2ac9d2448f67cfec31
+
+5. Visibility (SecurityPolicy default-deny + allow 10.244.0.0/16):
+   вне сегмента -> 403 rbac_access_denied (empirical: source 10.244.x.0, NOT 172.30.140.x)
+   в сегменте   -> 200 (fulcio/rekor/trust отвечают)
+   POST /anchors/ -> 404 route_not_found (только GET/HEAD)
+   GET /admin     -> 404 route_not_found (нет admin/БД/metrics)
+
+6. Test signature (cosign v3.1.3, SHA-256 4629c757b7618056f8ddd7e2625ae9fdd94c0372a65049520bc7d9df9efc7f71):
+   sign-blob (key) + tlog-upload -> Rekor treeSize 0->1 (запись принята)
+   verify-blob (key + trusted-root private Rekor) -> "Verified OK" (exit 0)
+
+7. Ограничения (не скрываются):
+   - Keyless выдача Fulcio: требует реальный OIDC-токен Forgejo Actions (issuer
+     https://git.aiopslab.online/api/actions); тест keyless НЕ выполнялся без токена.
+   - SAN-выдача (#184 review-187 п.1): Fulcio github-workflow выдаёт URI-SAN
+     https://github.com/<job_workflow_ref>, НЕ литерал repo:aiopslab/... — ARCHITECT DECISION.
+   - CT-free (#184 review-187 п.2): cosign keyless verify требует SCT, CT log не
+     развёрнут — ARCHITECT DECISION. Key-based verify (без SCT) — OK (см. п.6).

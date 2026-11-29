@@ -978,13 +978,19 @@ def render(circuit: dict, anchors_dir: str | Path | None = None,
             "matches": [{"path": {"type": "PathPrefix", "value": "/"}}],
             "backendRefs": [_backend_ref(svc[key], ns)],
         }]
-        # trust: ONLY static public files /anchors/ via GET/HEAD (#207 п.4); any
+        # trust: ONLY static public files via GET/HEAD (#207 п.4); any
         # other method or path does not match -> 404 (no admin/DB/metrics export).
+        # #220: вторичная публикация — тот же набор публичных байтов по
+        # /.well-known/trust-anchors/ (без расширения видимости: те же GET/HEAD).
         if key == "trust":
             rules = [{
                 "matches": [
                     {"path": {"type": "PathPrefix", "value": "/anchors/"}, "method": "GET"},
                     {"path": {"type": "PathPrefix", "value": "/anchors/"}, "method": "HEAD"},
+                    {"path": {"type": "PathPrefix", "value": "/.well-known/trust-anchors/"},
+                     "method": "GET"},
+                    {"path": {"type": "PathPrefix", "value": "/.well-known/trust-anchors/"},
+                     "method": "HEAD"},
                 ],
                 "backendRefs": [_backend_ref(svc[key], ns)],
             }]
@@ -1071,7 +1077,7 @@ def render(circuit: dict, anchors_dir: str | Path | None = None,
                 "metadata": {"labels": _labels({"app.kubernetes.io/name": "trust-anchors"})},
                 "spec": {
                     "securityContext": {"runAsNonRoot": True, "runAsUser": 65532,
-                                        "runAsGroup": 65532,
+                                        "runAsGroup": 65532, "fsGroup": 65532,
                                         "seccompProfile": {"type": "RuntimeDefault"}},
                     "containers": [{
                         "name": "trust",
@@ -1081,11 +1087,21 @@ def render(circuit: dict, anchors_dir: str | Path | None = None,
                         "securityContext": {"allowPrivilegeEscalation": False,
                                             "readOnlyRootFilesystem": True,
                                             "capabilities": {"drop": ["ALL"]}},
-                        "volumeMounts": [{"name": "anchors",
-                                          "mountPath": "/usr/share/nginx/html/anchors",
-                                          "readOnly": True}],
+                        "volumeMounts": [
+                            {"name": "anchors",
+                             "mountPath": "/usr/share/nginx/html/anchors",
+                             "readOnly": True},
+                            # #220: вторичная публикация — те же байты по
+                            # /.well-known/trust-anchors/ (тот же ConfigMap).
+                            {"name": "anchors",
+                             "mountPath": "/usr/share/nginx/html/.well-known/trust-anchors",
+                             "readOnly": True},
+                            # nginx (unprivileged) пишет pid/temp в /tmp; при
+                            # readOnlyRootFilesystem нужен writable emptyDir.
+                            {"name": "nginx-tmp", "mountPath": "/tmp"},
+                        ],
                     }],
-                    "volumes": [trust_volume],
+                    "volumes": [trust_volume, {"name": "nginx-tmp", "emptyDir": {}}],
                 },
             },
         },
@@ -1454,14 +1470,15 @@ def verify(circuit: dict, anchors_dir: str | Path | None = None,
         if key == "trust":
             paths = _route_paths(r)
             methods = _route_methods(r)
-            if paths != ["/anchors/", "/anchors/"]:
+            expect_paths = ["/anchors/", "/.well-known/trust-anchors/"]
+            if sorted(set(paths)) != sorted(expect_paths):
                 ok_route = False
-                detail.append("trust route paths %s != [/anchors/, /anchors/]" % paths)
-            if sorted(methods) != ["GET", "HEAD"]:
+                detail.append("trust route paths %s != %s" % (paths, expect_paths))
+            if sorted(set(methods)) != ["GET", "HEAD"]:
                 ok_route = False
                 detail.append("trust route methods %s != [GET, HEAD]" % methods)
     out.append(("routes", ok_route, "; ".join(detail) if detail
-                else "fulcio/rekor/trust -> Services; trust GET/HEAD /anchors/ only"))
+                else "fulcio/rekor/trust -> Services; trust GET/HEAD /anchors/ + /.well-known/trust-anchors/ only"))
 
     certs = {x["metadata"]["name"]: x for x in by_kind.get("Certificate", [])}
     ok_cert = True
