@@ -1,0 +1,40 @@
+{
+  "candidate": "unified-first-b",
+  "base_main_sha": "03a2af14027019803374bc4ed885af0fac8f29ee",
+  "candidate_branch": "engineer/165-first-b-san-pin",
+  "candidate_head_sha": "eefe3c28323d4621a6ad273a622b07406596ff56",
+  "candidate_pr": 167,
+  "merge_base": "53dcd7fc91e53979df687f43578bd75e0ff9c9cc",
+  "consolidated_reviews": ["#165", "#169", "#171", "#173", "#175", "#177", "#179"],
+  "pins": {
+    "source_sha": "4c09d6b4a85e2d021516244988f48b92eade7acf",
+    "tools_sha": "365464c39e9244414a01ce9dd8d1beefd6cadf46",
+    "source_tree_sha256": "e273368f01ef242d1fe267647d0c8c1c18f84cfc52e99f9d3974a51bccc13e01",
+    "policy_repository": "aiopslab/otus-diplom",
+    "policy_ref": "refs/heads/main",
+    "workflow_blob_git": "100eca2bb34041064d2539e7c5eeeb2ee66840b0",
+    "workflow_sha256": "77451220f6f2e52d912f34e6598fab45631099decbcd22cb6852c61b4edbb9a4",
+    "policy_workflow_sha_secret": "OUT_OF_BAND (repo secret POLICY_WORKFLOW_SHA, to be set to workflow_blob_git)"
+  },
+  "identity": {
+    "workflow_identity_san": "repo:aiopslab/otus-diplom:ref:refs/heads/main",
+    "oidc_audience": "sigstore",
+    "oidc_issuer": "https://git.aiopslab.online/api/actions",
+    "image": "git.aiopslab.online/aiopslab/otus-diplom-portal",
+    "registry": "git.aiopslab.online"
+  },
+  "unresolved_placeholders_before_first_run": {
+    "FORGEJO_CHECKOUT_SHA": "11bd71901bbe5b1630ceea73d27597364c9af683 (actions/checkout v4.2.2, pins.lock.json)",
+    "PRIVATE_FULCIO_URL": "OWNER_SUPPLIED",
+    "PRIVATE_REKOR_URL": "OWNER_SUPPLIED",
+    "PRIVATE_TRUST_ROOT_SHA256": "OWNER_SUPPLIED (sha256 of trusted-root bundle)",
+    "PRIVATE_SIGNING_CONFIG_SHA256": "OWNER_SUPPLIED (sha256 of signing_config.v0.2 JSON)"
+  },
+  "admissibility": {
+    "keyless": "FAIL_CLOSED (oidc_trust_confirmed=false; issuance requires private Fulcio OIDC identity provider for Forgejo sub)",
+    "san_issuance": "ARCHITECT_DECISION_REQUIRED (Fulcio v1.10.2 github-workflow provider issues GitHub SAN, not Forgejo sub — review #189)",
+    "ct": "ARCHITECT_DECISION_REQUIRED (keyless verify requires one SCT, IgnoreSCT=false; no bypass flags — review #189)"
+  },
+  "verified_at_utc": "2026-11-29T23:37:39Z",
+  "forgejo_version": "15.0.11+gitea-1.22.0"
+}
