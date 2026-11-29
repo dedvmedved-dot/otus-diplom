@@ -1,0 +1,48 @@
+Негативные тесты HTTPS-маршрута и публикации якорей (офлайн, fixture-входы).
+
+Каждый кейс проверяется offline_verify.py на текущем HEAD; ожидание — отказ
+(ненулевой код / специфичная причина). Успешный render НЕ выдаётся за
+развёртывание.
+
+1. PLAN_EMPTY / контур не задан
+   Вход: profile.contour.zone = "".
+   Ожидание: render.py --plan rc=2, причина «contour: contour.zone пуст».
+   Факт: PASS (rc=2, точная причина).
+
+2. PLAN_EMPTY / DNS-цель не задана
+   Вход: dns.records[0].target = "".
+   Ожидание: render.py --plan rc=2, причина «dns: target … пуст».
+   Факт: PASS (rc=2, точная причина).
+
+3. PLAN_EMPTY / issuer не задан
+   Вход: tls.issuer.name = "".
+   Ожидание: render.py --plan rc=2, причина «issuer … не задан» (нет
+   самоподписанного обхода).
+   Факт: PASS (rc=2, точная причина).
+
+4. PLAN_CONFLICT / конфликт с существующим ресурсом
+   Вход: --context с существующим Gateway sigstore-gateway (listener hostname
+   «evil.sigstore.demo-pak.test», отличный от ожидаемых).
+   Ожидание: render.py --plan --context rc=3, причина «conflict».
+   Факт: PASS (rc=3).
+
+5. FOREIGN_CA / чужой CA
+   Вход: отрендеренный Certificate с issuerRef.name = «evil-ca».
+   Ожидание: сверка issuerRef с разрешённым issuer (profile.tls.issuer.name)
+   даёт отказ.
+   Факт: PASS («evil-ca» != «pak-ca» -> отказ).
+
+6. MODIFIED_ANCHOR / изменённый якорь
+   Вход: подмена одного байта в anchors/v1/fulcio-root.pem.
+   Ожидание: проверка манифеста (sha256 файла + DER-отпечаток) даёт ненулевой
+   код / sha mismatch.
+   Факт: PASS (sha256(file) mismatch).
+
+7. ROLLBACK / общие ресурсы не удаляются
+   Вход: bash rollback.sh --plan.
+   Ожидание: план трогает только собственные ресурсы; namespace sigstore,
+   GatewayClass eg, Services fulcio/rekor и Secret'ы bootstrap — skip.
+   Факт: PASS.
+
+Все входы маркированы offline (fixture-профиль/сгенерированные якоря в temp);
+реальные корни/ключи/контур не используются.

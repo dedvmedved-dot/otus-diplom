@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://git.aiopslab.online/aiopslab/otus-diplom/manifests/sigstore-https-trust/anchors/manifest.schema.json",
+  "title": "Private Sigstore public anchor manifest (/anchors/<version>/manifest.json)",
+  "description": "Immutable manifest of the public trust anchors published by the trust server. Each entry carries the file SHA-256 AND, separately, the SHA-256 fingerprint of the DER certificate or DER SubjectPublicKeyInfo (never taken from a TLS handshake, never from public Sigstore).",
+  "type": "object",
+  "required": ["version", "anchors"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "type": "string",
+      "pattern": "^v[0-9]+$",
+      "description": "Anchor set version (matches the /anchors/<version>/ directory name)."
+    },
+    "anchors": {
+      "type": "array",
+      "minItems": 3,
+      "items": {
+        "type": "object",
+        "required": ["role", "name", "format", "sha256", "fingerprint"],
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": ["fulcio-root-ca", "fulcio-intermediate-ca", "rekor-public-key"]
+          },
+          "name": { "type": "string", "pattern": "^[A-Za-z0-9._-]+$" },
+          "format": {
+            "type": "string",
+            "enum": ["x509-pem", "spki-pem"]
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "SHA-256 of the file bytes."
+          },
+          "fingerprint": {
+            "type": "object",
+            "required": ["algorithm", "encoding", "value"],
+            "additionalProperties": false,
+            "properties": {
+              "algorithm": { "const": "sha256" },
+              "encoding": {
+                "type": "string",
+                "enum": ["der-certificate", "der-spki"]
+              },
+              "value": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$",
+                "description": "SHA-256 of the DER certificate (x509) or DER SubjectPublicKeyInfo (spki)."
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

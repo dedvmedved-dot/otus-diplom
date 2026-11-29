@@ -1,0 +1,12 @@
+{
+  "source": {
+    "id": "",
+    "version": "",
+    "pinned_root_fingerprint": ""
+  },
+  "anchors": [
+    { "role": "fulcio-root-ca", "fingerprint_sha256_der": "" },
+    { "role": "fulcio-intermediate-ca", "fingerprint_sha256_der": "" },
+    { "role": "rekor-public-key", "fingerprint_sha256_der": "" }
+  ]
+}

@@ -1,0 +1,13 @@
+[PASS] PROFILE: meta.state=blocked, все секции на месте
+[PASS] RENDER: 5 файлов / 10 ресурсов отрендерены (fixture offline)
+[PASS] RENDER_STRUCT: Gateway/HTTPRoute/Certificate/DNS/trust — по контракту
+[PASS] ROUTES: точная маршрутизация по имени; unknown host без backend
+[PASS] FOREIGN_CA: чужой CA (evil-ca) != разрешённый issuer (pak-ca) -> отказ
+[PASS] PLAN_EMPTY: пустой контур/DNS/issuer -> plan STOP (rc=2) с точной причиной
+[PASS] PLAN_CONFLICT: конфликтующий Gateway -> plan STOP (rc=3)
+[PASS] ANCHORS_MANIFEST: manifest.schema.json + sha256(file) + DER/SHA-256 отпечатки сходятся
+[PASS] MODIFIED_ANCHOR: изменение одного файла якоря ломает проверку (sha mismatch)
+[PASS] ROLLBACK: откат трогает только собственные ресурсы; общие — skip
+[PASS] SECRET_SCAN: нет PEM/приватных ключей/JWT/token
+
+OFFLINE_PACKAGE_VERIFICATION = PASS (HTTPS route + trust anchors, static wiring; live BLOCKED)

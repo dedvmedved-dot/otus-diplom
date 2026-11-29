@@ -1,0 +1,18 @@
+=== render.py --plan (committed BLOCKED profile) ===
+STOP: dns: target для fulcio не задан — DNS-цель пуста (STOP)
+STOP: dns: target для rekor не задан — DNS-цель пуста (STOP)
+STOP: dns: target для trust не задан — DNS-цель пуста (STOP)
+STOP: issuer: tls.issuer.name пуст — разрешённый issuer не задан (STOP)
+rc=2
+
+=== render.py --plan (offline fixture: contour/issuer/DNS filled) ===
+rendered -> /tmp/fix-rendered (5 manifests)
+plan: OK — 5 manifests, no empty inputs, no conflicts
+  certificates.yaml
+  dns-records.yaml
+  gateway.yaml
+  httproutes.yaml
+  trust-server.yaml
+
+
+rc= 0

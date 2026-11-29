@@ -1,0 +1,80 @@
+# ============================================================================
+# profile.yaml — идемпотентный профиль конфигурации HTTPS-маршрута и публикации
+# якорей private Sigstore (наряд #200 / задача #201, спецификация
+# docs/architecture/P8C_HTTPS_TRUST_200.md).
+#
+# Роль: engineer. ТОЛЬКО параметры. БЕЗ значений секретов, приватных ключей,
+# kubeconfig, JWT, дампов Secret. Применение к кластеру — BLOCKED до
+# подтверждения контура владельцем (Единственный вход владельца, #162 / PR #198)
+# и решения архитектора. `meta.state` фиксирует это: render.py apply
+# отказывается при state != confirmed.
+# ============================================================================
+meta:
+  version: 1
+  # blocked | confirmed. Пока владелец не подтвердил контур и ответственного за
+  # жизненный цикл TLS, state=blocked. plan/verify работают на ПРЕДЛАГАЕМЫХ
+  # значениях (для показа diff и офлайн-проверки), НЕ применяя их.
+  state: blocked
+
+# --- Контур (подтверждается владельцем) -------------------------------------
+contour:
+  # Суффикс FQDN. ПРЕДЛАГАЕМОЕ значение (согласованная зона demo-pak.test,
+  # ADR-005/010); пустая строка => plan STOP («контур не задан»).
+  zone: "sigstore.demo-pak.test"
+  # Единый namespace контура private Sigstore (действующее развёртывание, PR #184).
+  namespace: "sigstore"
+
+# --- Штатный ingress/gateway (Envoy Gateway, P6C) ---------------------------
+gateway:
+  # GatewayClass из manifests/envoy-gateway/p6c-gatewayclass.yaml.
+  className: "eg"
+  name: "sigstore-gateway"
+  # ТОЛЬКО HTTPS. HTTP-листенер не создаётся (HTTP отключён/не выдаёт данные).
+  port: 443
+  listenerPrefix: "https"
+
+# --- DNS (согласованная зона demo-pak.test, авторитетный BIND9 172.30.143.10) --
+dns:
+  zone: "demo-pak.test"
+  ttl: 300
+  # Имена fulcio / rekor / trust адресуют разрешённый ingress (A/AAAA/CNAME по
+  # типу адреса входа). target пуст => plan STOP («DNS-цель не задана»); значение
+  # берётся из ответа владельца, не вычисляется из доступа.
+  records:
+    - name: "fulcio"
+      type: "A"
+      target: ""
+    - name: "rekor"
+      type: "A"
+      target: ""
+    - name: "trust"
+      type: "A"
+      target: ""
+
+# --- TLS (штатная автоматическая выдача/продление через cert-manager) ------
+tls:
+  # РАЗРЕШЁННЫЙ issuer из ответа владельца. Пусто => plan STOP («issuer не задан»);
+  # самоподписанный обход запрещён. НЕ использовать TLS CA как Fulcio CA
+  # (Fulcio CA — отдельный корень из manifests/sigstore/bootstrap.md).
+  issuer:
+    name: ""
+    kind: "Issuer"
+    group: "cert-manager.io"
+  secretName: "sigstore-tls"
+  duration: "720h"
+  renewBefore: "168h"
+
+# --- Сервисы действующего развёртывания (имена/порты из PR #184) -----------
+services:
+  # Service port 80 -> targetPort 5555 (fulcio) / 3000 (rekor) в пакете sigstore.
+  fulcio: { name: "fulcio", port: 80 }
+  rekor:   { name: "rekor",   port: 80 }
+  trust:   { name: "trust",   port: 80 }   # статический публикатор якорей
+
+# --- Публикатор якорей (trust): только статические публичные файлы ----------
+trust:
+  anchorsPath: "/anchors"
+  methods: ["GET", "HEAD"]      # только GET/HEAD
+  # nginx 1.27.4-alpine, digest по манифесту linux/amd64 (проверено через
+  # Docker Registry v2). Источник тега: nginx:1.27.4-alpine.
+  image: "docker.io/library/nginx@sha256:a71e0884a7f1192ecf5decf062b67d46b54ad63f0cc1b8aa7e705f739a97c2fc"

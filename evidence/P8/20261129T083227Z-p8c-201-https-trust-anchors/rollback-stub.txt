@@ -1,0 +1,13 @@
+# rollback: restore own resources to saved good version (/nonexistent-snap)
+# no snapshot /nonexistent-snap/all.yaml — nothing to restore (residue removal only)
+kubectl -n sigstore delete gateway.networking.k8s.io/gateway sigstore-gateway --ignore-not-found
+kubectl -n sigstore delete gateway.networking.k8s.io/httproute fulcio --ignore-not-found
+kubectl -n sigstore delete gateway.networking.k8s.io/httproute rekor --ignore-not-found
+kubectl -n sigstore delete gateway.networking.k8s.io/httproute trust --ignore-not-found
+kubectl -n sigstore delete cert-manager.io/certificate sigstore-tls --ignore-not-found
+kubectl -n sigstore delete apps/v1/deployment trust --ignore-not-found
+kubectl -n sigstore delete v1/service trust --ignore-not-found
+kubectl -n sigstore delete v1/configmap trust-anchors --ignore-not-found
+kubectl -n sigstore delete v1/configmap trust-nginx-conf --ignore-not-found
+# guard: shared resources are NEVER deleted by this rollback
+# done
