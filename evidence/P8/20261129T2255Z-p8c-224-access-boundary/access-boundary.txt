@@ -1,0 +1,87 @@
+# ACCESS BOUNDARY PROTOCOL (anonymized) — #224 / #223 rework
+
+Политика НЕ изменялась. Источники обезличены (реальные внутренние адреса
+приведены как факт границы; никаких credentials/имён/токенов нет).
+
+## Контур (target/listener, фактические значения)
+
+- target: `trust.demo-pak.test` / `fulcio.demo-pak.test` / `rekor.demo-pak.test`
+  → MetalLB LB `172.30.140.110:443` (VLAN140).
+- listener (Envoy): `downstream_local_address = 10.244.190.59:10443`
+  (pod Envoy Gateway, ns `envoy-gateway-system`, Gateway `sigstore-gateway`).
+- SecurityPolicy `sigstore-client-visibility` (ns `sigstore`):
+  defaultAction=Deny; allow `10.244.0.0/16`.
+- ClientTrafficPolicy `sigstore-client-ip`: directSourceIP.
+
+## Пара наблюдений на одной политике (one-shot, 2026-11-29T22:50:1xZ)
+
+Каждая строка — фактическая запись Envoy access log
+(`downstream_remote_address` = источник ПОСЛЕ SNAT, `response_code`,
+`response_code_details`).
+
+### 1. Разрешённый клиент (node-02, реальный источник 172.30.140.102)
+
+```
+start_time:              2026-11-29T22:50:11.523Z
+requested_server_name:   trust.demo-pak.test
+method/path:             GET /anchors/v1/manifest.json
+downstream_remote_address: 10.244.184.0:19139   (после SNAT, pod-net)
+downstream_local_address:  10.244.190.59:10443  (listener)
+x-forwarded-for:         10.244.184.0
+response_code:           200
+response_code_details:   via_upstream
+upstream_host:           10.244.190.60:8080
+```
+source 10.244.184.0 ∈ allow CIDR 10.244.0.0/16 → 200.
+
+### 2. Разрешённый клиент (node-03, реальный источник 172.30.140.103)
+
+```
+downstream_remote_address: 10.244.254.64:45784  (после SNAT, pod-net)
+response_code:             200
+response_code_details:     via_upstream
+```
+source 10.244.254.64 ∈ allow CIDR → 200.
+
+### 3. Запрещённый клиент (mgmt 192.168.194.38)
+
+```
+start_time:              2026-11-29T22:50:12.499Z
+requested_server_name:   trust.demo-pak.test
+method/path:             GET /anchors/v1/manifest.json
+downstream_remote_address: 192.168.194.38:28338   (после SNAT — не изменился)
+downstream_local_address:  10.244.190.59:10443
+x-forwarded-for:         192.168.194.38
+response_code:           403
+response_code_details:   rbac_access_denied_matched_policy[DENY]
+```
+source 192.168.194.38 ∉ allow CIDR → 403 (причина отказа: RBAC policy DENY).
+
+## Маскировка внешнего клиента под разрешённый CIDR — НЕ проходит
+
+Запрещённый клиент (mgmt) со спуфленным `X-Forwarded-For: 10.244.190.1`:
+
+```
+start_time:              2026-11-29T22:50:12.527Z
+downstream_remote_address: 192.168.194.38:64711   (L3-источник не изменился)
+x-forwarded-for:         "10.244.190.1,192.168.194.38"  (XFF НЕ влияет)
+response_code:           403
+response_code_details:   rbac_access_denied_matched_policy[DENY]
+```
+
+Результат: 403 сохранён. Envoy авторизует по `directSourceIP`
+(192.168.194.38), XFF в правило не попадает. **FAIL (маскировка удалась) НЕ
+зафиксирован — граница держится.** Прод не менялся.
+
+## Негативные наблюдения прочих сегментов (дополнительно)
+
+- node-02/03 mgmt-интерфейсы (192.168.194.40/.39) → LB: timeout/refused
+  (mgmt-сегмент не маршрутизируется к 172.30.140.110 иначе как hairpin).
+- node-02 S3 (172.30.143.x) и VLAN141 (172.30.141.x) → LB: refused (L2 не
+  дотягиваются до VLAN140 LB).
+- edge-хост (внешний) → 172.30.140.110:443: timeout (VLAN140 не достижим с
+  edge) — дополнительная сетевая граница, вне scope наряда.
+
+Вывод: на одной неизменённой политике есть устойчивая пара 200 (источник в
+10.244.0.0/16 после SNAT) и 403 (источник вне CIDR), а маскировка под
+разрешённый CIDR заголовком XFF не проходит.

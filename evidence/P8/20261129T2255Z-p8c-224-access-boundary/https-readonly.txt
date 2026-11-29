@@ -1,0 +1,90 @@
+# HTTPS READ-ONLY PROTOCOL (CA контура, без -k) — #224 / #223 rework
+
+Снято с разрешённого клиента node-02 (реальный источник 172.30.140.102,
+после SNAT 10.244.184.0 ∈ allow CIDR), 2026-11-29T22:48:12Z → 22:48:13Z.
+CA контура: `O=aiopslab, CN=otus-diplom contour TLS CA`,
+SHA-256 `3D:4E:C7:E0:53:38:5C:18:05:35:C3:9B:EA:2D:DB:DC:24:E0:DE:7B:9A:56:E3:68:4E:C6:A5:E0:8C:B7:96:DF`.
+Все запросы — `--cacert <CA>` (БЕЗ `-k`). Credentials не используются,
+записи Rekor НЕ создаются (только GET/HEAD).
+
+## 1. TLS-верификация (ssl_verify_result=0 на всех хостах)
+
+```
+fulcio.demo-pak.test/healthz              -> verify_ok http=200 tls=0
+rekor.demo-pak.test/api/v1/log            -> verify_ok http=200 tls=0
+trust.demo-pak.test/anchors/v1/manifest.json -> verify_ok http=200 tls=0
+```
+
+## 2. GET четырёх файлов + SHA-256 (оба префикса идентичны)
+
+```
+fulcio-root.pem
+  /anchors/v1/                    size=745  sha256=f38e7fe6c8e11b24300624ba9591a4c3a455bbf600ebf7ebb9f2f5144312068c
+  /.well-known/trust-anchors/v1/  size=745  sha256=f38e7fe6c8e11b24300624ba9591a4c3a455bbf600ebf7ebb9f2f5144312068c
+
+fulcio-intermediate.pem
+  /anchors/v1/                    size=782  sha256=97ee4ce723b365edb9df6b236da481d8eff4e2ead33207d452d295e2330eb091
+  /.well-known/trust-anchors/v1/  size=782  sha256=97ee4ce723b365edb9df6b236da481d8eff4e2ead33207d452d295e2330eb091
+
+rekor.pem
+  /anchors/v1/                    size=178  sha256=e5b443f022fdb510593a0c18899c42077bee11f0d534170042d366e3d66ca39d
+  /.well-known/trust-anchors/v1/  size=178  sha256=e5b443f022fdb510593a0c18899c42077bee11f0d534170042d366e3d66ca39d
+
+manifest.json
+  /anchors/v1/                    size=1157 sha256=57ecb4c852ead3fb08f1247063cfebc24eab5e7419fd4f2ac9d2448f67cfec31
+  /.well-known/trust-anchors/v1/  size=1157 sha256=57ecb4c852ead3fb08f1247063cfebc24eab5e7419fd4f2ac9d2448f67cfec31
+```
+
+Совпадают с закоммиченными `docs/architecture/trust-anchors/v1/`
+(commit `10844ea63932f5c3085307e67eb9f93e397d1420`).
+
+## 3. Fulcio healthz
+
+```
+GET /healthz -> {"status":"SERVING"}   http=200
+```
+
+## 4. Rekor публичные поля ответа (GET /api/v1/log)
+
+```
+keys: inactiveShards, rootHash, signedTreeHead, treeID, treeSize
+  rootHash:      f26b6114370aba8d009a890132ba682276d6a5d4a792056a62e9f2c1e794d1fd
+  treeID:        2285622714593126149
+  treeSize:      1
+  signedTreeHead: <present>
+  inactiveShards: None
+```
+`treeSize=1` — от тестовой подписи #221 (key-based); в этом наряде запись не
+создавалась.
+
+## 5. GET/HEAD на обоих префиксах (все 200)
+
+```
+GET  /anchors/v1/manifest.json                    = 200 ; HEAD = 200
+GET  /anchors/v1/fulcio-root.pem                  = 200 ; HEAD = 200
+GET  /.well-known/trust-anchors/v1/manifest.json  = 200 ; HEAD = 200
+GET  /.well-known/trust-anchors/v1/rekor.pem      = 200 ; HEAD = 200
+```
+
+## 6. Отрицательные проверки методов/путей
+
+```
+POST   /anchors/v1/manifest.json = 404 (route_not_found)
+PUT    /anchors/v1/manifest.json = 404
+DELETE /anchors/v1/manifest.json = 404
+PATCH  /anchors/v1/manifest.json = 404
+GET /admin        = 404
+GET /admin/       = 404
+GET /metrics      = 404
+GET /api          = 404
+GET /anchors      = 301 (redirect на /anchors/, без утечки)
+GET /anchors/v1/../secret = 404
+GET /anchors/v1/  = 403 (nginx autoindex off, read-only)
+GET /../../etc/passwd = 404
+GET fulcio /api/v1/rootCert = 200 (публичный root CA, часть trust anchors)
+HEAD rekor /api/v1/log = 405 (method not allowed)
+```
+
+Вывод: публичное read-only множество ограничено GET/HEAD четырьмя файлами и
+`/healthz`; прочие методы/пути закрыты (404/405/403). Записей Rekor и
+credentials в протоколе нет.
