@@ -41,12 +41,17 @@ issuerRef, политика доступа/продления, видимост�
   `fulcio.<contour>` -> Service `fulcio`, `rekor.<contour>` -> Service `rekor`,
   `trust.<contour>` -> Service `trust` (только `/anchors/`).
 - `trust` отдаёт ТОЛЬКО статические публичные файлы через GET/HEAD; метод-запрет
-  на сервере (nginx: не-GET/HEAD -> 405), маршрут ограничен префиксом `/anchors/`.
+  на сервере (nginx: не-GET/HEAD -> 405), HTTPRoute `matches` явно задаёт
+  `method: GET` + `method: HEAD`, маршрут ограничен префиксом `/anchors/`.
 - НЕ экспортируются Trillian, БД, метрики, административные сервисы (в маршруте
   их нет; NetworkPolicy закрывает ingress).
 - Неизвестный host НЕ попадает в backend: у Gateway listeners задан точный
   `hostname`, HTTP-route без совпадения hostname не матчится.
 - HTTP **отключён**: у Gateway ТОЛЬКО HTTPS-слушатели (порт 443), порта 80 нет.
+- Видимость клиентов ограничена согласованным сегментом (`circuit.visibility`,
+  валидный CIDR) через Envoy Gateway `SecurityPolicy` (ipBlock) на Gateway; backend
+  `namespace` сервиса учитывается (cross-namespace -> `namespace` в backendRef +
+  ReferenceGrant).
 
 ## TLS (п.3)
 
@@ -95,24 +100,35 @@ issuerRef, политика доступа/продления, видимост�
 | `anchors[].derSha256Fingerprint` | SHA-256 DER сертификата / DER-SPKI ключа |
 | `revoked` | отпечатки/роли, отозванные — публиковать ЗАПРЕЩЕНО |
 | `overlapWith` | версии, остающиеся валидными при ротации |
-| `independentSource` | id/version/pinnedRootFingerprint независимого источника |
+| `independentSource` | id/version независимого источника (документация; отпечатки — в ОТДЕЛЬНОЙ доверенной записи, не в манифесте) |
 
 Правила:
 - Указатель `current.json` обновляется ТОЛЬКО после проверки ПОЛНОГО набора
   (все SHA-256 + DER-отпечатки + независимый источник + цепочка root->intermediate).
 - При ротации публикуется новая версия с `overlapWith` на прежнюю; возврат к
   версии с отозванными ключами ЗАПРЕЩЁН (валидатор отказывает).
+- Публикуются только файлы, перечисленные в `anchors` манифеста (+ `manifest.json`
+  и `current.json`), по allowlist имён (`fulcio-root.pem` / `fulcio-intermediate.pem`
+  / `rekor.pem`); ConfigMap использует ПЛОСКИЕ ключи (без `/`) и `items`-проекцию
+  томов. Приватные ключи / чужие блоки PEM отклоняются.
+- Возврат к отозванному ключу по доверенной истории идентификаторов запрещён:
+  отпечатки текущей версии сверяются с историей `revoked` всех опубликованных
+  версий.
 
 ## Независимый канал (п.5)
 
 Ожидаемые отпечатки берутся из исходного доверенного реестра ключей или
 проверенных метаданных private TUF, со сверкой подписей от **ранее закреплённого**
-корня. Фиксируются: id источника, версия, подтверждённые отпечатки — в защищённой
-записи (манифест `independentSource` + внеполосная запись), доступной коннектору
-независимо от `trust`-ingress. Копия хеша скачанного PEM на другой странице НЕ
-является подтверждением. Нет предварительно доверенного источника — **BLOCKED**
-(валидатор: `pinnedRootFingerprint` обязателен, иначе STOP; доверие при первом
-обращении НЕ устанавливается).
+корня. Это ОТДЕЛЬНАЯ доверенная запись `trusted record` (mediaType
+`application/vnd.otus-diplom.sigstore-trusted-record+json;version=1`), передаваемая
+в `profile.py verify --independent trusted.json` и привязывающая ВСЕ роли
+(`fulcio-root` / `fulcio-intermediate` / `rekor`), версию и DER-отпечатки.
+Манифест якорей несёт только `independentSource.id/version` (документация) —
+отпечатки НЕ берутся из проверяемого манифеста (эталон отделён от проверяемого
+артефакта). Запись доступна коннектору независимо от `trust`-ingress. Копия хеша
+скачанного PEM на другой странице НЕ является подтверждением. Нет предварительно
+доверенного источника — **BLOCKED**: `verify` без `--independent` возвращает
+ненулевой код (доверие при первом обращении НЕ устанавливается).
 
 ## Последовательность plan → apply → verify → rollback
 
@@ -125,6 +141,7 @@ issuerRef, политика доступа/продления, видимост�
 python3 manifests/sigstore/https/profile.py plan \
   --circuit circuit.yaml \
   --anchors-dir anchors/ \
+  --independent trusted.json \
   --inventory inventory.yaml
 ```
 
@@ -135,9 +152,9 @@ python3 manifests/sigstore/https/profile.py plan \
 
 ```sh
 python3 manifests/sigstore/https/profile.py render \
-  --circuit circuit.yaml --anchors-dir anchors/ --out rendered.yaml
+  --circuit circuit.yaml --anchors-dir anchors/ --independent trusted.json --out rendered.yaml
 python3 manifests/sigstore/https/profile.py verify \
-  --circuit circuit.yaml --anchors-dir anchors/
+  --circuit circuit.yaml --anchors-dir anchors/ --independent trusted.json
 ```
 
 `render` НЕ является развёртыванием; `verify` fail-closed (ненулевой код при
@@ -172,15 +189,27 @@ kubectl delete -f rendered.yaml          # только объекты этог�
 
 ## Офлайн-проверки (воспроизводимые)
 
-`python3 manifests/sigstore/https/offline_verify_https.py` (без сети/кластера):
+`python3 manifests/sigstore/https/offline_verify_https.py` (без сети/кластера),
+прогоняет профиль ЧЕРЕЗ публичный CLI (render/plan/verify) и проверяет ГОТОВЫЙ
+набор манифестов, а не только функции валидатора:
 
-- `CIRCUIT_VALID` / `CIRCUIT_UNSET` — подтверждённый контур проходит; плейсхолдер
-  даёт STOP (fail-closed).
-- `RENDER_*` — Gateway 3×HTTPS (без HTTP), 3 HTTPRoute, 3 Certificate, trust
-  только `/anchors/`.
-- `PLAN_*` — CREATE на пустом inventory; идемпотентность; STOP на чужом hostname.
-- `ANCHORS_*` — позитив; чужой CA (несовпадение pinned root) -> STOP; изменённый
-  якорь (SHA-256 mismatch) -> STOP; отозванный ключ -> STOP.
+- `CIRCUIT_*` — подтверждённый контур проходит; плейсхолдер, невалидный CIDR
+  видимости, не cert-manager issuer -> STOP (fail-closed).
+- `RENDER_*` — Gateway 3×HTTPS (без HTTP) с точным hostname; 3 HTTPRoute;
+  3 Certificate; trust GET/HEAD `/anchors/` только; ConfigMap с ПЛОСКИМИ ключами
+  (без `/`); volume с `items`-проекцией; trust Service port из circuit;
+  SecurityPolicy ограничивает видимость CIDR; managed-by label на всех объектах.
+- `PLAN_*` — CREATE на пустом inventory; идемпотентность; STOP на чужом hostname;
+  STOP на чужом владении (тот же identity без managed-by); STOP на чужом контуре.
+- `ANCHORS_*` — позитив + trusted record; чужой CA/чужой Rekor SPKI -> STOP;
+  изменённый якорь -> STOP; отозванный ключ -> STOP; приватный ключ -> STOP;
+  не-allowlist имя файла -> STOP; сломанный overlap -> STOP; возврат к
+  отозванному отпечатку -> STOP.
+- `CLI_*` — `profile.py render/plan/verify` по subprocess; `verify` без
+  `--independent` -> ненулевой код; render по изменённому якорю -> STOP.
+- `NEG_*` — неизвестный host (нет catch-all), лишние методы (нет POST/PUT/DELETE),
+  непубличные endpoints (нет admin/БД/metrics/trillian), cross-namespace backend.
+- `TLS_VS_FULCIO_SEPARATED` — TLS issuer (cert-manager) отделён от Fulcio CA.
 - `SECRET_SCAN` — PEM/JWT/token отсутствуют.
 
 Тестовые входы маркированы offline (фикстуры `offline.test`). Это НЕ live evidence.
