@@ -5,3 +5,9 @@
 Результат — `failure`, 20:59:23–20:59:24 UTC. Без выписки именно этого запуска не установлены шаг отказа, наличие каждой переменной, факт и результат HTTP-запроса и получение claims. Длительность и лог run 70 не заменяют этих данных. Runtime-гипотеза #139 о появлении переменных после правки в PR #140 не подтверждена и не опровергнута.
 
 Следующий шаг — оператору прочитать существующий job `diagnostic` и передать в #144 только название упавшего шага, наблюдаемые маркеры наличия каждой переменной, числовой HTTP-статус (если записан) и краткую обезличенную ошибку. Ненаблюдаемое обозначать `UNKNOWN`, а не `ENV_MISSING`. Не публиковать лог целиком, значения env, URL, JWT, payload, заголовки и секреты. До классификации не менять workflow, конфигурацию сервера или права, не запускать повторно, не сливать PR и не выпускать B.
+# Итог после выписки оператора — #144 закрыта по результату review
+
+[Выписка task 224](https://git.aiopslab.online/aiopslab/otus-diplom/issues/144#issuecomment-12142): `diagnostic` → `Print run context`, exit 1, `ENV_MISSING ACTIONS_ID_TOKEN_REQUEST_URL`. Проверка остановилась на URL. Для `ACTIONS_ID_TOKEN_REQUEST_TOKEN` — `UNKNOWN`; до запроса не дошло, `OIDC_REQUEST_HTTP_STATUS` и claims не наблюдались. Одной правки workflow в #140 оказалось недостаточно на runner v6.1.0. Run 71 не даёт допуска к выпуску B (NOT_READY).
+
+На момент первого review было три запуска, на момент закрытия — четыре. [Run 72](https://git.aiopslab.online/aiopslab/otus-diplom/actions/runs/4) на том же SHA — отдельный dispatch после обновления runner с [новым допуском владельца](https://git.aiopslab.online/aiopslab/otus-diplom/issues/148#issuecomment-12364), не rerun по #141. Следующий шаг уже выполнен в #146/#148 и проверен в [#153](https://git.aiopslab.online/aiopslab/otus-diplom/issues/153). По #144 — STOP, без новых запусков или изменений конфигурации.
+
