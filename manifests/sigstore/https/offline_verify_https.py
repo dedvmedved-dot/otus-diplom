@@ -803,6 +803,25 @@ def _noncanonical_pem(pem: bytes) -> bytes:
     return _pem_wrap(bytes(b64), label)
 
 
+def _der_longform_small(der: bytes) -> bytes:
+    """Re-encode a SHORT-form top-level length as a NON-MINIMAL long form
+    (0x81 <len>) — the value fits in short form, so the long form is non-canonical.
+    The rest of the DER (and thus the base64 payload) stays otherwise canonical."""
+    assert len(der) >= 2 and der[0] == 0x30 and der[1] < 0x80, \
+        "expected top-level SEQUENCE with short-form length"
+    return bytes([0x30, 0x81, der[1]]) + der[2:]
+
+
+def _der_extra_length_octet(der: bytes) -> bytes:
+    """Re-encode a LONG-form top-level length with an EXTRA leading zero octet
+    (non-minimal NUMBER of length octets). The rest stays otherwise canonical."""
+    assert len(der) >= 3 and der[0] == 0x30 and der[1] >= 0x80, \
+        "expected top-level SEQUENCE with long-form length"
+    nbytes = der[1] & 0x7F
+    octets = der[2:2 + nbytes]
+    return bytes([0x30, 0x80 | (nbytes + 1), 0x00]) + octets + der[2 + nbytes:]
+
+
 def check_rework_215() -> None:
     """Regression tests for review #215 rework (#216): independent trust of EVERY
     published (incl. overlap) version by version+role, revocation by role across the
@@ -956,6 +975,118 @@ def check_rework_215() -> None:
                "Service type=LoadBalancer drift -> change reported (not 'no changes')")
 
 
+def check_rework_219() -> None:
+    """Regression tests for review #219 (reopen #216): structure validation of
+    historical (non-overlap) version records BEFORE revocation aggregation, and
+    strict DER length/canonicality for the WHOLE object (minimal length octets +
+    recursive walk)."""
+    with tempfile.TemporaryDirectory(prefix="offline-219-") as td:
+        d = Path(td)
+        fx = _gen_fixtures(d)
+        ra = fx["root_a"].read_bytes()
+        rp = fx["rekor_pub_pem"].read_bytes()
+        tr_v1 = _trusted_record(ra, fx["int_a"].read_bytes(), rp)
+        tr_v12 = _trusted_record(ra, fx["int_a"].read_bytes(), rp, versions=("v1", "v2"))
+        circuit = d / "circuit.yaml"
+        circuit.write_text(yaml.safe_dump(_valid_circuit(), sort_keys=False))
+        trfile = d / "trusted.json"
+        trfile.write_text(json.dumps(tr_v1, indent=2))
+        prof = str(HERE / "profile.py")
+
+        # --- п.1: пустой JSON-объект старой версии НЕ «история без отзывов» ---
+        he = d / "anchors-hist-empty"
+        _write_version(he, "v1", fx)
+        _write_version(he, "v0", fx)          # orphan historical version
+        (he / "v0" / "manifest.json").write_text("{}\n")
+        (he / "current.json").write_text(
+            json.dumps({"mediaType": P.ANCHOR_POINTER_MEDIA_TYPE, "version": "v1"}))
+        errs = P.validate_anchors(he, independent=tr_v1)
+        ok = any("invalid structure" in e or "revocation history unreadable" in e
+                 for e in errs)
+        record("R219_HISTORY_EMPTY_OBJ", "PASS" if ok else "FAIL",
+               "empty-object historical record -> STOP, not 'no revocations' (%s)"
+               % ("; ".join(errs) or "NONE"))
+
+        # --- п.1: `revoked` неверного типа (строка) в иначе валидной старой записи ---
+        hs = d / "anchors-hist-revstr"
+        _write_version(hs, "v1", fx)
+        _write_version(hs, "v0", fx)
+        mf0 = json.loads((hs / "v0" / "manifest.json").read_text())
+        mf0["revoked"] = "rekor"              # wrong type: string, not list
+        (hs / "v0" / "manifest.json").write_text(json.dumps(mf0, indent=2))
+        (hs / "current.json").write_text(
+            json.dumps({"mediaType": P.ANCHOR_POINTER_MEDIA_TYPE, "version": "v1"}))
+        errs = P.validate_anchors(hs, independent=tr_v1)
+        ok = any("invalid structure" in e or "revoked must be a list" in e for e in errs)
+        record("R219_HISTORY_REVOKED_STRING", "PASS" if ok else "FAIL",
+               "revoked-as-string historical record -> STOP (%s)"
+               % ("; ".join(errs) or "NONE"))
+
+        # --- п.1: корректная старая версия по-прежнему допускает ротацию ---
+        hv = d / "anchors-hist-valid"
+        _write_version(hv, "v1", fx)
+        _write_version(hv, "v0", fx)          # valid orphan old version
+        _write_version(hv, "v2", fx, manifest_overrides={"overlapWith": ["v1"]})
+        (hv / "current.json").write_text(
+            json.dumps({"mediaType": P.ANCHOR_POINTER_MEDIA_TYPE, "version": "v2"}))
+        errs = P.validate_anchors(hv, independent=tr_v12)
+        record("R219_HISTORY_VALID_ROTATION", "PASS" if not errs else "FAIL",
+               "valid orphan history + rotation -> %d errors (%s)"
+               % (len(errs), "; ".join(errs)))
+
+        # --- п.1: CLI render над повреждённой историей -> nonzero (без ConfigMap) ---
+        r = run([sys.executable, "-B", prof, "render", "--circuit", str(circuit),
+                 "--anchors-dir", str(he), "--independent", str(trfile)])
+        record("R219_CLI_HISTORY_NONZERO", "PASS" if r.returncode != 0 else "FAIL",
+               "render over corrupted history -> nonzero (STOP, no ConfigMap)")
+
+        # --- п.2: неканоничная длина (лишний октет) при корректном base64 ---
+        ex = d / "anchors-der-extoct"
+        _write_version(ex, "v1", fx)
+        (ex / "current.json").write_text(
+            json.dumps({"mediaType": P.ANCHOR_POINTER_MEDIA_TYPE, "version": "v1"}))
+        root_der = P.pem_der_only(ra)
+        (ex / "v1" / "fulcio-root.pem").write_bytes(
+            _pem_wrap(base64.b64encode(_der_extra_length_octet(root_der)), "CERTIFICATE"))
+        errs = P.validate_anchors(ex, independent=tr_v1)
+        ok = any("non-minimal length octets" in e for e in errs)
+        record("R219_DER_LEN_EXTRA_OCTET", "PASS" if ok else "FAIL",
+               "extra length octet (non-minimal octet count) -> STOP (%s)"
+               % ("; ".join(errs) or "NONE"))
+
+        # --- п.2: длинная форма для короткого значения (неканоничная длина) ---
+        lf = d / "anchors-der-longsmall"
+        _write_version(lf, "v1", fx)
+        (lf / "current.json").write_text(
+            json.dumps({"mediaType": P.ANCHOR_POINTER_MEDIA_TYPE, "version": "v1"}))
+        spki_der = P.pem_der_only(rp)
+        (lf / "v1" / "rekor.pem").write_bytes(
+            _pem_wrap(base64.b64encode(_der_longform_small(spki_der)), "PUBLIC KEY"))
+        errs = P.validate_anchors(lf, independent=tr_v1)
+        ok = any("non-minimal length" in e for e in errs)
+        record("R219_DER_LEN_LONGFORM_SMALL", "PASS" if ok else "FAIL",
+               "long-form length for short value -> STOP (%s)"
+               % ("; ".join(errs) or "NONE"))
+
+        # --- п.2: рекурсивная проверка вложенных длин (не только верхний уровень) ---
+        # SEQUENCE { INTEGER 5 } = 30 03 02 01 05; INTEGER length 1 in long form
+        # (0x81 0x01) is non-minimal INSIDE the object.
+        nested = bytes([0x30, 0x04, 0x02, 0x81, 0x01, 0x05])
+        try:
+            P._verify_der_canonical(nested)
+            nested_ok = False
+        except P.ProfileError as e:
+            nested_ok = "non-minimal length" in str(e)
+        record("R219_DER_NESTED_LEN", "PASS" if nested_ok else "FAIL",
+               "nested non-minimal length rejected by recursive walk")
+
+        # --- п.2: CLI ненулевой код для неканоничной длины (без комплекта) ---
+        r = run([sys.executable, "-B", prof, "render", "--circuit", str(circuit),
+                 "--anchors-dir", str(ex), "--independent", str(trfile)])
+        record("R219_CLI_DER_LEN_NONZERO", "PASS" if r.returncode != 0 else "FAIL",
+               "render over non-canonical-length anchor -> nonzero (STOP)")
+
+
 def main() -> int:
     check_circuit()
     check_render()
@@ -966,6 +1097,7 @@ def main() -> int:
     check_tls_fulcio()
     check_secret_scan()
     check_rework_215()
+    check_rework_219()
 
     failed = [n for n, s, _ in RESULTS if s == "FAIL"]
     passed = [n for n, s, _ in RESULTS if s == "PASS"]

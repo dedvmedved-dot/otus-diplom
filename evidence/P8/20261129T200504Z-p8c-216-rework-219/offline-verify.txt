@@ -1,0 +1,79 @@
+CIRCUIT_VALID                PASS  valid circuit -> 0 errors
+CIRCUIT_UNSET                PASS  placeholder circuit -> 11 STOP reasons (fail-closed)
+CIRCUIT_BAD_CIDR             PASS  invalid visibility CIDR -> STOP (circuit.visibility must be a valid IPv4/IPv6 CIDR (segment))
+CIRCUIT_ISSUER_KIND          PASS  issuer kind not cert-manager ClusterIssuer/Issuer -> STOP
+CIRCUIT_CLIENT_IP_MODE       PASS  unsupported client IP detection mode -> STOP
+RENDER_GATEWAY               PASS  Gateway 3×HTTPS listeners, exact hostname (no HTTP/catch-all): fulcio-https, rekor-https, trust-https
+RENDER_ROUTES                PASS  3 HTTPRoutes (fulcio/rekor/trust)
+RENDER_CERTS                 PASS  3 cert-manager Certificates
+RENDER_TRUST_METHOD_PATH     PASS  trust route GET/HEAD /anchors/ only (methods=['GET', 'HEAD'] paths=['/anchors/', '/anchors/'])
+RENDER_TRUST_CM_FLAT         PASS  trust-anchors ConfigMap present with FLAT keys (no '/')
+RENDER_VOLUME_PROJECTION     PASS  anchors volume uses configMap items projection (5 items)
+RENDER_TRUST_SVC_PORT        PASS  trust Service port == circuit services.trust.port (80)
+RENDER_VISIBILITY_POLICY     PASS  SecurityPolicy default-deny + allow circuit CIDR (no ipBlock): ipBlock=None defaultAction='Deny' clientCIDRs=['172.30.140.0/24']
+RENDER_CLIENT_IP_POLICY      PASS  ClientTrafficPolicy with clientIPDetection present
+RENDER_CRD_SCHEMA            PASS  SecurityPolicy + ClientTrafficPolicy valid per pinned v1.9.1 schema
+RENDER_MANAGED_BY            PASS  all objects carry app.kubernetes.io/managed-by=sigstore-https-profile (13 docs)
+PLAN_CREATE                  PASS  empty inventory -> 13 CREATE
+PLAN_IDEMPOTENT              PASS  re-plan over rendered docs -> no changes (idempotent)
+PLAN_FOREIGN_IDENTITY        PASS  STOP on foreign identity owner: resource conflict:
+  - identity sigstore/sigstore-gateway/Gateway already owned by a FOREIGN object (no app.kubernetes.io/managed-by=sigstore-https-profile label) — not ours, STOP
+  - hostname ['fulcio.offline.test', 'rekor.offline.test', 'trust.offline.test'] already owned by sigstore/sigstore-gateway (Gateway)
+PLAN_CONFLICT                PASS  STOP on foreign hostname owner: resource conflict:
+  - hostname ['fulcio.offline.test'] already owned by other/other-gateway (Gateway)
+PLAN_HOSTNAME_NS             PASS  STOP on foreign hostname (name+namespace): resource conflict:
+  - object HTTPRoute/trust in namespace 'elsewhere' shadows our own (foreign contour)
+  - hostname ['trust.offline.test'] already owned by elsewhere/trust (HTTPRoute)
+PLAN_REFERENCE_GRANT         PASS  own ReferenceGrant in backend-ns not foreign; re-plan -> no changes
+PLAN_SERVER_INVENTORY        PASS  server inventory (status/resourceVersion/clusterIP) -> no changes
+ANCHORS_POSITIVE             PASS  valid anchors + trusted record -> 0 errors
+ANCHORS_NO_INDEPENDENT       PASS  self-consistency runs without independent record (verify CLI requires it)
+ANCHORS_FOREIGN_CA           PASS  foreign CA pinned root -> STOP (foreign CA: pinned fulcio-root fingerprint 9fd76c5829f4d23562aaf17452020fd5a042db7ecebda8a4f45961f5e923c8db != published 7f387152cbdcdd3333728d98df0bd2160a5ce6f0428cad8ffc2b0fd4e6c688f7)
+ANCHORS_FOREIGN_REKOR        PASS  foreign rekor SPKI pinned -> STOP (foreign CA: pinned rekor fingerprint 9fd76c5829f4d23562aaf17452020fd5a042db7ecebda8a4f45961f5e923c8db != published 04079f7e60f78d7e6e07de72a06b0bf14cfbc3dc93b02dfadbd8049d320a6a24)
+ANCHORS_MODIFIED             PASS  modified anchor -> STOP (anchor fulcio-root.pem: DER top-level is not a SEQUENCE (tag 0x2c))
+ANCHORS_REVOKED              PASS  revoked anchor published -> STOP (anchor role/fingerprint fulcio-root is revoked and MUST NOT be published; anchor fulcio-root rolls back to a revoked key fingerprint/role (history))
+ANCHORS_PRIVATE_KEY          PASS  private key published as rekor.pem -> STOP (anchor rekor.pem: PEM block 'EC PRIVATE KEY' is a PRIVATE KEY — never publish)
+ANCHORS_BAD_NAME             PASS  non-allowlisted file name -> STOP (anchor rekor: name 'rekor-key.pem' != allowlist 'rekor.pem' (unsupported file name); historical manifest /tmp/offline-anchors-hzem5doq/anchors-badname/v1/manifest.json has an invalid structure (revocation history unreadable): anchor rekor: name 'rekor-key.pem' != allowlist 'rekor.pem' (unsupported file name); anchor file rekor-key.pem missing)
+ANCHORS_OVERLAP              PASS  overlap version present + consistent -> 0 errors ()
+ANCHORS_OVERLAP_MISSING      PASS  missing overlap version -> STOP (overlap version 'v9' manifest missing (version overlap broken))
+ANCHORS_OVERLAP_MODIFIED     PASS  modified overlap bytes -> STOP (overlap v1: anchor rekor.pem: DER top-level is not a SEQUENCE (tag 0x2c))
+ANCHORS_EXTRA_CONTENT        PASS  rekor.pem with a second PEM block -> STOP (anchor rekor.pem: expected exactly one PEM object, found 2 blocks: PUBLIC KEY, CERTIFICATE)
+ANCHORS_TRAILING_JUNK        PASS  trailing junk after PEM END -> STOP (anchor fulcio-root.pem: file is not exactly one 'CERTIFICATE' object (extra content outside the block))
+ANCHORS_ROLLBACK             PASS  rollback to revoked fingerprint -> STOP (anchor rekor rolls back to a revoked key fingerprint/role (history))
+ANCHORS_INDEPENDENT_REVOKED  PASS  independent trusted-record revocation -> STOP (anchor rekor rolls back to a revoked key fingerprint/role (history))
+CLI_RENDER                   PASS  profile.py render exit 0 (ok)
+CLI_VERIFY                   PASS  profile.py verify exit 0 (ok)
+CLI_VERIFY_NO_INDEP          PASS  verify without --independent -> nonzero (BLOCKED)
+CLI_RENDER_NO_INDEP          PASS  render without --independent -> nonzero (no applicable bundle)
+CLI_PLAN_NO_INDEP            PASS  plan without --independent -> nonzero (no applicable bundle)
+CLI_PLAN                     PASS  profile.py plan exit 0 (ok)
+CLI_RENDER_MODIFIED          PASS  render over modified anchor -> nonzero (STOP)
+NEG_UNKNOWN_HOST             PASS  no catch-all host (unknown host not routed): ok
+NEG_EXTRA_METHODS            PASS  trust methods exclude POST/PUT/DELETE (methods=['GET', 'HEAD'])
+NEG_NONPUBLIC_ENDPOINTS      PASS  no admin/DB/metrics/trillian endpoint exported: ok
+NEG_BACKEND_NAMESPACE        PASS  cross-namespace backend honoured (namespace field + ReferenceGrant)
+TLS_VS_FULCIO_SEPARATED      PASS  TLS issuer (cert-manager) distinct from Fulcio CA (True)
+SECRET_SCAN                  PASS  no PEM/JWT/token in https package
+R215_INDEP_ROLE_REVOKED      PASS  independent record revokes ROLE 'rekor' -> STOP (anchor rekor rolls back to a revoked key fingerprint/role (history))
+R215_OVERLAP_ROLE_REVOKED    PASS  overlap history revokes ROLE 'fulcio-root', current re-publishes -> STOP (anchor fulcio-root rolls back to a revoked key fingerprint/role (history); overlap v1: anchor role/fingerprint fulcio-root is revoked and MUST NOT be published; overlap v1: anchor fulcio-root rolls back to a revoked key fingerprint/role (history))
+R215_CORRUPT_HISTORY         PASS  corrupted historical manifest -> STOP, not silent {} (historical manifest /tmp/offline-215-hw01gkis/anchors-corrupt-hist/v0/manifest.json is not valid JSON (revocation history unreadable): Expecting property name enclosed in double quotes: line 1 column 3 (char 2))
+R215_ROTATION_POSITIVE       PASS  rotation with different per-version keys + pins -> 0 errors ()
+R215_MISSING_VERSION_PIN     PASS  overlap version without independent pin -> STOP (version 'v2' has no independently pinned fingerprints (unconfirmed anchor origin — STOP before ConfigMap))
+R215_NONCANONICAL_BASE64     PASS  non-canonical base64 body -> STOP (anchor rekor.pem: PEM body is not canonical base64 (re-encoding differs))
+R215_DER_TRAILING            PASS  DER with trailing byte(s) -> STOP (anchor rekor.pem: DER has 1 trailing byte(s) after the object (exactly one object required))
+R215_DER_WRONG_TYPE          PASS  X.509 DER under 'PUBLIC KEY' label -> STOP (anchor rekor.pem: DER is not a valid SubjectPublicKeyInfo: Could not read key of Public Key from /tmp/profile-der-0q_1rmlj/obj.der)
+R215_CLI_DER_NONZERO         PASS  render over wrong-DER-type anchor -> nonzero (STOP)
+R215_SERVICE_DEFAULT_TYPE    PASS  server-default Service type=ClusterIP -> no changes (idempotent)
+R215_SERVICE_LOADBALANCER    PASS  Service type=LoadBalancer drift -> change reported (not 'no changes')
+R219_HISTORY_EMPTY_OBJ       PASS  empty-object historical record -> STOP, not 'no revocations' (historical manifest /tmp/offline-219-7wqmpd22/anchors-hist-empty/v0/manifest.json has an invalid structure (revocation history unreadable): manifest mediaType != application/vnd.otus-diplom.sigstore-anchor-manifest+json;version=1; manifest.version must be a non-empty string; manifest.anchors must be a non-empty list; manifest.independentSource must carry id+version (documentation only; fingerprints come from the separate trusted record))
+R219_HISTORY_REVOKED_STRING  PASS  revoked-as-string historical record -> STOP (historical manifest /tmp/offline-219-7wqmpd22/anchors-hist-revstr/v0/manifest.json has an invalid structure (revocation history unreadable): manifest.revoked must be a list of roles/fingerprints)
+R219_HISTORY_VALID_ROTATION  PASS  valid orphan history + rotation -> 0 errors ()
+R219_CLI_HISTORY_NONZERO     PASS  render over corrupted history -> nonzero (STOP, no ConfigMap)
+R219_DER_LEN_EXTRA_OCTET     PASS  extra length octet (non-minimal octet count) -> STOP (anchor fulcio-root.pem: DER non-minimal length octets (leading zero octet))
+R219_DER_LEN_LONGFORM_SMALL  PASS  long-form length for short value -> STOP (anchor rekor.pem: DER non-minimal length encoding)
+R219_DER_NESTED_LEN          PASS  nested non-minimal length rejected by recursive walk
+R219_CLI_DER_LEN_NONZERO     PASS  render over non-canonical-length anchor -> nonzero (STOP)
+
+---- SUMMARY ----
+checks=70 passed=70 failed=0
+OFFLINE_HTTPS_ANCHORS_VERIFICATION = PASS (offline fixtures; live BLOCKED)

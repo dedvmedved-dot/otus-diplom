@@ -1,0 +1,20 @@
+$ profile.py render -- historical record = empty object {}
+rc=2
+STOP: anchors inconsistent:
+  - historical manifest /tmp/neg219-n6d_58tc/anchors-hist-empty/v0/manifest.json has an invalid structure (revocation history unreadable): manifest mediaType != application/vnd.otus-diplom.sigstore-anchor-manifest+json;version=1; manifest.version must be a non-empty string; manifest.anchors must be a non-empty list; manifest.independentSource must carry id+version (documentation only; fingerprints come from the separate trusted record)
+
+$ profile.py render -- historical record revoked = string, not list
+rc=2
+STOP: anchors inconsistent:
+  - historical manifest /tmp/neg219-n6d_58tc/anchors-hist-revstr/v0/manifest.json has an invalid structure (revocation history unreadable): manifest.revoked must be a list of roles/fingerprints
+
+$ profile.py render -- fulcio-root.pem: DER length with extra zero octet
+rc=2
+STOP: anchors inconsistent:
+  - anchor fulcio-root.pem: DER non-minimal length octets (leading zero octet)
+
+$ profile.py render -- rekor.pem: DER long-form length for a short value
+rc=2
+STOP: anchors inconsistent:
+  - anchor rekor.pem: DER non-minimal length encoding
+

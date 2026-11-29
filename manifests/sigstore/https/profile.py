@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """HTTPS route + trust-anchor publication profile for the private Sigstore.
 
-Наряд #203 (спецификация #200), rework #207 (#209), #210 (#211) и #215 (#216).
-Роль: engineer.
+Наряд #203 (спецификация #200), rework #207 (#209), #210 (#211), #215 (#216) и
+#219 (reopen #216). Роль: engineer.
 Статус: ПОДГОТОВКА — профиль НЕ применяется к кластеру до ответа владельца по
 контуру (PR #198) и admission с оператором (#162). Всё ниже — offline (без сети,
 без кластера); «успешный render» НЕ является развёртыванием.
@@ -228,25 +228,68 @@ def _parse_der_tlv(der: bytes) -> tuple[int, bytes, bytes]:
         pos += nbytes
         if length < 0x80:
             raise ProfileError("DER non-minimal length encoding")
+        if length < (1 << (8 * (nbytes - 1))):
+            raise ProfileError("DER non-minimal length octets (leading zero octet)")
     if pos + length > len(der):
         raise ProfileError("DER truncated value")
     return tag, der[pos:pos + length], der[pos + length:]
 
 
-def _verify_der_type(der: bytes, expected_label: str) -> None:
-    """Parse EXACTLY ONE DER object of the needed type with no remainder (#215 п.3).
+def _verify_der_canonical(der: bytes) -> None:
+    """Strict DER canonicality for the WHOLE object (#219 п.2).
 
-    Confirms the top level is a single DER SEQUENCE (no trailing bytes) and that
-    openssl accepts it as the claimed type: X.509 certificate for CERTIFICATE,
-    SubjectPublicKeyInfo for PUBLIC KEY (Rekor SPKI). A label + successful base64
-    decode alone does NOT prove the type — this does.
+    The top level must be EXACTLY ONE SEQUENCE with no remainder; every nested TLV
+    (the full tree, not just the top level) must use minimal length encoding — short
+    form when the value is < 128 and the minimal number of long-form octets
+    otherwise — with no indefinite lengths, and INTEGERs must use minimal
+    two's-complement encoding. A label + a successful base64 decode + a lenient
+    openssl ``-noout`` does NOT prove any of this.
     """
-    tag, _content, remainder = _parse_der_tlv(der)
+    tag, content, remainder = _parse_der_tlv(der)
     if remainder:
         raise ProfileError("DER has %d trailing byte(s) after the object "
                            "(exactly one object required)" % len(remainder))
     if tag != 0x30:  # SEQUENCE
         raise ProfileError("DER top-level is not a SEQUENCE (tag 0x%02x)" % tag)
+    _walk_der_tlvs(content, depth=1)
+
+
+def _walk_der_tlvs(der: bytes, depth: int) -> None:
+    """Recursively verify every nested TLV of a constructed value is canonical."""
+    if depth > 64:
+        raise ProfileError("DER nesting too deep (possible overflow)")
+    pos = 0
+    while pos < len(der):
+        tag, content, remainder = _parse_der_tlv(der[pos:])
+        consumed = (len(der) - pos) - len(remainder)
+        if tag == 0x02:  # INTEGER
+            _verify_minimal_integer(content)
+        if tag & 0x20:  # constructed (SEQUENCE/SET/context-constructed) -> recurse
+            _walk_der_tlvs(content, depth + 1)
+        pos += consumed
+
+
+def _verify_minimal_integer(content: bytes) -> None:
+    """DER INTEGER must use the minimal two's-complement encoding."""
+    if not content:
+        raise ProfileError("DER INTEGER is empty")
+    if len(content) >= 2:
+        if content[0] == 0x00 and (content[1] & 0x80) == 0:
+            raise ProfileError("DER INTEGER has a redundant leading 0x00")
+        if content[0] == 0xFF and (content[1] & 0x80) != 0:
+            raise ProfileError("DER INTEGER has a redundant leading 0xFF")
+
+
+def _verify_der_type(der: bytes, expected_label: str) -> None:
+    """Verify EXACTLY ONE canonical DER object of the needed type (#215 п.3, #219 п.2).
+
+    Confirms the top level is a single DER SEQUENCE with no remainder, that the WHOLE
+    object is canonically encoded (minimal lengths/INTEGERs throughout), and that
+    openssl accepts it as the claimed type: X.509 certificate for CERTIFICATE,
+    SubjectPublicKeyInfo for PUBLIC KEY (Rekor SPKI). Only this VERIFIED
+    representation is published.
+    """
+    _verify_der_canonical(der)
     with tempfile.TemporaryDirectory(prefix="profile-der-") as td:
         f = Path(td) / "obj.der"
         f.write_bytes(der)
@@ -521,6 +564,11 @@ def _validate_manifest_schema(manifest: dict, ver_name: str) -> list[str]:
     revoked = manifest.get("revoked")
     if revoked is not None and not isinstance(revoked, list):
         errs.append("manifest.revoked must be a list of roles/fingerprints")
+    elif revoked is not None:
+        for r in revoked:
+            if not isinstance(r, str) or not (r in ANCHOR_ROLES or _HEX64_RE.match(r)):
+                errs.append("manifest.revoked entry %r is not a role or 64-hex "
+                            "fingerprint" % (r,))
     overlap = manifest.get("overlapWith")
     if overlap is not None and not isinstance(overlap, list):
         errs.append("manifest.overlapWith must be a list of version strings")
@@ -577,7 +625,10 @@ def _all_version_manifests(anchors_dir: str | Path) -> dict[str, dict]:
 
     A corrupted historical manifest is a STOP, never a silent empty dict: the
     revocation history is read from these records, so dropping one would drop a
-    revocation (#215 п.1).
+    revocation (#215 п.1). Beyond JSON syntax, each record's STRUCTURE and the
+    type/content of its `revoked` list are validated BEFORE aggregation (#219 п.1):
+    a syntactically-valid but corrupted record (empty object, `revoked` of the
+    wrong type) is a diagnostic STOP, not a silent "no revocations".
     """
     root = Path(anchors_dir)
     out: dict[str, dict] = {}
@@ -587,11 +638,17 @@ def _all_version_manifests(anchors_dir: str | Path) -> dict[str, dict]:
         mf = d / "manifest.json"
         if mf.is_file():
             try:
-                out[d.name] = json.loads(mf.read_text(encoding="utf-8"))
+                parsed = json.loads(mf.read_text(encoding="utf-8"))
             except json.JSONDecodeError as e:
                 raise ProfileError(
                     "historical manifest %s is not valid JSON (revocation history "
                     "unreadable): %s" % (mf, e))
+            serr = _validate_manifest_schema(parsed, d.name)
+            if serr:
+                raise ProfileError(
+                    "historical manifest %s has an invalid structure (revocation "
+                    "history unreadable): %s" % (mf, "; ".join(serr)))
+            out[d.name] = parsed
     return out
 
 

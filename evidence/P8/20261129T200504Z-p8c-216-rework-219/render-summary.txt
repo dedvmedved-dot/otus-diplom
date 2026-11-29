@@ -1,0 +1,12 @@
+$ profile.py render (valid offline fixture, --independent)
+rc=0
+(ok)
+
+$ profile.py plan (valid offline fixture, --independent)
+rc=0
+(ok)
+
+$ profile.py verify (valid offline fixture, --independent)
+rc=0
+(ok)
+
