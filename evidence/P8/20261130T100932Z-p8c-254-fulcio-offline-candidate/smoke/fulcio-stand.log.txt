@@ -1,0 +1,349 @@
+2026-11-30T10:10:44.493Z	[34mINFO[0m	app/grpc.go:242	listening on grpc at 127.0.0.1:18081
+2026-11-30T10:10:44.494Z	[34mINFO[0m	app/http.go:138	listening on http at 127.0.0.1:18080
+2026-11-30T10:10:44.494Z	[34mINFO[0m	app/grpc.go:290	listening on grpc at @fulcio-legacy-grpc-socket
+2026-11-30T10:10:45.270Z	[34mINFO[0m	server/grpc_server.go:193	Skipping CT log upload.	{"requestID": "Rr-thgD5"}
+2026-11-30T10:10:45.270Z	[35mDEBUG[0m	log/log.go:106	finished unary call with code OK	{"grpc.start_time": "2026-11-30T10:10:45Z", "system": "grpc", "span.kind": "server", "grpc.service": "dev.sigstore.fulcio.v2.CA", "grpc.method": "CreateSigningCertificate", "grpc.code": "OK", "requestID": "Rr-thgD5", "grpc.time_ms": 6.831}
+2026-11-30T10:10:45.419Z	[33mWARN[0m	server/error.go:62	authorizing forgejo-subject issuer: failed to verify signature: failed to verify id token signature	{"requestID": "eQj7P-DH", "code": "InvalidArgument", "clientMessage": "There was an error processing the identity token", "error": "authorizing forgejo-subject issuer: failed to verify signature: failed to verify id token signature"}
+github.com/sigstore/fulcio/pkg/server.handleFulcioGRPCError
+	github.com/sigstore/fulcio/pkg/server/error.go:62
+github.com/sigstore/fulcio/pkg/server.(*grpcaCAServer).CreateSigningCertificate
+	github.com/sigstore/fulcio/pkg/server/grpc_server.go:91
+github.com/sigstore/fulcio/pkg/generated/protobuf._CA_CreateSigningCertificate_Handler.func1
+	github.com/sigstore/fulcio/pkg/generated/protobuf/fulcio_grpc.pb.go:161
+github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors.UnaryServerInterceptor.func1
+	github.com/grpc-ecosystem/go-grpc-middleware/v2@v2.3.4/interceptors/server.go:22
+github.com/grpc-ecosystem/go-grpc-middleware.ChainUnaryServer.func2.1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/chain.go:48
+github.com/sigstore/fulcio/cmd/app.PassFulcioConfigThruContext.func1
+	github.com/sigstore/fulcio/cmd/app/grpc.go:77
+github.com/grpc-ecosystem/go-grpc-middleware.ChainUnaryServer.func2.1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/chain.go:48
+github.com/grpc-ecosystem/go-grpc-middleware/logging/zap.UnaryServerInterceptor.func1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/logging/zap/server_interceptors.go:31
+github.com/grpc-ecosystem/go-grpc-middleware.ChainUnaryServer.func2.1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/chain.go:48
+goa.design/goa/v3/grpc/middleware.UnaryRequestID.func1
+	goa.design/goa/v3@v3.35.0/grpc/middleware/requestid.go:35
+github.com/grpc-ecosystem/go-grpc-middleware.ChainUnaryServer.func2.1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/chain.go:48
+github.com/grpc-ecosystem/go-grpc-middleware/recovery.UnaryServerInterceptor.func1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/recovery/interceptors.go:33
+github.com/grpc-ecosystem/go-grpc-middleware.ChainUnaryServer.func2
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/chain.go:53
+github.com/sigstore/fulcio/pkg/generated/protobuf._CA_CreateSigningCertificate_Handler
+	github.com/sigstore/fulcio/pkg/generated/protobuf/fulcio_grpc.pb.go:163
+google.golang.org/grpc.(*Server).wrapUnaryHandler.func1
+	google.golang.org/grpc@v1.85.0/server.go:1284
+google.golang.org/grpc.(*Server).processRPC
+	google.golang.org/grpc@v1.85.0/server.go:1450
+google.golang.org/grpc.(*Server).handleStream
+	google.golang.org/grpc@v1.85.0/server.go:1595
+google.golang.org/grpc.(*Server).serveStreams.func2.1
+	google.golang.org/grpc@v1.85.0/server.go:1096
+2026-11-30T10:10:45.420Z	[35mDEBUG[0m	log/log.go:106	finished unary call with code InvalidArgument	{"grpc.start_time": "2026-11-30T10:10:45Z", "system": "grpc", "span.kind": "server", "grpc.service": "dev.sigstore.fulcio.v2.CA", "grpc.method": "CreateSigningCertificate", "error": "rpc error: code = InvalidArgument desc = There was an error processing the identity token", "grpc.code": "InvalidArgument", "requestID": "eQj7P-DH", "grpc.time_ms": 1.051}
+2026-11-30T10:10:45.420Z	[33mWARN[0m	server/error.go:62	failed to match issuer URL https://evil.example.com/api/actions from token with any configured providers	{"requestID": "rcKGz1t6", "code": "InvalidArgument", "clientMessage": "There was an error processing the identity token", "error": "failed to match issuer URL https://evil.example.com/api/actions from token with any configured providers"}
+github.com/sigstore/fulcio/pkg/server.handleFulcioGRPCError
+	github.com/sigstore/fulcio/pkg/server/error.go:62
+github.com/sigstore/fulcio/pkg/server.(*grpcaCAServer).CreateSigningCertificate
+	github.com/sigstore/fulcio/pkg/server/grpc_server.go:91
+github.com/sigstore/fulcio/pkg/generated/protobuf._CA_CreateSigningCertificate_Handler.func1
+	github.com/sigstore/fulcio/pkg/generated/protobuf/fulcio_grpc.pb.go:161
+github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors.UnaryServerInterceptor.func1
+	github.com/grpc-ecosystem/go-grpc-middleware/v2@v2.3.4/interceptors/server.go:22
+github.com/grpc-ecosystem/go-grpc-middleware.ChainUnaryServer.func2.1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/chain.go:48
+github.com/sigstore/fulcio/cmd/app.PassFulcioConfigThruContext.func1
+	github.com/sigstore/fulcio/cmd/app/grpc.go:77
+github.com/grpc-ecosystem/go-grpc-middleware.ChainUnaryServer.func2.1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/chain.go:48
+github.com/grpc-ecosystem/go-grpc-middleware/logging/zap.UnaryServerInterceptor.func1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/logging/zap/server_interceptors.go:31
+github.com/grpc-ecosystem/go-grpc-middleware.ChainUnaryServer.func2.1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/chain.go:48
+goa.design/goa/v3/grpc/middleware.UnaryRequestID.func1
+	goa.design/goa/v3@v3.35.0/grpc/middleware/requestid.go:35
+github.com/grpc-ecosystem/go-grpc-middleware.ChainUnaryServer.func2.1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/chain.go:48
+github.com/grpc-ecosystem/go-grpc-middleware/recovery.UnaryServerInterceptor.func1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/recovery/interceptors.go:33
+github.com/grpc-ecosystem/go-grpc-middleware.ChainUnaryServer.func2
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/chain.go:53
+github.com/sigstore/fulcio/pkg/generated/protobuf._CA_CreateSigningCertificate_Handler
+	github.com/sigstore/fulcio/pkg/generated/protobuf/fulcio_grpc.pb.go:163
+google.golang.org/grpc.(*Server).wrapUnaryHandler.func1
+	google.golang.org/grpc@v1.85.0/server.go:1284
+google.golang.org/grpc.(*Server).processRPC
+	google.golang.org/grpc@v1.85.0/server.go:1450
+google.golang.org/grpc.(*Server).handleStream
+	google.golang.org/grpc@v1.85.0/server.go:1595
+google.golang.org/grpc.(*Server).serveStreams.func2.1
+	google.golang.org/grpc@v1.85.0/server.go:1096
+2026-11-30T10:10:45.420Z	[35mDEBUG[0m	log/log.go:106	finished unary call with code InvalidArgument	{"grpc.start_time": "2026-11-30T10:10:45Z", "system": "grpc", "span.kind": "server", "grpc.service": "dev.sigstore.fulcio.v2.CA", "grpc.method": "CreateSigningCertificate", "error": "rpc error: code = InvalidArgument desc = There was an error processing the identity token", "grpc.code": "InvalidArgument", "requestID": "rcKGz1t6", "grpc.time_ms": 0.277}
+2026-11-30T10:10:45.421Z	[33mWARN[0m	server/error.go:62	authorizing forgejo-subject issuer: oidc: expected audience "sigstore" got ["other-audience"]	{"requestID": "n1HFETRP", "code": "InvalidArgument", "clientMessage": "There was an error processing the identity token", "error": "authorizing forgejo-subject issuer: oidc: expected audience \"sigstore\" got [\"other-audience\"]"}
+github.com/sigstore/fulcio/pkg/server.handleFulcioGRPCError
+	github.com/sigstore/fulcio/pkg/server/error.go:62
+github.com/sigstore/fulcio/pkg/server.(*grpcaCAServer).CreateSigningCertificate
+	github.com/sigstore/fulcio/pkg/server/grpc_server.go:91
+github.com/sigstore/fulcio/pkg/generated/protobuf._CA_CreateSigningCertificate_Handler.func1
+	github.com/sigstore/fulcio/pkg/generated/protobuf/fulcio_grpc.pb.go:161
+github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors.UnaryServerInterceptor.func1
+	github.com/grpc-ecosystem/go-grpc-middleware/v2@v2.3.4/interceptors/server.go:22
+github.com/grpc-ecosystem/go-grpc-middleware.ChainUnaryServer.func2.1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/chain.go:48
+github.com/sigstore/fulcio/cmd/app.PassFulcioConfigThruContext.func1
+	github.com/sigstore/fulcio/cmd/app/grpc.go:77
+github.com/grpc-ecosystem/go-grpc-middleware.ChainUnaryServer.func2.1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/chain.go:48
+github.com/grpc-ecosystem/go-grpc-middleware/logging/zap.UnaryServerInterceptor.func1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/logging/zap/server_interceptors.go:31
+github.com/grpc-ecosystem/go-grpc-middleware.ChainUnaryServer.func2.1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/chain.go:48
+goa.design/goa/v3/grpc/middleware.UnaryRequestID.func1
+	goa.design/goa/v3@v3.35.0/grpc/middleware/requestid.go:35
+github.com/grpc-ecosystem/go-grpc-middleware.ChainUnaryServer.func2.1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/chain.go:48
+github.com/grpc-ecosystem/go-grpc-middleware/recovery.UnaryServerInterceptor.func1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/recovery/interceptors.go:33
+github.com/grpc-ecosystem/go-grpc-middleware.ChainUnaryServer.func2
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/chain.go:53
+github.com/sigstore/fulcio/pkg/generated/protobuf._CA_CreateSigningCertificate_Handler
+	github.com/sigstore/fulcio/pkg/generated/protobuf/fulcio_grpc.pb.go:163
+google.golang.org/grpc.(*Server).wrapUnaryHandler.func1
+	google.golang.org/grpc@v1.85.0/server.go:1284
+google.golang.org/grpc.(*Server).processRPC
+	google.golang.org/grpc@v1.85.0/server.go:1450
+google.golang.org/grpc.(*Server).handleStream
+	google.golang.org/grpc@v1.85.0/server.go:1595
+google.golang.org/grpc.(*Server).serveStreams.func2.1
+	google.golang.org/grpc@v1.85.0/server.go:1096
+2026-11-30T10:10:45.421Z	[35mDEBUG[0m	log/log.go:106	finished unary call with code InvalidArgument	{"grpc.start_time": "2026-11-30T10:10:45Z", "system": "grpc", "span.kind": "server", "grpc.service": "dev.sigstore.fulcio.v2.CA", "grpc.method": "CreateSigningCertificate", "error": "rpc error: code = InvalidArgument desc = There was an error processing the identity token", "grpc.code": "InvalidArgument", "requestID": "n1HFETRP", "grpc.time_ms": 0.455}
+2026-11-30T10:10:45.422Z	[33mWARN[0m	server/error.go:62	sub claim "repo:aiopslab/other-repo:ref:refs/heads/main" does not match pinned subject	{"requestID": "kqX-j6sn", "code": "InvalidArgument", "clientMessage": "There was an error processing the identity token", "error": "sub claim \"repo:aiopslab/other-repo:ref:refs/heads/main\" does not match pinned subject"}
+github.com/sigstore/fulcio/pkg/server.handleFulcioGRPCError
+	github.com/sigstore/fulcio/pkg/server/error.go:62
+github.com/sigstore/fulcio/pkg/server.(*grpcaCAServer).CreateSigningCertificate
+	github.com/sigstore/fulcio/pkg/server/grpc_server.go:91
+github.com/sigstore/fulcio/pkg/generated/protobuf._CA_CreateSigningCertificate_Handler.func1
+	github.com/sigstore/fulcio/pkg/generated/protobuf/fulcio_grpc.pb.go:161
+github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors.UnaryServerInterceptor.func1
+	github.com/grpc-ecosystem/go-grpc-middleware/v2@v2.3.4/interceptors/server.go:22
+github.com/grpc-ecosystem/go-grpc-middleware.ChainUnaryServer.func2.1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/chain.go:48
+github.com/sigstore/fulcio/cmd/app.PassFulcioConfigThruContext.func1
+	github.com/sigstore/fulcio/cmd/app/grpc.go:77
+github.com/grpc-ecosystem/go-grpc-middleware.ChainUnaryServer.func2.1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/chain.go:48
+github.com/grpc-ecosystem/go-grpc-middleware/logging/zap.UnaryServerInterceptor.func1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/logging/zap/server_interceptors.go:31
+github.com/grpc-ecosystem/go-grpc-middleware.ChainUnaryServer.func2.1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/chain.go:48
+goa.design/goa/v3/grpc/middleware.UnaryRequestID.func1
+	goa.design/goa/v3@v3.35.0/grpc/middleware/requestid.go:35
+github.com/grpc-ecosystem/go-grpc-middleware.ChainUnaryServer.func2.1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/chain.go:48
+github.com/grpc-ecosystem/go-grpc-middleware/recovery.UnaryServerInterceptor.func1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/recovery/interceptors.go:33
+github.com/grpc-ecosystem/go-grpc-middleware.ChainUnaryServer.func2
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/chain.go:53
+github.com/sigstore/fulcio/pkg/generated/protobuf._CA_CreateSigningCertificate_Handler
+	github.com/sigstore/fulcio/pkg/generated/protobuf/fulcio_grpc.pb.go:163
+google.golang.org/grpc.(*Server).wrapUnaryHandler.func1
+	google.golang.org/grpc@v1.85.0/server.go:1284
+google.golang.org/grpc.(*Server).processRPC
+	google.golang.org/grpc@v1.85.0/server.go:1450
+google.golang.org/grpc.(*Server).handleStream
+	google.golang.org/grpc@v1.85.0/server.go:1595
+google.golang.org/grpc.(*Server).serveStreams.func2.1
+	google.golang.org/grpc@v1.85.0/server.go:1096
+2026-11-30T10:10:45.422Z	[35mDEBUG[0m	log/log.go:106	finished unary call with code InvalidArgument	{"grpc.start_time": "2026-11-30T10:10:45Z", "system": "grpc", "span.kind": "server", "grpc.service": "dev.sigstore.fulcio.v2.CA", "grpc.method": "CreateSigningCertificate", "error": "rpc error: code = InvalidArgument desc = There was an error processing the identity token", "grpc.code": "InvalidArgument", "requestID": "kqX-j6sn", "grpc.time_ms": 0.414}
+2026-11-30T10:10:45.423Z	[33mWARN[0m	server/error.go:62	workflow claim missing or does not match the pinned workflow	{"requestID": "K_2Zpi7n", "code": "InvalidArgument", "clientMessage": "There was an error processing the identity token", "error": "workflow claim missing or does not match the pinned workflow"}
+github.com/sigstore/fulcio/pkg/server.handleFulcioGRPCError
+	github.com/sigstore/fulcio/pkg/server/error.go:62
+github.com/sigstore/fulcio/pkg/server.(*grpcaCAServer).CreateSigningCertificate
+	github.com/sigstore/fulcio/pkg/server/grpc_server.go:91
+github.com/sigstore/fulcio/pkg/generated/protobuf._CA_CreateSigningCertificate_Handler.func1
+	github.com/sigstore/fulcio/pkg/generated/protobuf/fulcio_grpc.pb.go:161
+github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors.UnaryServerInterceptor.func1
+	github.com/grpc-ecosystem/go-grpc-middleware/v2@v2.3.4/interceptors/server.go:22
+github.com/grpc-ecosystem/go-grpc-middleware.ChainUnaryServer.func2.1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/chain.go:48
+github.com/sigstore/fulcio/cmd/app.PassFulcioConfigThruContext.func1
+	github.com/sigstore/fulcio/cmd/app/grpc.go:77
+github.com/grpc-ecosystem/go-grpc-middleware.ChainUnaryServer.func2.1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/chain.go:48
+github.com/grpc-ecosystem/go-grpc-middleware/logging/zap.UnaryServerInterceptor.func1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/logging/zap/server_interceptors.go:31
+github.com/grpc-ecosystem/go-grpc-middleware.ChainUnaryServer.func2.1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/chain.go:48
+goa.design/goa/v3/grpc/middleware.UnaryRequestID.func1
+	goa.design/goa/v3@v3.35.0/grpc/middleware/requestid.go:35
+github.com/grpc-ecosystem/go-grpc-middleware.ChainUnaryServer.func2.1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/chain.go:48
+github.com/grpc-ecosystem/go-grpc-middleware/recovery.UnaryServerInterceptor.func1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/recovery/interceptors.go:33
+github.com/grpc-ecosystem/go-grpc-middleware.ChainUnaryServer.func2
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/chain.go:53
+github.com/sigstore/fulcio/pkg/generated/protobuf._CA_CreateSigningCertificate_Handler
+	github.com/sigstore/fulcio/pkg/generated/protobuf/fulcio_grpc.pb.go:163
+google.golang.org/grpc.(*Server).wrapUnaryHandler.func1
+	google.golang.org/grpc@v1.85.0/server.go:1284
+google.golang.org/grpc.(*Server).processRPC
+	google.golang.org/grpc@v1.85.0/server.go:1450
+google.golang.org/grpc.(*Server).handleStream
+	google.golang.org/grpc@v1.85.0/server.go:1595
+google.golang.org/grpc.(*Server).serveStreams.func2.1
+	google.golang.org/grpc@v1.85.0/server.go:1096
+2026-11-30T10:10:45.423Z	[35mDEBUG[0m	log/log.go:106	finished unary call with code InvalidArgument	{"grpc.start_time": "2026-11-30T10:10:45Z", "system": "grpc", "span.kind": "server", "grpc.service": "dev.sigstore.fulcio.v2.CA", "grpc.method": "CreateSigningCertificate", "error": "rpc error: code = InvalidArgument desc = There was an error processing the identity token", "grpc.code": "InvalidArgument", "requestID": "K_2Zpi7n", "grpc.time_ms": 0.44}
+2026-11-30T10:10:45.424Z	[33mWARN[0m	server/error.go:62	workflow claim missing or does not match the pinned workflow	{"requestID": "6MFOYLds", "code": "InvalidArgument", "clientMessage": "There was an error processing the identity token", "error": "workflow claim missing or does not match the pinned workflow"}
+github.com/sigstore/fulcio/pkg/server.handleFulcioGRPCError
+	github.com/sigstore/fulcio/pkg/server/error.go:62
+github.com/sigstore/fulcio/pkg/server.(*grpcaCAServer).CreateSigningCertificate
+	github.com/sigstore/fulcio/pkg/server/grpc_server.go:91
+github.com/sigstore/fulcio/pkg/generated/protobuf._CA_CreateSigningCertificate_Handler.func1
+	github.com/sigstore/fulcio/pkg/generated/protobuf/fulcio_grpc.pb.go:161
+github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors.UnaryServerInterceptor.func1
+	github.com/grpc-ecosystem/go-grpc-middleware/v2@v2.3.4/interceptors/server.go:22
+github.com/grpc-ecosystem/go-grpc-middleware.ChainUnaryServer.func2.1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/chain.go:48
+github.com/sigstore/fulcio/cmd/app.PassFulcioConfigThruContext.func1
+	github.com/sigstore/fulcio/cmd/app/grpc.go:77
+github.com/grpc-ecosystem/go-grpc-middleware.ChainUnaryServer.func2.1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/chain.go:48
+github.com/grpc-ecosystem/go-grpc-middleware/logging/zap.UnaryServerInterceptor.func1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/logging/zap/server_interceptors.go:31
+github.com/grpc-ecosystem/go-grpc-middleware.ChainUnaryServer.func2.1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/chain.go:48
+goa.design/goa/v3/grpc/middleware.UnaryRequestID.func1
+	goa.design/goa/v3@v3.35.0/grpc/middleware/requestid.go:35
+github.com/grpc-ecosystem/go-grpc-middleware.ChainUnaryServer.func2.1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/chain.go:48
+github.com/grpc-ecosystem/go-grpc-middleware/recovery.UnaryServerInterceptor.func1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/recovery/interceptors.go:33
+github.com/grpc-ecosystem/go-grpc-middleware.ChainUnaryServer.func2
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/chain.go:53
+github.com/sigstore/fulcio/pkg/generated/protobuf._CA_CreateSigningCertificate_Handler
+	github.com/sigstore/fulcio/pkg/generated/protobuf/fulcio_grpc.pb.go:163
+google.golang.org/grpc.(*Server).wrapUnaryHandler.func1
+	google.golang.org/grpc@v1.85.0/server.go:1284
+google.golang.org/grpc.(*Server).processRPC
+	google.golang.org/grpc@v1.85.0/server.go:1450
+google.golang.org/grpc.(*Server).handleStream
+	google.golang.org/grpc@v1.85.0/server.go:1595
+google.golang.org/grpc.(*Server).serveStreams.func2.1
+	google.golang.org/grpc@v1.85.0/server.go:1096
+2026-11-30T10:10:45.424Z	[35mDEBUG[0m	log/log.go:106	finished unary call with code InvalidArgument	{"grpc.start_time": "2026-11-30T10:10:45Z", "system": "grpc", "span.kind": "server", "grpc.service": "dev.sigstore.fulcio.v2.CA", "grpc.method": "CreateSigningCertificate", "error": "rpc error: code = InvalidArgument desc = There was an error processing the identity token", "grpc.code": "InvalidArgument", "requestID": "6MFOYLds", "grpc.time_ms": 0.386}
+2026-11-30T10:10:45.425Z	[33mWARN[0m	server/error.go:62	workflow_ref claim missing or does not match the pinned workflow_ref	{"requestID": "brgc7t0z", "code": "InvalidArgument", "clientMessage": "There was an error processing the identity token", "error": "workflow_ref claim missing or does not match the pinned workflow_ref"}
+github.com/sigstore/fulcio/pkg/server.handleFulcioGRPCError
+	github.com/sigstore/fulcio/pkg/server/error.go:62
+github.com/sigstore/fulcio/pkg/server.(*grpcaCAServer).CreateSigningCertificate
+	github.com/sigstore/fulcio/pkg/server/grpc_server.go:91
+github.com/sigstore/fulcio/pkg/generated/protobuf._CA_CreateSigningCertificate_Handler.func1
+	github.com/sigstore/fulcio/pkg/generated/protobuf/fulcio_grpc.pb.go:161
+github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors.UnaryServerInterceptor.func1
+	github.com/grpc-ecosystem/go-grpc-middleware/v2@v2.3.4/interceptors/server.go:22
+github.com/grpc-ecosystem/go-grpc-middleware.ChainUnaryServer.func2.1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/chain.go:48
+github.com/sigstore/fulcio/cmd/app.PassFulcioConfigThruContext.func1
+	github.com/sigstore/fulcio/cmd/app/grpc.go:77
+github.com/grpc-ecosystem/go-grpc-middleware.ChainUnaryServer.func2.1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/chain.go:48
+github.com/grpc-ecosystem/go-grpc-middleware/logging/zap.UnaryServerInterceptor.func1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/logging/zap/server_interceptors.go:31
+github.com/grpc-ecosystem/go-grpc-middleware.ChainUnaryServer.func2.1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/chain.go:48
+goa.design/goa/v3/grpc/middleware.UnaryRequestID.func1
+	goa.design/goa/v3@v3.35.0/grpc/middleware/requestid.go:35
+github.com/grpc-ecosystem/go-grpc-middleware.ChainUnaryServer.func2.1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/chain.go:48
+github.com/grpc-ecosystem/go-grpc-middleware/recovery.UnaryServerInterceptor.func1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/recovery/interceptors.go:33
+github.com/grpc-ecosystem/go-grpc-middleware.ChainUnaryServer.func2
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/chain.go:53
+github.com/sigstore/fulcio/pkg/generated/protobuf._CA_CreateSigningCertificate_Handler
+	github.com/sigstore/fulcio/pkg/generated/protobuf/fulcio_grpc.pb.go:163
+google.golang.org/grpc.(*Server).wrapUnaryHandler.func1
+	google.golang.org/grpc@v1.85.0/server.go:1284
+google.golang.org/grpc.(*Server).processRPC
+	google.golang.org/grpc@v1.85.0/server.go:1450
+google.golang.org/grpc.(*Server).handleStream
+	google.golang.org/grpc@v1.85.0/server.go:1595
+google.golang.org/grpc.(*Server).serveStreams.func2.1
+	google.golang.org/grpc@v1.85.0/server.go:1096
+2026-11-30T10:10:45.425Z	[35mDEBUG[0m	log/log.go:106	finished unary call with code InvalidArgument	{"grpc.start_time": "2026-11-30T10:10:45Z", "system": "grpc", "span.kind": "server", "grpc.service": "dev.sigstore.fulcio.v2.CA", "grpc.method": "CreateSigningCertificate", "error": "rpc error: code = InvalidArgument desc = There was an error processing the identity token", "grpc.code": "InvalidArgument", "requestID": "brgc7t0z", "grpc.time_ms": 0.368}
+2026-11-30T10:10:45.425Z	[33mWARN[0m	server/error.go:62	workflow_ref claim missing or does not match the pinned workflow_ref	{"requestID": "jNSh2vZ7", "code": "InvalidArgument", "clientMessage": "There was an error processing the identity token", "error": "workflow_ref claim missing or does not match the pinned workflow_ref"}
+github.com/sigstore/fulcio/pkg/server.handleFulcioGRPCError
+	github.com/sigstore/fulcio/pkg/server/error.go:62
+github.com/sigstore/fulcio/pkg/server.(*grpcaCAServer).CreateSigningCertificate
+	github.com/sigstore/fulcio/pkg/server/grpc_server.go:91
+github.com/sigstore/fulcio/pkg/generated/protobuf._CA_CreateSigningCertificate_Handler.func1
+	github.com/sigstore/fulcio/pkg/generated/protobuf/fulcio_grpc.pb.go:161
+github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors.UnaryServerInterceptor.func1
+	github.com/grpc-ecosystem/go-grpc-middleware/v2@v2.3.4/interceptors/server.go:22
+github.com/grpc-ecosystem/go-grpc-middleware.ChainUnaryServer.func2.1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/chain.go:48
+github.com/sigstore/fulcio/cmd/app.PassFulcioConfigThruContext.func1
+	github.com/sigstore/fulcio/cmd/app/grpc.go:77
+github.com/grpc-ecosystem/go-grpc-middleware.ChainUnaryServer.func2.1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/chain.go:48
+github.com/grpc-ecosystem/go-grpc-middleware/logging/zap.UnaryServerInterceptor.func1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/logging/zap/server_interceptors.go:31
+github.com/grpc-ecosystem/go-grpc-middleware.ChainUnaryServer.func2.1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/chain.go:48
+goa.design/goa/v3/grpc/middleware.UnaryRequestID.func1
+	goa.design/goa/v3@v3.35.0/grpc/middleware/requestid.go:35
+github.com/grpc-ecosystem/go-grpc-middleware.ChainUnaryServer.func2.1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/chain.go:48
+github.com/grpc-ecosystem/go-grpc-middleware/recovery.UnaryServerInterceptor.func1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/recovery/interceptors.go:33
+github.com/grpc-ecosystem/go-grpc-middleware.ChainUnaryServer.func2
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/chain.go:53
+github.com/sigstore/fulcio/pkg/generated/protobuf._CA_CreateSigningCertificate_Handler
+	github.com/sigstore/fulcio/pkg/generated/protobuf/fulcio_grpc.pb.go:163
+google.golang.org/grpc.(*Server).wrapUnaryHandler.func1
+	google.golang.org/grpc@v1.85.0/server.go:1284
+google.golang.org/grpc.(*Server).processRPC
+	google.golang.org/grpc@v1.85.0/server.go:1450
+google.golang.org/grpc.(*Server).handleStream
+	google.golang.org/grpc@v1.85.0/server.go:1595
+google.golang.org/grpc.(*Server).serveStreams.func2.1
+	google.golang.org/grpc@v1.85.0/server.go:1096
+2026-11-30T10:10:45.426Z	[35mDEBUG[0m	log/log.go:106	finished unary call with code InvalidArgument	{"grpc.start_time": "2026-11-30T10:10:45Z", "system": "grpc", "span.kind": "server", "grpc.service": "dev.sigstore.fulcio.v2.CA", "grpc.method": "CreateSigningCertificate", "error": "rpc error: code = InvalidArgument desc = There was an error processing the identity token", "grpc.code": "InvalidArgument", "requestID": "jNSh2vZ7", "grpc.time_ms": 0.423}
+2026-11-30T10:10:45.426Z	[33mWARN[0m	server/error.go:62	workflow claim missing or does not match the pinned workflow	{"requestID": "BXA50Ok7", "code": "InvalidArgument", "clientMessage": "There was an error processing the identity token", "error": "workflow claim missing or does not match the pinned workflow"}
+github.com/sigstore/fulcio/pkg/server.handleFulcioGRPCError
+	github.com/sigstore/fulcio/pkg/server/error.go:62
+github.com/sigstore/fulcio/pkg/server.(*grpcaCAServer).CreateSigningCertificate
+	github.com/sigstore/fulcio/pkg/server/grpc_server.go:91
+github.com/sigstore/fulcio/pkg/generated/protobuf._CA_CreateSigningCertificate_Handler.func1
+	github.com/sigstore/fulcio/pkg/generated/protobuf/fulcio_grpc.pb.go:161
+github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors.UnaryServerInterceptor.func1
+	github.com/grpc-ecosystem/go-grpc-middleware/v2@v2.3.4/interceptors/server.go:22
+github.com/grpc-ecosystem/go-grpc-middleware.ChainUnaryServer.func2.1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/chain.go:48
+github.com/sigstore/fulcio/cmd/app.PassFulcioConfigThruContext.func1
+	github.com/sigstore/fulcio/cmd/app/grpc.go:77
+github.com/grpc-ecosystem/go-grpc-middleware.ChainUnaryServer.func2.1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/chain.go:48
+github.com/grpc-ecosystem/go-grpc-middleware/logging/zap.UnaryServerInterceptor.func1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/logging/zap/server_interceptors.go:31
+github.com/grpc-ecosystem/go-grpc-middleware.ChainUnaryServer.func2.1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/chain.go:48
+goa.design/goa/v3/grpc/middleware.UnaryRequestID.func1
+	goa.design/goa/v3@v3.35.0/grpc/middleware/requestid.go:35
+github.com/grpc-ecosystem/go-grpc-middleware.ChainUnaryServer.func2.1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/chain.go:48
+github.com/grpc-ecosystem/go-grpc-middleware/recovery.UnaryServerInterceptor.func1
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/recovery/interceptors.go:33
+github.com/grpc-ecosystem/go-grpc-middleware.ChainUnaryServer.func2
+	github.com/grpc-ecosystem/go-grpc-middleware@v1.4.0/chain.go:53
+github.com/sigstore/fulcio/pkg/generated/protobuf._CA_CreateSigningCertificate_Handler
+	github.com/sigstore/fulcio/pkg/generated/protobuf/fulcio_grpc.pb.go:163
+google.golang.org/grpc.(*Server).wrapUnaryHandler.func1
+	google.golang.org/grpc@v1.85.0/server.go:1284
+google.golang.org/grpc.(*Server).processRPC
+	google.golang.org/grpc@v1.85.0/server.go:1450
+google.golang.org/grpc.(*Server).handleStream
+	google.golang.org/grpc@v1.85.0/server.go:1595
+google.golang.org/grpc.(*Server).serveStreams.func2.1
+	google.golang.org/grpc@v1.85.0/server.go:1096
+2026-11-30T10:10:45.426Z	[35mDEBUG[0m	log/log.go:106	finished unary call with code InvalidArgument	{"grpc.start_time": "2026-11-30T10:10:45Z", "system": "grpc", "span.kind": "server", "grpc.service": "dev.sigstore.fulcio.v2.CA", "grpc.method": "CreateSigningCertificate", "error": "rpc error: code = InvalidArgument desc = There was an error processing the identity token", "grpc.code": "InvalidArgument", "requestID": "BXA50Ok7", "grpc.time_ms": 0.481}
+2026-11-30T10:10:45.430Z	[34mINFO[0m	server/grpc_server.go:193	Skipping CT log upload.	{"requestID": "fVdTInjj"}
+2026-11-30T10:10:45.430Z	[35mDEBUG[0m	log/log.go:106	finished unary call with code OK	{"grpc.start_time": "2026-11-30T10:10:45Z", "system": "grpc", "span.kind": "server", "grpc.service": "dev.sigstore.fulcio.v2.CA", "grpc.method": "CreateSigningCertificate", "grpc.code": "OK", "requestID": "fVdTInjj", "grpc.time_ms": 2.241}

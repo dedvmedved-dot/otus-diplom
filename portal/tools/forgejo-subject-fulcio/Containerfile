@@ -1,0 +1,53 @@
+# syntax=docker/dockerfile:1.4
+# ============================================================================
+# Offline OCI candidate: Fulcio v1.10.2 + forgejo-subject identity provider
+# (P8C order #254 — build only, no registry push / deploy / apply).
+#
+# This Containerfile compiles the PINNED Fulcio source and assembles a
+# distroless runtime image. It is the *candidate build recipe*; it performs no
+# dispatch, no push, no deploy, and touches no production keys/issuers.
+#
+# Build context MUST be the pinned Fulcio source tree
+#     e742ea2c686a11848fde01e8294297989117d167   (= tag v1.10.2)
+# with the accepted patch already applied as a PRE-BUILD step:
+#     git apply forgejo-subject-fulcio.patch
+#     patch sha256 = 5d9a5cc489eda59eac28c0d323eb92ff78a667f6aef43fa1dc8b19bad103c713
+#
+# Why apply the patch on the host rather than in-container: `git apply` gives a
+# verifiable index (HEAD == e742ea2c, staged-diff sha256 == 5d9a5cc4…), so the
+# provenance chain is provable before the compile. This file only performs the
+# reproducible compile + assemble.
+#
+# Base image pins (digests are immutable; tags are informational):
+#   builder : golang:1.27.3-trixie          @sha256:af1bfc2614ebb1dbd31af514b78740fd678850e76498762b425ecee4c5c6ea80
+#   runtime : gcr.io/distroless/static-debian13:nonroot
+#                                            @sha256:aafe993665bf6200db38a02c11a9351e782a84b6a45e7f33b6695638c88e3931
+# (both match the upstream sigstore/fulcio Dockerfile for v1.10.2)
+# ============================================================================
+
+# --- builder: pinned Go toolchain (matches go.mod "go 1.27.3") -------------
+FROM golang:1.27.3-trixie@sha256:af1bfc2614ebb1dbd31af514b78740fd678850e76498762b425ecee4c5c6ea80 AS builder
+ARG TARGETOS
+ARG TARGETARCH
+ENV APP_ROOT=/opt/app-root
+ENV GOPATH=$APP_ROOT
+WORKDIR $APP_ROOT/src/
+
+COPY go.mod go.sum $APP_ROOT/src/
+RUN go mod download
+
+COPY cmd/ $APP_ROOT/src/cmd/
+COPY pkg/ $APP_ROOT/src/pkg/
+COPY internal/ $APP_ROOT/src/internal/
+COPY hack/ $APP_ROOT/src/hack/
+COPY main.go $APP_ROOT/src/main.go
+
+ARG SERVER_LDFLAGS
+RUN GOOS=${TARGETOS} GOARCH=${TARGETARCH} CGO_ENABLED=0 \
+    go build -trimpath -ldflags "${SERVER_LDFLAGS}" -o fulcio-server .
+
+# --- runtime: pinned distroless static (nonroot) ---------------------------
+FROM gcr.io/distroless/static-debian13:nonroot@sha256:aafe993665bf6200db38a02c11a9351e782a84b6a45e7f33b6695638c88e3931 AS deploy
+COPY --from=builder /opt/app-root/src/fulcio-server /usr/local/bin/fulcio-server
+ENTRYPOINT ["/usr/local/bin/fulcio-server"]
+CMD ["serve"]

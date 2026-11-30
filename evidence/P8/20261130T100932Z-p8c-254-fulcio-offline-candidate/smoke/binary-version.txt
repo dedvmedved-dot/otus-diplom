@@ -1,0 +1,15 @@
+  _____   _   _   _        ____   ___    ___
+ |  ___| | | | | | |      / ___| |_ _|  / _ \
+ | |_    | | | | | |     | |      | |  | | | |
+ |  _|   | |_| | | |___  | |___   | |  | |_| |
+ |_|      \___/  |_____|  \____| |___|  \___/
+fulcio: Fulcio
+
+GitVersion:    devel
+GitCommit:     unknown
+GitTreeState:  unknown
+BuildDate:     unknown
+GoVersion:     go1.27.3
+Compiler:      gc
+Platform:      linux/amd64
+

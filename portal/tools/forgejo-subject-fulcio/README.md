@@ -88,3 +88,24 @@ Unauthenticated/PermissionDenied), а транспортный сбой (Unavail
 завершается и одноразовые ключи удаляются до выхода.
 
 Свидетельства — `evidence/P8/<ts>-p8c-248-forgejo-subject-fulcio/`.
+
+## Офлайн-кандидат образа Fulcio (P8C #254)
+
+Локальный OCI-кандидат из закреплённых исходников + принятый патч, без push /
+deploy / apply / рабочего issuer / dispatch.
+
+- **Рецепт:** `Containerfile` (multi-stage: `golang:1.27.3-trixie` builder →
+  `gcr.io/distroless/static-debian13:nonroot` runtime; оба по `@sha256`).
+- **Провенанс:** HEAD `e742ea2c…` + `git apply forgejo-subject-fulcio.patch`
+  (sha256 `5d9a5cc4…`), `git diff --cached` == `5d9a5cc4…`.
+- **Сборка:** `buildctl build --frontend dockerfile.v0 --local context=<src>
+  --local dockerfile=. --opt filename=Containerfile --opt target=deploy
+  --output type=oci,dest=fulcio-candidate-oci.tar --metadata-file=meta.json`.
+- **Smoke-тест бинаря из образа:** `./smoke-test.sh <oci-tar> <fulcio-src> <out>`
+  — извлекает `fulcio-server` из образа и гоняет `forgejo-stand` на тестовом
+  конфиге `forgejo-subject` с одноразовыми ключами (11/11 PASS).
+
+Фактические значения (image digest, digest базовых образов, SHA патча, SHA
+бинаря) зафиксированы в
+`evidence/P8/<ts>-p8c-254-fulcio-offline-candidate/result.md`. Слои и ключи в
+репозиторий не коммитятся.

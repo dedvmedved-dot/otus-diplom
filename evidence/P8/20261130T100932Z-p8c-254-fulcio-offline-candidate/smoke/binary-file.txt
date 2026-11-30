@@ -1,0 +1,1 @@
+/tmp/tmp.01cZJ1k0JR/fulcio-server: ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, Go BuildID=M-IFG-EqLuuGMUThDiaS/4VI4HvN0g70hAVk84JVD/j7XgXPROnQOLocl2XRuu/LcKzzrkqR5rqoO83A1WN, BuildID[sha1]=9e3d3b6c548e5005d7d1557522bf02f5f96a1364, with debug_info, not stripped
