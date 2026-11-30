@@ -22,8 +22,13 @@ sign-off на конкретный diff.
       source/tree/checkout/Go — pins #239 (§42).
 - [x] Синтаксис workflow: YAML + 109 сбалансированных выражений + 4 jobs + OIDC
       только у release (§42).
-- [x] Негативные тесты 17/17 против гейта #179: чужой issuer/SAN/audience отклонён
-      (§44).
+- [x] Источник issuer (Forgejo `15.0.11+gitea-1.22.0`) подписывает workflow-specific
+      claims `workflow`/`workflow_ref`; контракт `forgejo-subject` требует их точное
+      равенство (§43, rework #245).
+- [x] Негативные тесты 27/27 против гейта #179 (blob `2e425cca…`, SHA проверяется):
+      чужой issuer/SAN/audience отклонён; другой workflow при тех же
+      iss/aud/sub/repo/ref отклонён; отсутствующий/неверный `workflow`/`workflow_ref`
+      отклонён (§44, rework #245).
 - [ ] После merge: сверить доступность `docs/architecture/trust-anchors/` на
       фиксированном SHA слияния (п.1).
 

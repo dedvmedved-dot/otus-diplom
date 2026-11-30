@@ -1,0 +1,32 @@
+test_gate_constants_carry_pinned_issuer_san_audience (__main__.GateModuleShaDiscipline.test_gate_constants_carry_pinned_issuer_san_audience) ... ok
+test_loaded_gate_module_matches_pinned_shas (__main__.GateModuleShaDiscipline.test_loaded_gate_module_matches_pinned_shas) ... ok
+test_audience_empty_and_nonstring_rejected (__main__.IssuerSanAudiencePin.test_audience_empty_and_nonstring_rejected) ... ok
+test_audience_other_rejected (__main__.IssuerSanAudiencePin.test_audience_other_rejected) ... ok
+test_audience_public_sigstore_rejected (__main__.IssuerSanAudiencePin.test_audience_public_sigstore_rejected) ... ok
+test_constants_match_decision (__main__.IssuerSanAudiencePin.test_constants_match_decision) ... ok
+test_exact_audience_confirmed (__main__.IssuerSanAudiencePin.test_exact_audience_confirmed) ... ok
+test_exact_issuer_confirmed (__main__.IssuerSanAudiencePin.test_exact_issuer_confirmed) ... ok
+test_exact_san_confirmed (__main__.IssuerSanAudiencePin.test_exact_san_confirmed) ... ok
+test_issuer_empty_and_nonstring_rejected (__main__.IssuerSanAudiencePin.test_issuer_empty_and_nonstring_rejected) ... ok
+test_issuer_git_oauth_rejected (__main__.IssuerSanAudiencePin.test_issuer_git_oauth_rejected) ... ok
+test_issuer_github_actions_rejected (__main__.IssuerSanAudiencePin.test_issuer_github_actions_rejected) ... ok
+test_issuer_scheme_case_rejected (__main__.IssuerSanAudiencePin.test_issuer_scheme_case_rejected) ... ok
+test_issuer_trailing_slash_rejected (__main__.IssuerSanAudiencePin.test_issuer_trailing_slash_rejected) ... ok
+test_san_empty_and_nonstring_rejected (__main__.IssuerSanAudiencePin.test_san_empty_and_nonstring_rejected) ... ok
+test_san_event_suffix_rejected (__main__.IssuerSanAudiencePin.test_san_event_suffix_rejected) ... ok
+test_san_github_style_uri_rejected (__main__.IssuerSanAudiencePin.test_san_github_style_uri_rejected) ... ok
+test_san_other_ref_rejected (__main__.IssuerSanAudiencePin.test_san_other_ref_rejected) ... ok
+test_san_other_repo_rejected (__main__.IssuerSanAudiencePin.test_san_other_repo_rejected) ... ok
+test_empty_and_nonstring_workflow_claims_rejected (__main__.WorkflowSpecificBinding.test_empty_and_nonstring_workflow_claims_rejected) ... ok
+test_missing_workflow_ref_rejected (__main__.WorkflowSpecificBinding.test_missing_workflow_ref_rejected) ... ok
+test_missing_workflow_rejected (__main__.WorkflowSpecificBinding.test_missing_workflow_rejected) ... ok
+test_other_workflow_same_repo_ref_iss_aud_sub_rejected (__main__.WorkflowSpecificBinding.test_other_workflow_same_repo_ref_iss_aud_sub_rejected) ... ok
+test_valid_claims_confirmed (__main__.WorkflowSpecificBinding.test_valid_claims_confirmed) ... ok
+test_workflow_ref_discriminates_workflows (__main__.WorkflowSpecificBinding.test_workflow_ref_discriminates_workflows) ... ok
+test_wrong_workflow_ref_rejected (__main__.WorkflowSpecificBinding.test_wrong_workflow_ref_rejected) ... ok
+test_wrong_workflow_rejected (__main__.WorkflowSpecificBinding.test_wrong_workflow_rejected) ... ok
+
+----------------------------------------------------------------------
+Ran 27 tests in 0.001s
+
+OK
