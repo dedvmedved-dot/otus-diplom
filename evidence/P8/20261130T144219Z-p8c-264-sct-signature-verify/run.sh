@@ -47,7 +47,7 @@ python3 "$TOOL" gen-embedded --ca "$W/ca.pem" --ca-key "$W/ca_key.pem" \
     --cert "$W/final.pem" --key "$W/leaf_key_embedded.pem" --sct "$W/embedded.sct"
 
 # negative fixtures
-python3 - "$W" "$TS" <<'PY'
+PYTHONPATH="$HERE${PYTHONPATH:+:$PYTHONPATH}" python3 - "$W" "$TS" <<'PY'
 import sys, pathlib
 w = pathlib.Path(sys.argv[1])
 # tampered signature (flip one signature byte; log_id unchanged)
