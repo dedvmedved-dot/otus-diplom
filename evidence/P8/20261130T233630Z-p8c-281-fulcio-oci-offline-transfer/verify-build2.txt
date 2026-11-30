@@ -1,0 +1,55 @@
+=== verify build-2 (offline) ===
+[PASS] oci-layout version: imageLayoutVersion='1.0.0'
+[PASS] index schemaVersion: schemaVersion=2
+[PASS] index mediaType: mediaType=application/vnd.oci.image.index.v1+json
+[PASS] index manifests count: manifests=1
+[PASS] index descriptor digest: digest=sha256:f268bfac475259d2fcfc120eca9b0c775522c139e39a623ba8eda1856bd45168
+[PASS] index descriptor size: size=4130
+[PASS] index platform: platform={'architecture': 'amd64', 'os': 'linux'}
+[PASS] manifest blob sha256 == candidate: computed=sha256:f268bfac475259d2fcfc120eca9b0c775522c139e39a623ba8eda1856bd45168
+[PASS] manifest blob size == descriptor: size=4130 (descriptor=4130)
+[PASS] manifest schemaVersion: schemaVersion=2
+[PASS] manifest mediaType: mediaType=application/vnd.oci.image.manifest.v1+json
+[PASS] config blob sha256 == manifest.config.digest: declared=sha256:2db217daab5c16b926ef389b0bdad1ded813008f66e3a6624fca81a94c3260b3 computed=sha256:2db217daab5c16b926ef389b0bdad1ded813008f66e3a6624fca81a94c3260b3
+[PASS] config blob size == manifest.config.size: declared=3023 computed=3023
+[PASS] config mediaType: mediaType=application/vnd.oci.image.config.v1+json
+[PASS] config architecture: arch=amd64
+[PASS] config os: os=linux
+[PASS] config entrypoint: Entrypoint=['/usr/local/bin/fulcio-server']
+[PASS] layers count: layers=14
+[PASS] layer[0] digest+size: digest=OK size=OK declared=sha256:185077e7ac7…,124171 computed=sha256:185077e7ac7…,124171
+[PASS] layer[1] digest+size: digest=OK size=OK declared=sha256:d692be7c902…,12742 computed=sha256:d692be7c902…,12742
+[PASS] layer[2] digest+size: digest=OK size=OK declared=sha256:212b1f7d3e1…,298446 computed=sha256:212b1f7d3e1…,298446
+[PASS] layer[3] digest+size: digest=OK size=OK declared=sha256:b1213256d51…,266492 computed=sha256:b1213256d51…,266492
+[PASS] layer[4] digest+size: digest=OK size=OK declared=sha256:c22a0f64173…,31891 computed=sha256:c22a0f64173…,31891
+[PASS] layer[5] digest+size: digest=OK size=OK declared=sha256:ee996d17e8f…,77 computed=sha256:ee996d17e8f…,77
+[PASS] layer[6] digest+size: digest=OK size=OK declared=sha256:998242e1fcf…,195 computed=sha256:998242e1fcf…,195
+[PASS] layer[7] digest+size: digest=OK size=OK declared=sha256:07776a16f0d…,130 computed=sha256:07776a16f0d…,130
+[PASS] layer[8] digest+size: digest=OK size=OK declared=sha256:a3a1e4d7f35…,168 computed=sha256:a3a1e4d7f35…,168
+[PASS] layer[9] digest+size: digest=OK size=OK declared=sha256:e5d29e20b15…,87 computed=sha256:e5d29e20b15…,87
+[PASS] layer[10] digest+size: digest=OK size=OK declared=sha256:1faef317752…,360 computed=sha256:1faef317752…,360
+[PASS] layer[11] digest+size: digest=OK size=OK declared=sha256:4b4facb2dae…,318 computed=sha256:4b4facb2dae…,318
+[PASS] layer[12] digest+size: digest=OK size=OK declared=sha256:50e713eae80…,141211 computed=sha256:50e713eae80…,141211
+[PASS] layer[13] digest+size: digest=OK size=OK declared=sha256:81e4fc5797f…,24494895 computed=sha256:81e4fc5797f…,24494895
+[PASS] diff_ids count: diff_ids=14 layers=14
+[PASS] diff_id[0] == uncompressed layer sha256: declared=sha256:5b42df4d5d0… computed=sha256:5b42df4d5d0…
+[PASS] diff_id[1] == uncompressed layer sha256: declared=sha256:85da5e73cfd… computed=sha256:85da5e73cfd…
+[PASS] diff_id[2] == uncompressed layer sha256: declared=sha256:9eb710b6ba0… computed=sha256:9eb710b6ba0…
+[PASS] diff_id[3] == uncompressed layer sha256: declared=sha256:76fcc251b5b… computed=sha256:76fcc251b5b…
+[PASS] diff_id[4] == uncompressed layer sha256: declared=sha256:e97d22f084b… computed=sha256:e97d22f084b…
+[PASS] diff_id[5] == uncompressed layer sha256: declared=sha256:23e6d2f703a… computed=sha256:23e6d2f703a…
+[PASS] diff_id[6] == uncompressed layer sha256: declared=sha256:c696c8781c2… computed=sha256:c696c8781c2…
+[PASS] diff_id[7] == uncompressed layer sha256: declared=sha256:3b133402a5c… computed=sha256:3b133402a5c…
+[PASS] diff_id[8] == uncompressed layer sha256: declared=sha256:5739e2854ba… computed=sha256:5739e2854ba…
+[PASS] diff_id[9] == uncompressed layer sha256: declared=sha256:986a1474ad4… computed=sha256:986a1474ad4…
+[PASS] diff_id[10] == uncompressed layer sha256: declared=sha256:a1f9a919ebe… computed=sha256:a1f9a919ebe…
+[PASS] diff_id[11] == uncompressed layer sha256: declared=sha256:f6c25eb444c… computed=sha256:f6c25eb444c…
+[PASS] diff_id[12] == uncompressed layer sha256: declared=sha256:10608b47623… computed=sha256:10608b47623…
+[PASS] diff_id[13] == uncompressed layer sha256: declared=sha256:2e0fbef4d97… computed=sha256:2e0fbef4d97…
+----------------------------------------------------------------------
+TOTAL_CHECKS=47  FAILED=0  ALL_PASS=True
+MANIFEST_DIGEST_VERIFIED=True
+CONFIG_CLOSURE_VERIFIED=True
+LAYER_CLOSURE_VERIFIED=True
+DIFF_ID_CLOSURE_VERIFIED=True
+EXIT_CODE=0
