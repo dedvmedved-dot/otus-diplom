@@ -1,0 +1,1 @@
+/tmp/tmp.MRl0pnyqaF/forgejo-stand: ELF 64-bit LSB executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, Go BuildID=l-Lkq0GAZlRD1iMDMmKb/TVzUxmxQyWPgVcDx3sdI/UG4y47MfeDf1zFvgLd5I/sgoRPm0S4xQTD5PObqrv, BuildID[sha1]=ff252e5e7906c9418bc89229dda3eb4ad5bd0d73, with debug_info, not stripped

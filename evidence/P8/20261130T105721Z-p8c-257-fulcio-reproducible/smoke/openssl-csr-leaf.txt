@@ -1,0 +1,54 @@
+Certificate:
+    Data:
+        Version: 3 (0x2)
+        Serial Number:
+            5c:c0:a8:23:2f:fc:b8:3e:f9:cc:9c:ca:f0:7a:a6:b3:90:8c:97:4e
+        Signature Algorithm: sha256WithRSAEncryption
+        Issuer: CN = forgejo-intermediate-stand
+        Validity
+            Not Before: Nov 30 11:02:11 2026 GMT
+            Not After : Nov 30 11:12:11 2026 GMT
+        Subject: 
+        Subject Public Key Info:
+            Public Key Algorithm: id-ecPublicKey
+                Public-Key: (256 bit)
+                pub:
+                    04:9e:10:69:e4:3e:f7:76:16:2a:be:57:79:40:67:
+                    b5:51:ac:56:1a:31:06:09:01:87:64:85:14:b9:83:
+                    28:11:d0:8c:88:36:e6:0f:62:aa:c0:f6:ee:47:8b:
+                    d9:dd:5b:49:0c:85:0d:6f:9f:1d:55:fb:93:02:42:
+                    53:ec:5d:b6:72
+                ASN1 OID: prime256v1
+                NIST CURVE: P-256
+        X509v3 extensions:
+            X509v3 Key Usage: critical
+                Digital Signature
+            X509v3 Extended Key Usage: 
+                Code Signing
+            X509v3 Authority Key Identifier: 
+                66:21:9D:DF:69:E1:64:A0:88:36:61:D2:5D:C8:73:8C:E3:53:25:7E
+            X509v3 Subject Alternative Name: critical
+                othername: 1.3.6.1.4.1.57264.1.7::repo:aiopslab/otus-diplom:ref:refs/heads/main
+            1.3.6.1.4.1.57264.1.1: 
+                http://127.0.0.1:41571
+            1.3.6.1.4.1.57264.1.8: 
+                ..http://127.0.0.1:41571
+            1.3.6.1.4.1.57264.1.24: 
+                .-repo:aiopslab/otus-diplom:ref:refs/heads/main
+    Signature Algorithm: sha256WithRSAEncryption
+    Signature Value:
+        3a:b0:4b:4a:68:e2:96:55:90:c3:b9:53:cf:22:8f:d2:8f:43:
+        52:0d:44:10:14:0d:31:5d:a3:ae:e1:9b:c3:96:c0:03:8d:9e:
+        2d:79:fb:5b:54:d9:fc:5d:a9:49:66:34:85:f7:99:32:02:27:
+        81:3a:a2:16:7f:92:4b:4e:03:54:f7:2d:e0:38:10:f8:b6:06:
+        5c:ff:c5:8a:eb:8c:ca:ce:6f:85:34:d0:c7:68:45:8b:12:50:
+        39:7b:28:97:68:5b:60:a2:54:9f:1e:a1:98:1c:8d:ed:6a:bc:
+        34:74:cb:65:cc:10:78:9d:00:30:79:d8:e1:1f:27:fd:b6:dd:
+        1a:b1:67:a2:61:34:3a:6d:94:3f:32:cb:9c:7b:f8:a6:ce:24:
+        8e:8f:0a:6f:d2:21:b1:a3:32:cf:79:c7:fc:f1:90:60:c1:a3:
+        06:34:34:4c:40:b4:66:f5:d3:88:2d:43:82:7a:dc:b0:9d:e3:
+        2c:e8:3c:2d:b0:5c:aa:dc:e3:97:38:8f:a5:b8:20:9b:e3:33:
+        92:22:82:a3:90:e7:c1:37:a5:8e:1a:94:63:20:96:f2:5d:1b:
+        a9:39:01:10:50:dd:f4:80:46:fd:87:a4:fc:f1:fe:83:35:48:
+        1f:57:8c:80:87:9f:be:1b:54:96:b5:3e:3f:f4:4c:c9:72:06:
+        a5:3f:e8:68

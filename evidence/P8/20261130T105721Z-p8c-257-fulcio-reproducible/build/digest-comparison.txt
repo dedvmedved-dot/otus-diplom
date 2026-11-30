@@ -1,0 +1,3 @@
+build-1 manifest digest: sha256:f268bfac475259d2fcfc120eca9b0c775522c139e39a623ba8eda1856bd45168
+build-2 manifest digest: sha256:f268bfac475259d2fcfc120eca9b0c775522c139e39a623ba8eda1856bd45168
+DIGESTS MATCH: reproducible

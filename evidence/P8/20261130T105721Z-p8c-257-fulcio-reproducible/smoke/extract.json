@@ -1,0 +1,31 @@
+{
+  "image_digest": "sha256:f268bfac475259d2fcfc120eca9b0c775522c139e39a623ba8eda1856bd45168",
+  "config_digest": "sha256:2db217daab5c16b926ef389b0bdad1ded813008f66e3a6624fca81a94c3260b3",
+  "layers": [
+    "sha256:185077e7ac798254175b5ed4af0aff70acd9dbf06bf8e49e9e65a878e8749cca",
+    "sha256:d692be7c9024d96f8016f8e40d98d1c969a3544d668d089c16699ea09b8824e2",
+    "sha256:212b1f7d3e10fd8e857607e330991748224c01d7be4f6e79e2c9e51e55cf28c6",
+    "sha256:b1213256d5165e17df5f226814f0019aa76ffdc810821b0107e7c756fa71e61d",
+    "sha256:c22a0f6417395f1c73015c97bd3056c372066fe2c303aec0e940d15852d42178",
+    "sha256:ee996d17e8fb2973f9f62463c1a3e06e4c5446cc83afe4901e85af9be2afede0",
+    "sha256:998242e1fcf2e9dfba2241a02c1bb7127dbb65541306bb53d8d4da1de3d37384",
+    "sha256:07776a16f0dcbce4734839b00410807de3e2d5bd42527fdf55687f01922bc7bb",
+    "sha256:a3a1e4d7f35d5aecbf98100357e5e355b60dc482ad16e6005c55bad442d2c153",
+    "sha256:e5d29e20b1588bab96c88250910745c1d2affd561e70553c6bced1d14948f30d",
+    "sha256:1faef3177528ea441cc1c677bd17913b3af170dbd50a969c518a00882350f05b",
+    "sha256:4b4facb2dae090966d5e7f37ab9e0eddfdb8769dcb97cb721e91e9d40fec4953",
+    "sha256:50e713eae801efd8d67fb7097172d0d5cc455d070d6fc82a8705d5fdb8b42451",
+    "sha256:81e4fc5797f91ef56ce84850afded68ca48c13a998e06c4cf2e5e8391d3143cb"
+  ],
+  "platform": {
+    "architecture": "amd64",
+    "os": "linux"
+  },
+  "entrypoint": [
+    "/usr/local/bin/fulcio-server"
+  ],
+  "binary_layer_index": 13,
+  "binary_path": "/tmp/tmp.MRl0pnyqaF/fulcio-server",
+  "binary_sha256": "e4c88e6cd641ddc7f54af9d10f9c9b021515065533f12cff54506779d12faa72",
+  "digests_verified": true
+}

@@ -1,0 +1,1 @@
+{"OIDCIssuers":{"http://127.0.0.1:41571":{"ClientID":"sigstore","IssuerURL":"http://127.0.0.1:41571","Subject":"repo:aiopslab/otus-diplom:ref:refs/heads/main","Type":"forgejo-subject","Workflow":"p8c-portal-forgejo-release.yml","WorkflowRef":"aiopslab/otus-diplom/.forgejo/workflows/p8c-portal-forgejo-release.yml@refs/heads/main"}}}

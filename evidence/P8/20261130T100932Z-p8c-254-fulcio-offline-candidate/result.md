@@ -1,5 +1,12 @@
 # P8C #254 — офлайн-кандидат образа Fulcio с принятым forgejo-subject
 
+> **SUPERSEDED / ЗАМЕНЁН (#257):** кандидат из этого каталога (manifest
+> `sha256:b50e6ce8…`) НЕ воспроизводим — `config.created`/`history[].created`
+> не были закреплены (равнялись моменту сборки). Воспроизводимый кандидат с
+> закреплённым временем: manifest `sha256:f268bfac…bd45168`, см.
+> `evidence/P8/20261130T105721Z-p8c-257-fulcio-reproducible/result.md`.
+> Старый digest больше не считается кандидатом воспроизводимого рецепта.
+
 Исполнимый шаг после #249/#251. Собран локальный OCI-кандидат из закреплённого
 Fulcio и принятого патча. Без registry push, deploy/apply, правки production
 values/lock, рабочего issuer и dispatch. oidc_trust_confirmed=false.

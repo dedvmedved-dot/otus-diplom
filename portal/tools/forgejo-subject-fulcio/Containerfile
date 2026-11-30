@@ -10,13 +10,23 @@
 # Build context MUST be the pinned Fulcio source tree
 #     e742ea2c686a11848fde01e8294297989117d167   (= tag v1.10.2)
 # with the accepted patch already applied as a PRE-BUILD step:
-#     git apply forgejo-subject-fulcio.patch
-#     patch sha256 = 5d9a5cc489eda59eac28c0d323eb92ff78a667f6aef43fa1dc8b19bad103c713
+#     git apply --index forgejo-subject-fulcio.patch
+#     staged-diff sha256 == 5d9a5cc489eda59eac28c0d323eb92ff78a667f6aef43fa1dc8b19bad103c713
 #
-# Why apply the patch on the host rather than in-container: `git apply` gives a
-# verifiable index (HEAD == e742ea2c, staged-diff sha256 == 5d9a5cc4…), so the
-# provenance chain is provable before the compile. This file only performs the
-# reproducible compile + assemble.
+# Why `git apply --index` (not plain `git apply`): `--index` stages the patch,
+# so `git diff --cached` carries the verifiable index diff. Plain `git apply`
+# leaves the index empty (staged-diff sha256 == e3b0c44…, the empty-input hash),
+# which breaks the provenance check. The provenance chain is therefore:
+#   HEAD == e742ea2c…  AND  git diff --cached | sha256sum == 5d9a5cc4…
+# before the compile runs.
+#
+# Reproducibility pins (all REQUIRED, see README for the exact buildctl line):
+#   frontend : dockerfile.v0 (buildkitd v0.34.0, pinned in the runner)
+#   platform : linux/amd64   (--opt platform=linux/amd64)
+#   exporter : type=oci + rewrite-timestamp=true  (file mtimes + image created)
+#   epoch    : SOURCE_DATE_EPOCH=1795372193       (e742ea2c commit time)
+#     -> pins config.created AND the history[].created of every buildkit step,
+#        so two clean builds (no shared cache) yield the SAME manifest digest.
 #
 # Base image pins (digests are immutable; tags are informational):
 #   builder : golang:1.27.3-trixie          @sha256:af1bfc2614ebb1dbd31af514b78740fd678850e76498762b425ecee4c5c6ea80
@@ -29,6 +39,9 @@
 FROM golang:1.27.3-trixie@sha256:af1bfc2614ebb1dbd31af514b78740fd678850e76498762b425ecee4c5c6ea80 AS builder
 ARG TARGETOS
 ARG TARGETARCH
+# Reproducible-build epoch: pins config/history "created" timestamps.
+# MUST be passed as --opt build-arg:SOURCE_DATE_EPOCH=1795372193 (see README).
+ARG SOURCE_DATE_EPOCH
 ENV APP_ROOT=/opt/app-root
 ENV GOPATH=$APP_ROOT
 WORKDIR $APP_ROOT/src/
@@ -42,6 +55,10 @@ COPY internal/ $APP_ROOT/src/internal/
 COPY hack/ $APP_ROOT/src/hack/
 COPY main.go $APP_ROOT/src/main.go
 
+# SERVER_LDFLAGS is intentionally left EMPTY (no -X buildDate / gitVersion):
+# those upstream ldflags embed the build time and break byte-for-byte
+# reproducibility. `-trimpath` + CGO_ENABLED=0 + pinned toolchain + pinned
+# source + no VCS dir in the context => deterministic binary.
 ARG SERVER_LDFLAGS
 RUN GOOS=${TARGETOS} GOARCH=${TARGETARCH} CGO_ENABLED=0 \
     go build -trimpath -ldflags "${SERVER_LDFLAGS}" -o fulcio-server .

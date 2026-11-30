@@ -1,0 +1,16 @@
+{
+  "containerimage.config.digest": "sha256:2db217daab5c16b926ef389b0bdad1ded813008f66e3a6624fca81a94c3260b3",
+  "containerimage.descriptor": {
+    "mediaType": "application/vnd.oci.image.manifest.v1+json",
+    "digest": "sha256:f268bfac475259d2fcfc120eca9b0c775522c139e39a623ba8eda1856bd45168",
+    "size": 4130,
+    "annotations": {
+      "org.opencontainers.image.created": "2026-11-22T18:29:53Z"
+    },
+    "platform": {
+      "architecture": "amd64",
+      "os": "linux"
+    }
+  },
+  "containerimage.digest": "sha256:f268bfac475259d2fcfc120eca9b0c775522c139e39a623ba8eda1856bd45168"
+}

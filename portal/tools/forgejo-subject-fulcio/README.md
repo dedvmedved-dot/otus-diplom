@@ -96,11 +96,26 @@ deploy / apply / рабочего issuer / dispatch.
 
 - **Рецепт:** `Containerfile` (multi-stage: `golang:1.27.3-trixie` builder →
   `gcr.io/distroless/static-debian13:nonroot` runtime; оба по `@sha256`).
-- **Провенанс:** HEAD `e742ea2c…` + `git apply forgejo-subject-fulcio.patch`
-  (sha256 `5d9a5cc4…`), `git diff --cached` == `5d9a5cc4…`.
-- **Сборка:** `buildctl build --frontend dockerfile.v0 --local context=<src>
-  --local dockerfile=. --opt filename=Containerfile --opt target=deploy
-  --output type=oci,dest=fulcio-candidate-oci.tar --metadata-file=meta.json`.
+- **Провенанс:** HEAD `e742ea2c…` + `git apply --index forgejo-subject-fulcio.patch`
+  (staged-diff sha256 `5d9a5cc4…`), проверка `git diff --cached | sha256sum`
+  == `5d9a5cc4…` (не `git apply` без `--index` — он оставляет индекс пустым).
+- **Сборка (воспроизводимая):** из корня `fulcio-src` (после `cd fulcio-src`):
+  ```bash
+  buildctl build \
+    --frontend dockerfile.v0 \
+    --local context=. \
+    --local dockerfile=<repo>/portal/tools/forgejo-subject-fulcio \
+    --opt filename=Containerfile \
+    --opt target=deploy \
+    --opt platform=linux/amd64 \
+    --opt build-arg:SOURCE_DATE_EPOCH=1795372193 \
+    --output type=oci,dest=fulcio-candidate-oci.tar,rewrite-timestamp=true \
+    --metadata-file=build-meta.json \
+    --progress=plain
+  ```
+  `SOURCE_DATE_EPOCH=1795372193` (время коммита `e742ea2c`) + `rewrite-timestamp=true`
+  закрепляют `config.created` и `history[].created`; две чистые сборки без общего
+  кеша (`--no-cache`) должны дать один и тот же manifest digest.
 - **Smoke-тест бинаря из образа:** `./smoke-test.sh <oci-tar> <fulcio-src> <out>`
   — извлекает `fulcio-server` из образа и гоняет `forgejo-stand` на тестовом
   конфиге `forgejo-subject` с одноразовыми ключами (11/11 PASS).
