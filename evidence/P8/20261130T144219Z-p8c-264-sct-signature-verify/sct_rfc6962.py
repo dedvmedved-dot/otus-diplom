@@ -397,18 +397,18 @@ def _der_seq(children: bytes) -> bytes:
     return b"\x30" + _der_len_enc(len(children)) + children
 
 
-def strip_poison_from_tbs(tbs_der: bytes) -> bytes:
-    """Return the DER TBSCertificate with the RFC 6962 poison extension removed.
+def _strip_extensions_from_tbs(tbs_der: bytes, remove_oids: set[bytes]) -> bytes:
+    """Return the DER TBSCertificate with the given extension OIDs removed.
 
-    RFC 6962 §3.2: the precert signed entry carries the TBSCertificate of the
-    Precertificate *without* the signature and *without* the poison extension.
-    ``cryptography``'s ``tbs_certificate_bytes`` still contains the poison
-    extension, so the caller must pass it through this helper before feeding
-    it to :func:`signature_input_precert`.
+    RFC 6962 §3.2: the precert signed entry carries the TBSCertificate
+    *without* the poison extension; the embedded-SCT signed entry carries it
+    *without* the SCT-list extension. ``cryptography``'s
+    ``tbs_certificate_bytes`` still contains those extensions, so callers pass
+    it through :func:`strip_poison_from_tbs` / :func:`strip_sct_list_from_tbs`
+    first.
 
-    If no poison extension is present, ``tbs_der`` is returned unchanged.
+    If none of ``remove_oids`` is present, ``tbs_der`` is returned unchanged.
     """
-    poison_oid = encode_oid_der_content(OID_PRECERT_POISON)
     tag, tbs_val, _ = _der_tlv(tbs_der, 0)
     if tag != 0x30:
         raise ValueError("TBS is not a DER SEQUENCE")
@@ -432,7 +432,7 @@ def strip_poison_from_tbs(tbs_der: bytes) -> bytes:
     if etag != 0x30:
         raise ValueError("extensions [3] value is not a SEQUENCE")
 
-    # split into individual Extension elements and drop the poison one
+    # split into individual Extension elements and drop the ones in remove_oids
     kept: list[bytes] = []
     eo = 0
     while eo < len(ext_children):
@@ -442,8 +442,8 @@ def strip_poison_from_tbs(tbs_der: bytes) -> bytes:
         _, ext_inner, _ = _der_tlv(ext, 0)
         io = 0
         otag, oid_val, io = _der_tlv(ext_inner, io)
-        if otag == 0x06 and oid_val == poison_oid:
-            continue  # drop the poison extension
+        if otag == 0x06 and oid_val in remove_oids:
+            continue  # drop this extension
         kept.append(ext)
 
     if not kept:
@@ -456,12 +456,51 @@ def strip_poison_from_tbs(tbs_der: bytes) -> bytes:
     return _der_seq(b"".join(fields))
 
 
-def has_embedded_sct_list(cert_der: bytes) -> bool:
-    """Report presence by extension OID; embedded verification is unsupported.
+def strip_poison_from_tbs(tbs_der: bytes) -> bytes:
+    """Return the DER TBSCertificate with the RFC 6962 poison extension removed.
 
-    Walks Certificate -> tbsCertificate -> extensions [3] -> Extension(s) and
-    matches the SCT-list OID, without relying on cryptography's native CT
-    decoder (which rejects hand-encoded SCT-list extensions).
+    RFC 6962 §3.2: the precert signed entry carries the TBSCertificate of the
+    Precertificate *without* the poison extension. If no poison extension is
+    present, ``tbs_der`` is returned unchanged.
+    """
+    return _strip_extensions_from_tbs(
+        tbs_der, {encode_oid_der_content(OID_PRECERT_POISON)})
+
+
+def strip_sct_list_from_tbs(tbs_der: bytes) -> bytes:
+    """Return the DER TBSCertificate with the SCT-list extension removed.
+
+    RFC 6962 §3.2: an embedded SCT is a precert entry, so its signed
+    ``tbs_certificate`` is the final certificate's TBSCertificate *without*
+    the SCT-list extension (the precert carried the poison extension in its
+    place). If no SCT-list extension is present, ``tbs_der`` is unchanged.
+    """
+    return _strip_extensions_from_tbs(
+        tbs_der, {encode_oid_der_content(OID_SCT_LIST)})
+
+
+def decode_embedded_sct_list_extn(extn_value: bytes) -> list[bytes]:
+    """Decode a SignedCertificateTimestampList extension value into SCT bytes.
+
+    RFC 6962 §3.3: ``SignedCertificateTimestampList ::= OCTET STRING``, so the
+    extnValue OCTET STRING wraps an inner OCTET STRING whose content is the
+    TLS-format SCT list (u16 total length, then per-SCT u16 length + bytes).
+    """
+    tag, inner, nxt = _der_tlv(extn_value, 0)
+    if tag != 0x04:
+        raise ValueError("SCT-list extnValue is not an OCTET STRING wrapper")
+    if nxt != len(extn_value):
+        raise ValueError("trailing bytes after SCT-list OCTET STRING")
+    return decode_sct_list(inner)
+
+
+def extract_sct_list_from_cert_der(cert_der: bytes) -> list[bytes]:
+    """Return the list of raw SCT bytes embedded in a cert (RFC 6962 3.3).
+
+    Returns an empty list when the cert carries no SCT-list extension. Walks
+    Certificate -> tbsCertificate -> extensions [3] -> Extension(s) and decodes
+    the ``SignedCertificateTimestampList`` (an OCTET STRING wrapping the
+    TLS-format SCT list) for the 1.3.6.1.4.1.11129.2.4.2 OID.
     """
     sct_oid = encode_oid_der_content(OID_SCT_LIST)
     # Certificate ::= SEQUENCE { tbsCertificate, signatureAlgorithm, signatureValue }
@@ -479,7 +518,8 @@ def has_embedded_sct_list(cert_der: bytes) -> bool:
         # val is the DER of the Extensions SEQUENCE
         etag, ext_val, _ = _der_tlv(val, 0)
         if etag != 0x30:
-            return False
+            return []
+        scts: list[bytes] = []
         o = 0
         while o < len(ext_val):
             _, e_val, o = _der_tlv(ext_val, o)  # Extension ::= SEQUENCE
@@ -491,6 +531,48 @@ def has_embedded_sct_list(cert_der: bytes) -> bool:
                 _, _, eo = _der_tlv(e_val, eo)
             vtag, vval, eo = _der_tlv(e_val, eo)  # extnValue OCTET STRING
             if oid_val == sct_oid and vtag == 0x04:
-                return True
-        return False
-    return False
+                scts.extend(decode_embedded_sct_list_extn(vval))
+        return scts
+    return []
+
+
+def _tbs_from_cert_der(cert_der: bytes) -> bytes:
+    """Return the full DER TBSCertificate bytes (tag + length + value)."""
+    tag, cert_val, _ = _der_tlv(cert_der, 0)
+    if tag != 0x30:
+        raise ValueError("not a DER certificate SEQUENCE")
+    _, _, nxt = _der_tlv(cert_val, 0)
+    return cert_val[0:nxt]
+
+
+def verify_embedded_sct_list(public_key, cert_der: bytes,
+                             issuer_public_key) -> tuple[str, str]:
+    """Verify every SCT embedded in a final certificate (RFC 6962 3.3).
+
+    An embedded SCT is a *precert* entry: the log signed ``PreCert =
+    issuer_key_hash(issuer SPKI) + tbs_certificate`` where ``tbs_certificate``
+    is the final certificate's TBSCertificate with the SCT-list extension
+    removed (the precert carried the poison extension in its place). Returns
+    ``(status, detail)``: VALID only if every embedded SCT verifies against
+    ``public_key``; otherwise the first non-VALID status is returned.
+    """
+    try:
+        scts = extract_sct_list_from_cert_der(cert_der)
+    except ValueError as exc:
+        return STATUS_MALFORMED, "embedded SCT-list extraction failed: %s" % exc
+    if not scts:
+        return STATUS_NO_SCT, "cert carries no embedded SCT-list (or it is empty)"
+
+    tbs_der = _tbs_from_cert_der(cert_der)
+    core_tbs = strip_sct_list_from_tbs(tbs_der)
+    ikh = issuer_key_hash(issuer_public_key)
+    signed_entry = ikh + core_tbs
+    n = len(scts)
+    for raw in scts:
+        status, detail = verify_sct(public_key, raw, LOG_ENTRY_TYPE_PRECERT,
+                                    signed_entry)
+        if status != STATUS_VALID:
+            return status, detail + (" (embedded SCT-list: %d SCT%s)"
+                                     % (n, "" if n == 1 else "s"))
+    return STATUS_VALID, ("embedded SCT-list verified as precert entry "
+                          "(%d SCT%s)" % (n, "" if n == 1 else "s"))

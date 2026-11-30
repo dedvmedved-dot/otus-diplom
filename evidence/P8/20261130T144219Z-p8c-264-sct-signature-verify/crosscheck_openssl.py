@@ -63,6 +63,18 @@ def check_signature(pub_pem: Path, cert_path: Path, sct_path: Path,
         msg = sct.signature_input_precert(s.version, s.timestamp,
                                           signed_entry[:32], signed_entry[32:],
                                           s.extensions)
+    elif entry_type == "embedded":
+        if issuer_cert is None:
+            raise ValueError("embedded cross-check requires --issuer-cert")
+        cert = x509.load_pem_x509_certificate(cert_path.read_bytes())
+        ca = x509.load_pem_x509_certificate(issuer_cert.read_bytes())
+        # RFC 6962 §3.2: an embedded SCT is a precert entry over the final
+        # cert's TBSCertificate with the SCT-list extension removed.
+        tbs = sct.strip_sct_list_from_tbs(cert.tbs_certificate_bytes)
+        signed_entry = (sct.issuer_key_hash(ca.public_key()) + tbs)
+        msg = sct.signature_input_precert(s.version, s.timestamp,
+                                          signed_entry[:32], signed_entry[32:],
+                                          s.extensions)
     else:
         raise ValueError("bad entry_type")
 
@@ -88,7 +100,8 @@ def main() -> int:
     p.add_argument("--cert", required=True)
     p.add_argument("--sct", required=True)
     p.add_argument("--timestamp", type=int, required=True)
-    p.add_argument("--entry-type", choices=["x509", "precert"], required=True)
+    p.add_argument("--entry-type", choices=["x509", "precert", "embedded"],
+                   required=True)
     p.add_argument("--issuer-cert")
     a = p.parse_args()
 

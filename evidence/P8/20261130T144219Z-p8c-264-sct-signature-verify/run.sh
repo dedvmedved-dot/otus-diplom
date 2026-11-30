@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
-# P8C #264/#267 — reproducible offline SCT signature verification (one-time keys).
+# P8C #264/#267/#270 — reproducible offline SCT verification (one-time keys).
 #
 # RFC 6962 fix (#266/#267): uint24 TLS-vector lengths for the DER payloads,
 # poison-free TBSCertificate in the precert signed entry, independent offline
 # vectors for both entry types, millisecond timestamps, and hard failure on
 # any per-case exit-code deviation.
+#
+# #270 adds the embedded form: a final certificate carries a
+# SignedCertificateTimestampList extension (OID 1.3.6.1.4.1.11129.2.4.2) whose
+# SCT is verified as a precert entry (issuer_key_hash + SCT-list-free TBS).
 #
 # Run from anywhere:  bash run.sh
 # Exits NON-ZERO if any per-case exit code deviates from its expected value,
@@ -38,6 +42,9 @@ python3 "$TOOL" sign --log-key "$W/ctlog.pem" --entry-type x509 \
 python3 "$TOOL" sign --log-key "$W/ctlog.pem" --entry-type precert \
     --cert "$W/precert.pem" --issuer-cert "$W/ca.pem" \
     --out "$W/precert.sct" --timestamp "$TS"
+python3 "$TOOL" gen-embedded --ca "$W/ca.pem" --ca-key "$W/ca_key.pem" \
+    --log-key "$W/ctlog.pem" --serial 424242 --timestamp "$TS" \
+    --cert "$W/final.pem" --key "$W/leaf_key_embedded.pem" --sct "$W/embedded.sct"
 
 # negative fixtures
 python3 - "$W" "$TS" <<'PY'
@@ -59,6 +66,30 @@ honest = sct.parse_sct((w/"leaf.sct").read_bytes())
 att = serialization.load_pem_private_key((w/"ctlog2.pem").read_bytes(), password=None)
 leaf_der = x509.load_pem_x509_certificate((w/"leaf.pem").read_bytes()).public_bytes(serialization.Encoding.DER)
 (w/"leaf_forged.sct").write_bytes(sct.build_sct(att, honest.log_id, int(sys.argv[2]), sct.LOG_ENTRY_TYPE_X509, leaf_der))
+
+# embedded negatives: rebuild the final cert with a tampered / unsupported SCT
+import datetime as _dt
+from cryptography.hazmat.primitives import hashes as _h
+from cryptography.x509.oid import NameOID
+ca = x509.load_pem_x509_certificate((w/"ca.pem").read_bytes())
+ca_key = serialization.load_pem_private_key((w/"ca_key.pem").read_bytes(), password=None)
+leaf_key = serialization.load_pem_private_key((w/"leaf_key_embedded.pem").read_bytes(), password=None)
+def _final_with_sct(raw, out):
+    _now = _dt.datetime.now(_dt.timezone.utc)
+    _name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "embedded.example.test")])
+    _lst = sct.encode_sct_list([raw])
+    _wrapped = b"\x04" + sct._der_len_enc(len(_lst)) + _lst
+    b = (x509.CertificateBuilder().subject_name(_name).issuer_name(ca.subject)
+         .public_key(leaf_key.public_key()).serial_number(424242)
+         .not_valid_before(_now - _dt.timedelta(days=1))
+         .not_valid_after(_now + _dt.timedelta(days=365))
+         .add_extension(x509.UnrecognizedExtension(
+             x509.ObjectIdentifier(sct.OID_SCT_LIST), _wrapped), critical=False))
+    (w/out).write_bytes(b.sign(ca_key, _h.SHA256()).public_bytes(serialization.Encoding.PEM))
+_tam = bytearray((w/"embedded.sct").read_bytes()); _tam[-1] ^= 0xFF
+_final_with_sct(bytes(_tam), "final_tampered.pem")
+_unsup = bytearray((w/"embedded.sct").read_bytes()); _unsup[43] = 0x05
+_final_with_sct(bytes(_unsup), "final_unsupported.pem")
 PY
 
 run_case() {  # $1=name ; $2=expected_rc ; rest = verify args
@@ -85,6 +116,11 @@ run_case "forged-logid-wrong-sig" 3 --log-pub "$W/ctlog_pub.pem" --entry-type x5
 run_case "no-sct"                1 --log-pub "$W/ctlog_pub.pem" --entry-type x509    --cert "$W/leaf.pem"
 run_case "malformed-sct"         4 --log-pub "$W/ctlog_pub.pem" --entry-type x509    --cert "$W/leaf.pem"     --sct "$W/leaf_malformed.sct"
 run_case "unsupported-algo"      5 --log-pub "$W/ctlog_pub.pem" --entry-type x509    --cert "$W/leaf.pem"     --sct "$W/leaf_unsupported.sct"
+run_case "embedded-valid"        0 --log-pub "$W/ctlog_pub.pem"  --entry-type x509 --cert "$W/final.pem"            --issuer-cert "$W/ca.pem"
+run_case "embedded-wrong-key"    2 --log-pub "$W/ctlog2_pub.pem" --entry-type x509 --cert "$W/final.pem"            --issuer-cert "$W/ca.pem"
+run_case "embedded-tampered-sig" 3 --log-pub "$W/ctlog_pub.pem"  --entry-type x509 --cert "$W/final_tampered.pem"   --issuer-cert "$W/ca.pem"
+run_case "embedded-unsupported"  5 --log-pub "$W/ctlog_pub.pem"  --entry-type x509 --cert "$W/final_unsupported.pem" --issuer-cert "$W/ca.pem"
+run_case "embedded-no-sct"       1 --log-pub "$W/ctlog_pub.pem"  --entry-type x509 --cert "$W/leaf.pem"
 
 say ""
 say "=== independent openssl cross-check (public key only) ==="
@@ -92,10 +128,16 @@ python3 "$HERE/crosscheck_openssl.py" --pub "$W/ctlog_pub.pem" --cert "$W/leaf.p
     --sct "$W/leaf.sct" --timestamp "$TS" --entry-type x509
 python3 "$HERE/crosscheck_openssl.py" --pub "$W/ctlog_pub.pem" --cert "$W/precert.pem" \
     --issuer-cert "$W/ca.pem" --sct "$W/precert.sct" --timestamp "$TS" --entry-type precert
+python3 "$HERE/crosscheck_openssl.py" --pub "$W/ctlog_pub.pem" --cert "$W/final.pem" \
+    --issuer-cert "$W/ca.pem" --sct "$W/embedded.sct" --timestamp "$TS" --entry-type embedded
 
 say ""
 say "=== unittest harness (SCT verify + per-case exit codes) ==="
 python3 "$HERE/test_sct_verify.py"
+
+say ""
+say "=== unittest harness (embedded SCT in final cert) ==="
+python3 "$HERE/test_sct_embedded.py"
 
 say ""
 say "=== independent RFC 6962 offline vectors (x509 + precert) ==="
@@ -104,4 +146,4 @@ python3 "$HERE/test_sct_vectors.py"
 say ""
 say "=== SHA-256 of committed files ==="
 cd "$HERE" || exit 1
-sha256sum sct_rfc6962.py sct_tool.py test_sct_verify.py test_sct_vectors.py crosscheck_openssl.py run.sh
+sha256sum sct_rfc6962.py sct_tool.py test_sct_verify.py test_sct_embedded.py test_sct_vectors.py crosscheck_openssl.py run.sh

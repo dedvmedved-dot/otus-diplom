@@ -111,14 +111,17 @@ def cmd_gen_ca(args) -> int:
     return 0
 
 
-def _build_leaf(ca_cert, ca_key, leaf_key, cn, san, poison=False):
-    now = _now()
+def _build_leaf(ca_cert, ca_key, leaf_key, cn, san, poison=False,
+                serial=None, special=None, now=None):
+    if now is None:
+        now = _now()
     subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, cn)])
     builder = (x509.CertificateBuilder()
                .subject_name(subject)
                .issuer_name(ca_cert.subject)
                .public_key(leaf_key.public_key())
-               .serial_number(x509.random_serial_number())
+               .serial_number(serial if serial is not None
+                              else x509.random_serial_number())
                .not_valid_before(now - datetime.timedelta(days=1))
                .not_valid_after(now + datetime.timedelta(days=365)))
     builder = builder.add_extension(
@@ -139,6 +142,11 @@ def _build_leaf(ca_cert, ca_key, leaf_key, cn, san, poison=False):
             x509.UnrecognizedExtension(
                 x509.ObjectIdentifier(sct.OID_PRECERT_POISON), b"\x05\x00"),
             critical=True)
+    if special is not None:
+        oid, value, critical = special
+        builder = builder.add_extension(
+            x509.UnrecognizedExtension(x509.ObjectIdentifier(oid), value),
+            critical=critical)
     return builder.sign(ca_key, hashes.SHA256())
 
 
@@ -165,6 +173,54 @@ def cmd_gen_precert(args) -> int:
         serialization.Encoding.PEM,
         serialization.PrivateFormat.PKCS8,
         serialization.NoEncryption()))
+    return 0
+
+
+def cmd_gen_embedded(args) -> int:
+    """Build a precert + its SCT + the matching final cert with the SCT embedded.
+
+    Deterministic fixture for the embedded-SCT verification path: the precert
+    (poison) and the final cert (SCT-list) share ONE leaf key, serial number and
+    validity window, so ``strip_sct_list_from_tbs(final.tbs)`` equals
+    ``strip_poison_from_tbs(precert.tbs)`` — the exact RFC 6962 precert signed
+    entry the log actually signed.
+    """
+    ca = _load_cert(args.ca)
+    ca_key = _load_private_key(args.ca_key)
+    log_key = _load_private_key(args.log_key)
+    leaf_key = ec.generate_private_key(ec.SECP256R1())
+    serial = (args.serial if args.serial is not None
+              else x509.random_serial_number())
+    now = _now()
+
+    # 1) precert: poison extension in place of the SCT list.
+    precert = _build_leaf(ca, ca_key, leaf_key, args.cn, args.san,
+                          special=(sct.OID_PRECERT_POISON, b"\x05\x00", True),
+                          serial=serial, now=now)
+    # 2) sign the SCT over the poison-free precert entry.
+    log_id = sct.compute_log_id(log_key.public_key())
+    ts = (args.timestamp if args.timestamp is not None
+          else int(time.time() * 1000))
+    ikh = sct.issuer_key_hash(ca.public_key())
+    core_tbs = sct.strip_poison_from_tbs(precert.tbs_certificate_bytes)
+    sct_bytes = sct.build_sct(log_key, log_id, ts, sct.LOG_ENTRY_TYPE_PRECERT,
+                              ikh + core_tbs)
+    # 3) final cert: SCT-list extension in place of the poison extension
+    #    (SignedCertificateTimestampList ::= OCTET STRING wrapping the TLS list).
+    sct_list = sct.encode_sct_list([sct_bytes])
+    wrapped = b"\x04" + sct._der_len_enc(len(sct_list)) + sct_list
+    final = _build_leaf(ca, ca_key, leaf_key, args.cn, args.san,
+                        special=(sct.OID_SCT_LIST, wrapped, False),
+                        serial=serial, now=now)
+
+    _write_pem(args.cert, final.public_bytes(serialization.Encoding.PEM))
+    _write_pem(args.key, leaf_key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption()))
+    open(args.sct, "wb").write(sct_bytes)
+    print("log_id=%s ts=%d sct_bytes=%d serial=%d" %
+          (log_id.hex(), ts, len(sct_bytes), serial))
     return 0
 
 
@@ -212,11 +268,28 @@ def cmd_verify(args) -> int:
             status, detail = sct.verify_sct(pub, open(args.sct, "rb").read(),
                                             entry_type, signed_entry)
             return _report(status, detail)
-        # no --sct: fall back to the cert's embedded SCT-list extension.
-        if sct.has_embedded_sct_list(signed_entry):
-            return _report(sct.STATUS_UNSUPPORTED,
-                           "embedded SCT-list present; precert reconstruction unsupported")
-        return _report(sct.STATUS_NO_SCT, "cert embedded SCT-list extension absent")
+        # no --sct: verify the cert's embedded SCT-list extension (RFC 6962 3.3).
+        # An embedded SCT is a precert entry: issuer_key_hash(issuer SPKI) +
+        # tbs_certificate with the SCT-list extension removed.
+        try:
+            scts = sct.extract_sct_list_from_cert_der(signed_entry)
+        except ValueError as exc:
+            return _report(sct.STATUS_MALFORMED,
+                           "embedded SCT-list extraction failed: %s" % exc)
+        if not scts:
+            return _report(sct.STATUS_NO_SCT,
+                           "cert embedded SCT-list extension absent")
+        if args.issuer_cert:
+            issuer_pub = _load_cert(args.issuer_cert).public_key()
+        elif cert.issuer == cert.subject:
+            issuer_pub = cert.public_key()  # self-issued: direct issuer == leaf
+        else:
+            print("embedded SCT verify requires --issuer-cert for a "
+                  "non-self-issued cert", file=sys.stderr)
+            return 6
+        status, detail = sct.verify_embedded_sct_list(pub, signed_entry,
+                                                      issuer_pub)
+        return _report(status, detail)
     elif args.entry_type == "precert":
         if not args.sct or not args.issuer_cert:
             print("precert verify requires --sct and --issuer-cert", file=sys.stderr)
@@ -268,6 +341,21 @@ def main(argv=None) -> int:
     pc.add_argument("--key", required=True)
     pc.set_defaults(func=cmd_gen_precert)
 
+    e = sub.add_parser("gen-embedded",
+                       help="generate precert + its SCT + final cert with the "
+                            "SCT embedded")
+    e.add_argument("--ca", required=True)
+    e.add_argument("--ca-key", required=True)
+    e.add_argument("--log-key", required=True)
+    e.add_argument("--cn", default="embedded.example.test")
+    e.add_argument("--san", default="embedded.example.test")
+    e.add_argument("--serial", type=int)
+    e.add_argument("--timestamp", type=int)
+    e.add_argument("--cert", required=True, help="output final cert (with SCT)")
+    e.add_argument("--key", required=True, help="output leaf private key")
+    e.add_argument("--sct", required=True, help="output detached SCT (cross-check)")
+    e.set_defaults(func=cmd_gen_embedded)
+
     s = sub.add_parser("sign", help="build + sign an SCT")
     s.add_argument("--log-key", required=True)
     s.add_argument("--entry-type", choices=["x509", "precert"], required=True)
@@ -282,7 +370,9 @@ def main(argv=None) -> int:
     v.add_argument("--entry-type", choices=["x509", "precert"], required=True)
     v.add_argument("--cert", required=True)
     v.add_argument("--sct", help="SCT file (else read from cert extension)")
-    v.add_argument("--issuer-cert", help="required for precert")
+    v.add_argument("--issuer-cert",
+                   help="required for precert; optional for embedded x509 "
+                        "(self-issued certs fall back to their own key)")
     v.set_defaults(func=cmd_verify)
 
     args = p.parse_args(argv)
