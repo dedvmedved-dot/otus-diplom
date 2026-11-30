@@ -1,0 +1,12 @@
+Review 258 — independent local replay
+Candidate checkout: 55747eb7909bd6a87ec0aa76756bedbc4ad7ce6b
+
+Patch staging: PASS. Created a fresh, initially clean detached worktree from the local review256 Fulcio repository, at upstream e742ea2c686a11848fde01e8294297989117d167. Worktree: $HOME/.hermes/cache/scratch/replay258.uOb1eD2d/src. Applied portal/tools/forgejo-subject-fulcio/forgejo-subject-fulcio.patch from the candidate with git apply --index. Nine staged paths (six added, three modified); git diff --exit-code returned 0 (no unstaged diff). Both the patch file and git diff --cached hashed to the expected SHA256 5d9a5cc489eda59eac28c0d323eb92ff78a667f6aef43fa1dc8b19bad103c713.
+
+Build replay: BLOCKED before solve. Review256 result.md records that its separate rootless BuildKit replay was stopped before export due to native snapshot growth on shared storage. This attempt used buildctl v0.34.0 as uid 1003; BUILDKIT_HOST was unset. The default `buildctl debug workers` failed: dial unix /run/buildkit/buildkitd.sock: connect: permission denied. The user buildkit.service was inactive; no rootless buildkitd process or user buildkitd.sock was present. Shared filesystem reported 5.8G available (93% used).
+
+Actual attempt, from the staged worktree (d = worktree parent, p = candidate portal/tools/forgejo-subject-fulcio directory):
+buildctl --addr unix:///run/user/1003/buildkit/buildkitd.sock build --frontend dockerfile.v0 --local context=. --local dockerfile="$p" --opt filename=Containerfile --opt target=deploy --opt platform=linux/amd64 --opt build-arg:SOURCE_DATE_EPOCH=1795372193 --output "type=oci,dest=$d/candidate.tar,rewrite-timestamp=true" --metadata-file="$d/meta.json" --progress=plain --no-cache
+Exit 1: error: listing workers for Build: failed to list workers: Unavailable: connection error: desc = "transport: Error while dialing: dial unix /run/user/1003/buildkit/buildkitd.sock: connect: no such file or directory"
+
+No independent manifest digest obtained. The candidate-reported sha256:f268bfac475259d2fcfc120eca9b0c775522c139e39a623ba8eda1856bd45168 is neither confirmed nor contradicted by this attempt. No daemon started, privileges changed, cache pruned, image pushed, or remote writes performed.

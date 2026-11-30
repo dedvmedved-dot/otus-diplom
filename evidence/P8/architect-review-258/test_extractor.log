@@ -1,0 +1,40 @@
+extractor=/home/hermes-5.187.1.37-a-arch/review258/portal/tools/forgejo-subject-fulcio/extract-fulcio-binary.py sha256=88941f6a99059cc37e62c32cad8eb837e0369957627e5508bee270cdcf75dc45
+final: rc=0
+{
+  "image_digest": "sha256:0fb1f7245a66a4a84abe418073d061d7145f6b4cd96e3e6eeedce362d9fc4885",
+  "config_digest": "sha256:85a48c76ec3aca30e79f29eaa90b97ed08a187946c702a856e3643aee39678ba",
+  "layers": [
+    "sha256:fcdf952293f532d1d3f408fbf977f196eb032b52e1ed4cc53c6f6d63eb06bc9b",
+    "sha256:484e992617f6e876c7d0312a296f11c0526dad50a8c04eb87bd54d3b21f54450"
+  ],
+  "platform": {
+    "architecture": "amd64",
+    "os": "linux"
+  },
+  "entrypoint": [
+    "/usr/bin/fulcio-server"
+  ],
+  "binary_layer_index": 1,
+  "binary_path": "/home/hermes-5.187.1.37-a-arch/.hermes/cache/scratch/tmpgh6jy94q/out/fulcio-server",
+  "binary_sha256": "9feba22c44a9966c23fd17f2e9d0a6557883d4047b9dd6aed8ccadfdc9adcb7a",
+  "digests_verified": true
+}
+
+PASS: final
+duplicate across layers: rc=1
+EXTRACT ERROR: ambiguous entrypoint usr/bin/fulcio-server present in layers [0, 1]
+
+PASS: duplicate across layers
+absent: rc=1
+EXTRACT ERROR: entrypoint usr/bin/fulcio-server not found as a regular file in any layer
+
+PASS: absent
+nonfinal: rc=1
+EXTRACT ERROR: entrypoint usr/bin/fulcio-server is in layer 0, not the final COPY layer 1
+
+PASS: nonfinal
+.
+----------------------------------------------------------------------
+Ran 1 test in 0.265s
+
+OK
