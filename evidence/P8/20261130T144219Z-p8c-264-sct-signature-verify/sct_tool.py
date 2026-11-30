@@ -213,21 +213,10 @@ def cmd_verify(args) -> int:
                                             entry_type, signed_entry)
             return _report(status, detail)
         # no --sct: fall back to the cert's embedded SCT-list extension.
-        embedded = sct.extract_sct_list_from_cert_der(signed_entry)
-        if not embedded:
-            return _report(sct.STATUS_NO_SCT,
-                           "no --sct supplied; cert embedded SCT-list extension "
-                           "absent")
-        # SCT(s) ARE present -> never report NO_SCT; verify each and report
-        # the first non-VALID status (or VALID on success).
-        status, detail = sct.STATUS_NO_SCT, ""
-        for raw in embedded:
-            status, detail = sct.verify_sct(pub, raw, entry_type, signed_entry)
-            if status == sct.STATUS_VALID:
-                break
-        n = len(embedded)
-        return _report(status, detail + " (embedded SCT-list: %d SCT%s)" %
-                       (n, "" if n == 1 else "s"))
+        if sct.has_embedded_sct_list(signed_entry):
+            return _report(sct.STATUS_UNSUPPORTED,
+                           "embedded SCT-list present; precert reconstruction unsupported")
+        return _report(sct.STATUS_NO_SCT, "cert embedded SCT-list extension absent")
     elif args.entry_type == "precert":
         if not args.sct or not args.issuer_cert:
             print("precert verify requires --sct and --issuer-cert", file=sys.stderr)

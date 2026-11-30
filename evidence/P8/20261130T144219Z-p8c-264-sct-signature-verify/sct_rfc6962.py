@@ -456,9 +456,8 @@ def strip_poison_from_tbs(tbs_der: bytes) -> bytes:
     return _der_seq(b"".join(fields))
 
 
-def extract_sct_list_from_cert_der(cert_der: bytes) -> list[bytes]:
-    """Return the list of raw SCT bytes embedded in a cert (RFC 6962 3.3), or
-    an empty list when the cert carries no SCT-list extension.
+def has_embedded_sct_list(cert_der: bytes) -> bool:
+    """Report presence by extension OID; embedded verification is unsupported.
 
     Walks Certificate -> tbsCertificate -> extensions [3] -> Extension(s) and
     matches the SCT-list OID, without relying on cryptography's native CT
@@ -480,8 +479,7 @@ def extract_sct_list_from_cert_der(cert_der: bytes) -> list[bytes]:
         # val is the DER of the Extensions SEQUENCE
         etag, ext_val, _ = _der_tlv(val, 0)
         if etag != 0x30:
-            return []
-        scts: list[bytes] = []
+            return False
         o = 0
         while o < len(ext_val):
             _, e_val, o = _der_tlv(ext_val, o)  # Extension ::= SEQUENCE
@@ -493,6 +491,6 @@ def extract_sct_list_from_cert_der(cert_der: bytes) -> list[bytes]:
                 _, _, eo = _der_tlv(e_val, eo)
             vtag, vval, eo = _der_tlv(e_val, eo)  # extnValue OCTET STRING
             if oid_val == sct_oid and vtag == 0x04:
-                scts.extend(decode_sct_list(vval))
-        return scts
-    return []
+                return True
+        return False
+    return False

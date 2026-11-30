@@ -240,19 +240,21 @@ class SctVerifyHarness(unittest.TestCase):
                    .not_valid_after(now + datetime.timedelta(days=30))
                    .add_extension(x509.UnrecognizedExtension(
                        x509.ObjectIdentifier(sct.OID_SCT_LIST),
-                       sct.encode_sct_list([sct_bytes])), critical=False))
+                       self._wrapped_list(sct_bytes)), critical=False))
         cert = builder.sign(ca_key, _hashes.SHA256())
         out = d / "leaf_embedded.pem"
         out.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
         return out
 
+    @staticmethod
+    def _wrapped_list(raw):
+        payload = sct.encode_sct_list([raw])
+        return b'\x04' + sct._der_len_enc(len(payload)) + payload
+
     def test_case8_embedded_sct_present_but_unsupported(self):
-        # A cert that CARRIES an embedded SCT-list extension whose single SCT
-        # uses an unsupported algorithm must be reported UNSUPPORTED (rc 5),
-        # never NO_SCT (rc 1): the SCT is present, just not verifiable.
+        # Embedded verification is unsupported even for a supported algorithm.
         d = self.dir
         raw = bytearray((d / "leaf.sct").read_bytes())
-        raw[43] = 0x05  # unsupported hash algorithm
         embedded = self._cert_with_embedded_sct(bytes(raw))
         r = self._cli_verify("--log-pub", str(d / "ctlog_pub.pem"),
                              "--entry-type", "x509",
