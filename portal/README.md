@@ -7,7 +7,7 @@ read-only Kubernetes APIs.
 
 | Layer | Choice |
 |---|---|
-| Backend | Go 1.27.3, `net/http` ServeMux, `html/template`, `embed` |
+| Backend | Go 1.27.4, `net/http` ServeMux, `html/template`, `embed` |
 | Kubernetes | client-go / api / apimachinery v0.36.2 (typed + dynamic) |
 | DB | pgx/v5 v5.11.0 + pgxpool (verify-full) |
 | Frontend | native ES modules + CSS (no framework/CDN) |

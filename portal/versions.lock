@@ -6,12 +6,17 @@ baseline: "P8C-R1"
 verification_status: NOT_VERIFIED
 
 application:
-  go: "1.27.3"
-  go_archive_sha256: "65efbc80fdc1fa2cd2631cad5b481777a68e8725f34e89f50fc6ac714e379b40"
+  go: "1.27.4"
+  go_archive_sha256: "7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840"
   k8s_client_go: "v0.36.2"
   k8s_client_go_commit: "877f5359348b5df85619f2aa379abc5bd74bca2d"
   pgx: "v5.11.0"
   pgx_commit: "5e583fa7aabfa88b796292f849fc9d7d75ac159d"
+  # Minimal pin bump (P8C #234): fix unfixed HIGHs with no client-go mass-update.
+  x_net: "v0.62.0"
+  x_net_go_sum_h1: "h1:18ELalfM5+XNRwzM2nYqXsZQ9ByS1uhj2O/U7+5jqRY="
+  x_text: "v0.43.0"
+  x_text_go_sum_h1: "h1:1QivrlhwAsnMOcqgOdl9my7s9OyZl8O5/UGUTJVXoWc="
 
 tools:
   rootlesskit: "v2.3.1"
@@ -33,7 +38,8 @@ image:
 
 notes:
   - "go_archive_sha256 verified on build host 2026-10-20 (sha256sum match)."
-  - "k8s.io/client-go v0.36.2 go.mod requires go >= 1.26; pgx v5.11.0 requires go >= 1.25; Go 1.27.3 exceeds both."
+  - "k8s.io/client-go v0.36.2 go.mod requires go >= 1.26; pgx v5.11.0 requires go >= 1.25; Go 1.27.4 exceeds both."
+  - "P8C #234: x/net v0.49.0->v0.62.0 and x/text v0.33.0->v0.43.0 (minimal, no client-go mass-update). Fixes CVE-2026-46600 (x/net v0.56.0+), CVE-2026-78661/97045 (x/net v0.62.0), CVE-2026-56851 (x/text v0.41.0)."
   - "Tool release metadata/sha256 recorded from source-verification.json (bytes+signature verification is G2)."
 
 
