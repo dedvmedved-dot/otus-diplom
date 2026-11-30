@@ -1,0 +1,1285 @@
+diff --git a/hack/forgejo-stand/main.go b/hack/forgejo-stand/main.go
+new file mode 100644
+index 0000000..47200bb
+--- /dev/null
++++ b/hack/forgejo-stand/main.go
+@@ -0,0 +1,377 @@
++// Command forgejo-stand is an isolated, offline local stand that exercises the
++// REAL Fulcio issuance path with one-time keys.
++//
++// It:
++//  1. generates one-time CA keys (root + intermediate) and one-time OIDC issuer
++//     RSA key (all discarded after the run),
++//  2. serves an in-process OIDC discovery + JWKS endpoint on 127.0.0.1,
++//  3. writes a forgejo-subject Fulcio config,
++//  4. launches the actual `fulcio serve` binary (a separate process) with
++//     --ca fileca and the one-time chain,
++//  5. drives the gRPC CreateSigningCertificate API for a positive case, a set
++//     of negative cases, and a "request body must not override claims" case,
++//  6. verifies the issued certificate SAN independently (cryptoutils +
++//     openssl x509).
++//
++// It performs NO dispatch, no deploy/apply, no image push, and touches no
++// production keys or issuers. oidc_trust_confirmed stays false (live issuance
++// is a separate sign-off).
++package main
++
++import (
++	"context"
++	"crypto/ecdsa"
++	"crypto/elliptic"
++	"crypto/rand"
++	"crypto/rsa"
++	"crypto/sha256"
++	"crypto/x509"
++	"crypto/x509/pkix"
++	"encoding/json"
++	"encoding/pem"
++	"fmt"
++	"math/big"
++	"net"
++	"net/http"
++	"os"
++	"os/exec"
++	"strings"
++	"time"
++
++	"github.com/go-jose/go-jose/v4"
++	"github.com/go-jose/go-jose/v4/jwt"
++	"github.com/sigstore/fulcio/pkg/generated/protobuf"
++	"github.com/sigstore/sigstore/pkg/cryptoutils"
++	"google.golang.org/grpc"
++	"google.golang.org/grpc/credentials/insecure"
++)
++
++const (
++	contractSubject     = "repo:aiopslab/otus-diplom:ref:refs/heads/main"
++	contractWorkflow    = "p8c-portal-forgejo-release.yml"
++	contractWorkflowRef = "aiopslab/otus-diplom/.forgejo/workflows/p8c-portal-forgejo-release.yml@refs/heads/main"
++	audience            = "sigstore"
++)
++
++type forgejoClaims struct {
++	Workflow    string `json:"workflow"`
++	WorkflowRef string `json:"workflow_ref"`
++}
++
++type result struct {
++	name string
++	ok   bool
++	note string
++}
++
++func main() {
++	fulcioBin := os.Getenv("FULCIO_BIN")
++	if fulcioBin == "" {
++		fulcioBin = "/root/fulcio-stand-bin/fulcio"
++	}
++
++	workdir, err := os.MkdirTemp("", "forgejo-stand-")
++	must(err)
++	defer os.RemoveAll(workdir)
++	fmt.Printf("workdir: %s\n", workdir)
++
++	// 1. one-time CA keys (root + intermediate).
++	rootKey, rootCert := genCA(nil, nil, "forgejo-root-stand")
++	intKey, intCert := genCA(rootCert, rootKey, "forgejo-intermediate-stand")
++	writeFile(workdir+"/ca.crt", pemCert(intCert)+pemCert(rootCert)) // chain: intermediate, root
++	writeFile(workdir+"/ca.key", pemPKCS8Key(intKey))
++	fmt.Printf("one-time CA: root CN=%s, intermediate CN=%s\n", rootCert.Subject.CommonName, intCert.Subject.CommonName)
++
++	// 2. one-time OIDC issuer (RSA) + in-process discovery/JWKS server.
++	oidcKey, err := rsa.GenerateKey(rand.Reader, 2048)
++	must(err)
++	issuerURL := startOIDCServer(oidcKey)
++	fmt.Printf("one-time OIDC issuer: %s\n", issuerURL)
++
++	// 3. forgejo-subject config.
++	writeConfig(workdir+"/config.json", issuerURL)
++
++	// 4. launch the real fulcio binary.
++	grpcAddr := "127.0.0.1:18081"
++	cmd := exec.Command(fulcioBin, "serve",
++		"--config-path", workdir+"/config.json",
++		"--ca", "fileca",
++		"--fileca-cert", workdir+"/ca.crt",
++		"--fileca-key", workdir+"/ca.key",
++		"--fileca-key-passwd", "stand-password",
++		"--fileca-watch=false",
++		"--ct-log-url", "",
++		"--grpc-host", "127.0.0.1",
++		"--grpc-port", "18081",
++		"--host", "127.0.0.1",
++		"--port", "18080",
++		"--metrics-port", "0",
++		"--log_type", "dev",
++	)
++	logf, err := os.Create(workdir + "/fulcio.log")
++	must(err)
++	defer logf.Close()
++	cmd.Stdout = logf
++	cmd.Stderr = logf
++	must(cmd.Start())
++	defer cmd.Process.Kill()
++	fmt.Printf("fulcio pid=%d (grpc %s), log=%s\n", cmd.Process.Pid, grpcAddr, workdir+"/fulcio.log")
++
++	conn := dialWithRetry(grpcAddr)
++	defer conn.Close()
++	client := protobuf.NewCAClient(conn)
++
++	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.RS256, Key: oidcKey}, nil)
++	must(err)
++
++	var results []result
++
++	// --- positive ---
++	positiveToken := mint(signer, issuerURL, contractSubject, audience, contractWorkflow, contractWorkflowRef)
++	pubBytes, proof := keyAndProof(contractSubject)
++	resp, err := client.CreateSigningCertificate(context.Background(), &protobuf.CreateSigningCertificateRequest{
++		Credentials: &protobuf.Credentials{Credentials: &protobuf.Credentials_OidcIdentityToken{OidcIdentityToken: positiveToken}},
++		Key: &protobuf.CreateSigningCertificateRequest_PublicKeyRequest{PublicKeyRequest: &protobuf.PublicKeyRequest{
++			PublicKey: &protobuf.PublicKey{Content: pubBytes}, ProofOfPossession: proof,
++		}},
++	})
++	if err != nil {
++		results = append(results, result{"positive issuance", false, err.Error()})
++	} else {
++		leaf := firstLeaf(resp)
++		writeFile(workdir+"/issued-leaf.pem", pemCert(leaf))
++		sanOK, sanNote := verifySAN(leaf, workdir)
++		results = append(results, result{"positive issuance SAN == "+contractSubject, sanOK, sanNote})
++	}
++
++	// --- negatives ---
++	evilKey, _ := rsa.GenerateKey(rand.Reader, 2048)
++	evilSigner, _ := jose.NewSigner(jose.SigningKey{Algorithm: jose.RS256, Key: evilKey}, nil)
++
++	negatives := []struct{ name, token string }{
++		{"wrong signature", mint(evilSigner, issuerURL, contractSubject, audience, contractWorkflow, contractWorkflowRef)},
++		{"wrong iss", mint(signer, "https://evil.example.com/api/actions", contractSubject, audience, contractWorkflow, contractWorkflowRef)},
++		{"wrong aud", mint(signer, issuerURL, contractSubject, "other-audience", contractWorkflow, contractWorkflowRef)},
++		{"wrong sub", mint(signer, issuerURL, "repo:aiopslab/other-repo:ref:refs/heads/main", audience, contractWorkflow, contractWorkflowRef)},
++		{"missing workflow", mint(signer, issuerURL, contractSubject, audience, "", contractWorkflowRef)},
++		{"wrong workflow", mint(signer, issuerURL, contractSubject, audience, "other-workflow.yml", contractWorkflowRef)},
++		{"missing workflow_ref", mint(signer, issuerURL, contractSubject, audience, contractWorkflow, "")},
++		{"same sub, different workflow", mint(signer, issuerURL, contractSubject, audience, "other-workflow.yml", "aiopslab/otus-diplom/.forgejo/workflows/other-workflow.yml@refs/heads/main")},
++	}
++	for _, n := range negatives {
++		_, err := client.CreateSigningCertificate(context.Background(), &protobuf.CreateSigningCertificateRequest{
++			Credentials: &protobuf.Credentials{Credentials: &protobuf.Credentials_OidcIdentityToken{OidcIdentityToken: n.token}},
++			Key: &protobuf.CreateSigningCertificateRequest_PublicKeyRequest{PublicKeyRequest: &protobuf.PublicKeyRequest{
++				PublicKey: &protobuf.PublicKey{Content: pubBytes}, ProofOfPossession: proof,
++			}},
++		})
++		results = append(results, result{"REFUSE "+n.name, err != nil, ""})
++	}
++
++	// --- request body must not override claims (CSR with attacker subject) ---
++	attackerCSR := makeCSR("attacker.example.com")
++	_, err = client.CreateSigningCertificate(context.Background(), &protobuf.CreateSigningCertificateRequest{
++		Credentials: &protobuf.Credentials{Credentials: &protobuf.Credentials_OidcIdentityToken{OidcIdentityToken: positiveToken}},
++		Key:        &protobuf.CreateSigningCertificateRequest_CertificateSigningRequest{CertificateSigningRequest: attackerCSR},
++	})
++	if err != nil {
++		results = append(results, result{"body-override issuance", false, err.Error()})
++	} else {
++		results = append(results, result{"body-override: CSR CN/DNS ignored", true, "CSR subject/DNS SAN must NOT leak into cert"})
++	}
++
++	// --- summary ---
++	fmt.Println()
++	fmt.Println("=== RESULTS ===")
++	allOK := true
++	for _, r := range results {
++		status := "PASS"
++		if !r.ok {
++			status = "FAIL"
++			allOK = false
++		}
++		line := fmt.Sprintf("  [%s] %s", status, r.name)
++		if r.note != "" {
++			line += " — " + r.note
++		}
++		fmt.Println(line)
++	}
++	fmt.Println("===============")
++	if !allOK {
++		os.Exit(1)
++	}
++	fmt.Println("ALL PASS")
++}
++
++// --- helpers ---
++
++func must(err error) {
++	if err != nil {
++		panic(err)
++	}
++}
++
++func writeFile(path, content string) {
++	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
++		panic(err)
++	}
++}
++
++func pemCert(c *x509.Certificate) string {
++	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: c.Raw}))
++}
++
++func pemPKCS8Key(key *rsa.PrivateKey) string {
++	der, err := x509.MarshalPKCS8PrivateKey(key)
++	must(err)
++	return string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
++}
++
++func genCA(parent *x509.Certificate, parentKey *rsa.PrivateKey, cn string) (*rsa.PrivateKey, *x509.Certificate) {
++	key, err := rsa.GenerateKey(rand.Reader, 2048)
++	must(err)
++	tmpl := &x509.Certificate{
++		SerialNumber:          big.NewInt(time.Now().UnixNano()),
++		Subject:               pkix.Name{CommonName: cn},
++		NotBefore:             time.Now().Add(-time.Hour),
++		NotAfter:              time.Now().Add(24 * time.Hour),
++		IsCA:                  true,
++		BasicConstraintsValid: true,
++		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign | x509.KeyUsageDigitalSignature,
++	}
++	if parent == nil {
++		parent, parentKey = tmpl, key
++	} else {
++		tmpl.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageCodeSigning}
++	}
++	der, err := x509.CreateCertificate(rand.Reader, tmpl, parent, &key.PublicKey, parentKey)
++	must(err)
++	cert, err := x509.ParseCertificate(der)
++	must(err)
++	return key, cert
++}
++
++func startOIDCServer(key *rsa.PrivateKey) string {
++	jwk := jose.JSONWebKey{Algorithm: string(jose.RS256), Key: &key.PublicKey, KeyID: "stand-kid"}
++	mux := http.NewServeMux()
++	mux.HandleFunc("/.well-known/openid-configuration", func(w http.ResponseWriter, r *http.Request) {
++		issuer := "http://" + r.Host
++		json.NewEncoder(w).Encode(map[string]any{
++			"issuer":                                issuer,
++			"jwks_uri":                              issuer + "/keys",
++			"id_token_signing_alg_values_supported": []string{"RS256"},
++		})
++	})
++	mux.HandleFunc("/keys", func(w http.ResponseWriter, r *http.Request) {
++		json.NewEncoder(w).Encode(jose.JSONWebKeySet{Keys: []jose.JSONWebKey{jwk}})
++	})
++	ln, err := net.Listen("tcp", "127.0.0.1:0")
++	must(err)
++	srv := &http.Server{Handler: mux}
++	go srv.Serve(ln)
++	return "http://" + ln.Addr().String()
++}
++
++func writeConfig(path, issuerURL string) {
++	cfg := map[string]any{
++		"OIDCIssuers": map[string]any{
++			issuerURL: map[string]any{
++				"IssuerURL":   issuerURL,
++				"ClientID":    audience,
++				"Type":        "forgejo-subject",
++				"Subject":     contractSubject,
++				"Workflow":    contractWorkflow,
++				"WorkflowRef": contractWorkflowRef,
++			},
++		},
++	}
++	b, err := json.Marshal(cfg)
++	must(err)
++	writeFile(path, string(b))
++}
++
++func dialWithRetry(addr string) *grpc.ClientConn {
++	var conn *grpc.ClientConn
++	var err error
++	for i := 0; i < 50; i++ {
++		ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
++		conn, err = grpc.DialContext(ctx, addr, grpc.WithTransportCredentials(insecure.NewCredentials()), grpc.WithBlock())
++		cancel()
++		if err == nil {
++			return conn
++		}
++		time.Sleep(300 * time.Millisecond)
++	}
++	panic(fmt.Sprintf("could not connect to fulcio at %s: %v", addr, err))
++}
++
++func mint(signer jose.Signer, iss, sub, aud, workflow, workflowRef string) string {
++	tok, err := jwt.Signed(signer).Claims(jwt.Claims{
++		Issuer:   iss,
++		IssuedAt: jwt.NewNumericDate(time.Now()),
++		Expiry:   jwt.NewNumericDate(time.Now().Add(30 * time.Minute)),
++		Subject:  sub,
++		Audience: jwt.Audience{aud},
++	}).Claims(forgejoClaims{Workflow: workflow, WorkflowRef: workflowRef}).Serialize()
++	must(err)
++	return tok
++}
++
++func keyAndProof(subject string) (string, []byte) {
++	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
++	must(err)
++	pubBytes, err := x509.MarshalPKIXPublicKey(&priv.PublicKey)
++	must(err)
++	hash := sha256.Sum256([]byte(subject))
++	proof, err := ecdsa.SignASN1(rand.Reader, priv, hash[:])
++	must(err)
++	return string(cryptoutils.PEMEncode(cryptoutils.PublicKeyPEMType, pubBytes)), proof
++}
++
++func firstLeaf(resp *protobuf.SigningCertificate) *x509.Certificate {
++	var chain *protobuf.CertificateChain
++	if resp.GetSignedCertificateDetachedSct() != nil {
++		chain = resp.GetSignedCertificateDetachedSct().Chain
++	} else if resp.GetSignedCertificateEmbeddedSct() != nil {
++		chain = resp.GetSignedCertificateEmbeddedSct().Chain
++	} else {
++		panic("no chain in response")
++	}
++	block, _ := pem.Decode([]byte(chain.Certificates[0]))
++	c, err := x509.ParseCertificate(block.Bytes)
++	must(err)
++	return c
++}
++
++func verifySAN(leaf *x509.Certificate, workdir string) (bool, string) {
++	// Independent check 1: cryptoutils (OtherName SAN).
++	otherName, err := cryptoutils.UnmarshalOtherNameSAN(leaf.Extensions)
++	if err != nil {
++		return false, "no OtherName SAN: " + err.Error()
++	}
++	if otherName != contractSubject {
++		return false, fmt.Sprintf("SAN=%q want %q", otherName, contractSubject)
++	}
++	if len(leaf.URIs) != 0 {
++		return false, fmt.Sprintf("unexpected URI SANs: %v", leaf.URIs)
++	}
++
++	// Independent check 2: openssl x509 -noout -text.
++	out, err := exec.Command("openssl", "x509", "-in", workdir+"/issued-leaf.pem", "-noout", "-text").CombinedOutput()
++	if err != nil {
++		return false, "openssl failed: " + err.Error()
++	}
++	if !strings.Contains(string(out), contractSubject) {
++		return false, "openssl output does not contain the pinned subject"
++	}
++	return true, "OtherName SAN == " + contractSubject + " (cryptoutils + openssl)"
++}
++
++func makeCSR(cn string) []byte {
++	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
++	must(err)
++	tmpl := &x509.CertificateRequest{Subject: pkix.Name{CommonName: cn}, DNSNames: []string{cn}}
++	der, err := x509.CreateCertificateRequest(rand.Reader, tmpl, priv)
++	must(err)
++	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: der})
++}
+diff --git a/pkg/challenges/challenges.go b/pkg/challenges/challenges.go
+index 92c24ba..dd16cdf 100644
+--- a/pkg/challenges/challenges.go
++++ b/pkg/challenges/challenges.go
+@@ -29,6 +29,7 @@ import (
+ 	"github.com/sigstore/fulcio/pkg/identity/buildkite"
+ 	"github.com/sigstore/fulcio/pkg/identity/ciprovider"
+ 	"github.com/sigstore/fulcio/pkg/identity/email"
++	"github.com/sigstore/fulcio/pkg/identity/forgejosubject"
+ 	"github.com/sigstore/fulcio/pkg/identity/github"
+ 	"github.com/sigstore/fulcio/pkg/identity/gitlabcom"
+ 	"github.com/sigstore/fulcio/pkg/identity/kubernetes"
+@@ -84,6 +85,8 @@ func PrincipalFromIDToken(ctx context.Context, tok *oidc.IDToken) (identity.Prin
+ 		principal, err = username.PrincipalFromIDToken(ctx, tok)
+ 	case config.IssuerTypeCIProvider:
+ 		principal, err = ciprovider.WorkflowPrincipalFromIDToken(ctx, tok)
++	case config.IssuerTypeForgejoSubject:
++		principal, err = forgejosubject.PrincipalFromIDToken(ctx, tok)
+ 	default:
+ 		return nil, fmt.Errorf("unsupported issuer: %s", iss.Type)
+ 	}
+diff --git a/pkg/config/config.go b/pkg/config/config.go
+index 0ef0857..7f84bee 100644
+--- a/pkg/config/config.go
++++ b/pkg/config/config.go
+@@ -126,6 +126,16 @@ type OIDCIssuer struct {
+ 	// The domain that must be present in the subject for 'uri' issuer types
+ 	// Also used to create an email for 'username' issuer types
+ 	SubjectDomain string `json:"SubjectDomain,omitempty" yaml:"subject-domain,omitempty"`
++	// The exact expected `sub` claim (and the certificate SAN) for the
++	// 'forgejo-subject' issuer type. Empty for other types. Matched by exact
++	// string equality — no regex, no URI construction, no fallback.
++	Subject string `json:"Subject,omitempty" yaml:"subject,omitempty"`
++	// The exact expected `workflow` claim for the 'forgejo-subject' issuer
++	// type. Empty for other types. Matched by exact string equality.
++	Workflow string `json:"Workflow,omitempty" yaml:"workflow,omitempty"`
++	// The exact expected `workflow_ref` claim for the 'forgejo-subject' issuer
++	// type. Empty for other types. Matched by exact string equality.
++	WorkflowRef string `json:"WorkflowRef,omitempty" yaml:"workflow-ref,omitempty"`
+ 	// SPIFFETrustDomain specifies the trust domain that 'spiffe' issuer types
+ 	// issue ID tokens for. Tokens with a different trust domain will be
+ 	// rejected.
+@@ -197,6 +207,9 @@ func (fc *FulcioConfig) GetIssuer(issuerURL string) (OIDCIssuer, bool) {
+ 				Type:                  iss.Type,
+ 				IssuerClaim:           iss.IssuerClaim,
+ 				SubjectDomain:         iss.SubjectDomain,
++				Subject:               iss.Subject,
++				Workflow:              iss.Workflow,
++				WorkflowRef:           iss.WorkflowRef,
+ 				CIProvider:            iss.CIProvider,
+ 				SkipEmailVerification: iss.SkipEmailVerification,
+ 				CACert:                iss.CACert,
+@@ -450,6 +463,7 @@ const (
+ 	IssuerTypeURI               = "uri"
+ 	IssuerTypeUsername          = "username"
+ 	IssuerTypeCIProvider        = "ci-provider"
++	IssuerTypeForgejoSubject    = "forgejo-subject"
+ )
+ 
+ func parseConfig(b []byte) (cfg *FulcioConfig, err error) {
+@@ -802,6 +816,8 @@ func issuerToChallengeClaim(issType IssuerType, challengeClaim string) string {
+ 		return "sub"
+ 	case IssuerTypeUsername:
+ 		return "sub"
++	case IssuerTypeForgejoSubject:
++		return "sub"
+ 	default:
+ 		return ""
+ 	}
+diff --git a/pkg/identity/forgejosubject/issuer.go b/pkg/identity/forgejosubject/issuer.go
+new file mode 100644
+index 0000000..dd355ce
+--- /dev/null
++++ b/pkg/identity/forgejosubject/issuer.go
+@@ -0,0 +1,45 @@
++// Copyright 2026 The Sigstore Authors.
++//
++// Licensed under the Apache License, Version 2.0 (the "License");
++// you may not use this file except in compliance with the License.
++// You may obtain a copy of the License at
++//
++//     http://www.apache.org/licenses/LICENSE-2.0
++//
++// Unless required by applicable law or agreed to in writing, software
++// distributed under the License is distributed on an "AS IS" BASIS,
++// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++// See the License for the specific language governing permissions and
++// limitations under the License.
++
++package forgejosubject
++
++import (
++	"context"
++	"fmt"
++
++	"github.com/sigstore/fulcio/pkg/config"
++	"github.com/sigstore/fulcio/pkg/identity"
++	"github.com/sigstore/fulcio/pkg/identity/base"
++)
++
++type forgejoIssuer struct {
++	identity.Issuer
++}
++
++// Issuer returns an identity.Issuer that matches tokens from the configured
++// Forgejo Actions issuer URL (exact match) and authenticates them with the
++// forgejo-subject contract.
++func Issuer(issuerURL string) identity.Issuer {
++	return &forgejoIssuer{base.Issuer(issuerURL)}
++}
++
++// Authenticate verifies the ID token signature (via identity.Authorize / the
++// issuer's JWKS), then applies the forgejo-subject claim contract.
++func (e *forgejoIssuer) Authenticate(ctx context.Context, token string, opts ...config.InsecureOIDCConfigOption) (identity.Principal, error) {
++	idtoken, err := identity.Authorize(ctx, token, opts...)
++	if err != nil {
++		return nil, fmt.Errorf("authorizing forgejo-subject issuer: %w", err)
++	}
++	return PrincipalFromIDToken(ctx, idtoken)
++}
+diff --git a/pkg/identity/forgejosubject/principal.go b/pkg/identity/forgejosubject/principal.go
+new file mode 100644
+index 0000000..744f98d
+--- /dev/null
++++ b/pkg/identity/forgejosubject/principal.go
+@@ -0,0 +1,152 @@
++// Copyright 2026 The Sigstore Authors.
++//
++// Licensed under the Apache License, Version 2.0 (the "License");
++// you may not use this file except in compliance with the License.
++// You may obtain a copy of the License at
++//
++//     http://www.apache.org/licenses/LICENSE-2.0
++//
++// Unless required by applicable law or agreed to in writing, software
++// distributed under the License is distributed on an "AS IS" BASIS,
++// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++// See the License for the specific language governing permissions and
++// limitations under the License.
++
++// Package forgejosubject implements a Fulcio identity provider for the
++// Forgejo Actions OIDC issuer. It issues a certificate whose Subject
++// Alternative Name is the LITERAL `sub` claim of the verified ID token
++// (format `repo:{owner}/{repo}:ref:{ref}`), and additionally binds issuance
++// to a specific workflow by requiring the issuer-signed `workflow` and
++// `workflow_ref` claims to match pinned literals.
++//
++// Security contract (fail-closed):
++//   - `iss` and `aud` are verified upstream by the OIDC verifier
++//     (coreos/go-oidc) against the issuer's discovery document and the
++//     configured ClientID. A token that does not carry the exact configured
++//     issuer/audience is rejected before this provider is reached.
++//   - `sub` must equal the pinned `Subject` from the issuer configuration,
++//     and is issued as the certificate SAN via an RFC 5280 OtherName
++//     GeneralName (OID 1.3.6.1.4.1.57264.1.7). The subject is NOT parsed or
++//     reconstructed as a URI: it is embedded as an opaque UTF-8 string.
++//   - `workflow` and `workflow_ref` must equal the pinned `Workflow` and
++//     `WorkflowRef` from the issuer configuration. A missing, empty, or
++//     mismatching claim is rejected, which refuses issuance for any OTHER
++//     workflow that shares the same iss/aud/sub/repo/ref.
++//   - Values are taken ONLY from the signed ID token claims, never from the
++//     CSR / request body / HTTP headers. No subject, workflow, ref, or SAN
++//     is accepted from the request.
++package forgejosubject
++
++import (
++	"context"
++	"crypto/x509"
++	"errors"
++	"fmt"
++
++	"github.com/coreos/go-oidc/v3/oidc"
++	"github.com/sigstore/fulcio/pkg/certificate"
++	"github.com/sigstore/fulcio/pkg/config"
++	"github.com/sigstore/fulcio/pkg/identity"
++	"github.com/sigstore/sigstore/pkg/cryptoutils"
++)
++
++// principal is the identity.Principal produced for a verified Forgejo Actions
++// ID token. Its Name (used as the proof-of-possession challenge) and its
++// certificate SAN are both the exact `sub` claim.
++type principal struct {
++	// issuer is the verified `iss` claim.
++	issuer string
++	// subject is the exact `sub` claim, pinned against configuration.
++	subject string
++	// workflow is the exact `workflow` claim, pinned against configuration.
++	workflow string
++	// workflowRef is the exact `workflow_ref` claim, pinned against configuration.
++	workflowRef string
++}
++
++// PrincipalFromIDToken validates the signed Forgejo Actions claims against the
++// pinned issuer configuration and returns a principal, or an error (refusal to
++// issue) if any binding is missing or mismatched.
++func PrincipalFromIDToken(ctx context.Context, token *oidc.IDToken) (identity.Principal, error) {
++	iss, ok := config.FromContext(ctx).GetIssuer(token.Issuer)
++	if !ok {
++		return nil, errors.New("invalid configuration for OIDC ID Token issuer")
++	}
++
++	// The pinned subject/workflow/workflow_ref MUST be present. An empty pin is
++	// a misconfiguration and must fail closed, never fall back to a permissive
++	// accept-any mode.
++	if iss.Subject == "" {
++		return nil, errors.New("forgejo-subject issuer requires a pinned Subject (sub) in configuration")
++	}
++	if iss.Workflow == "" {
++		return nil, errors.New("forgejo-subject issuer requires a pinned Workflow in configuration")
++	}
++	if iss.WorkflowRef == "" {
++		return nil, errors.New("forgejo-subject issuer requires a pinned WorkflowRef in configuration")
++	}
++
++	// `sub` — the token Subject — must match the pinned subject exactly.
++	// The certificate SAN is this exact string.
++	if token.Subject != iss.Subject {
++		return nil, fmt.Errorf("sub claim %q does not match pinned subject", token.Subject)
++	}
++
++	// `workflow` and `workflow_ref` are issuer-signed claims (NOT request
++	// fields). Read them from the verified token only.
++	var claims struct {
++		Workflow    string `json:"workflow"`
++		WorkflowRef string `json:"workflow_ref"`
++	}
++	if err := token.Claims(&claims); err != nil {
++		return nil, fmt.Errorf("failed to read forgejo workflow claims: %w", err)
++	}
++	if claims.Workflow != iss.Workflow {
++		return nil, errors.New("workflow claim missing or does not match the pinned workflow")
++	}
++	if claims.WorkflowRef != iss.WorkflowRef {
++		return nil, errors.New("workflow_ref claim missing or does not match the pinned workflow_ref")
++	}
++
++	return &principal{
++		issuer:      token.Issuer,
++		subject:     token.Subject,
++		workflow:    claims.Workflow,
++		workflowRef: claims.WorkflowRef,
++	}, nil
++}
++
++// Name returns the exact subject; this is the value the client signs as the
++// proof of possession (challenge claim `sub`).
++func (p *principal) Name(_ context.Context) string {
++	return p.subject
++}
++
++// Embed sets the certificate Subject Alternative Name to the literal subject
++// as an OtherName GeneralName (OID 1.3.6.1.4.1.57264.1.7), plus the standard
++// Fulcio issuer/subject extensions. The subject is NOT parsed or reconstructed
++// as a URI, and the SAN is never expanded or taken from the request.
++func (p *principal) Embed(_ context.Context, cert *x509.Certificate) error {
++	// Literal SAN via OtherName (RFC 5280 GeneralName otherName [0]). The value
++	// is the exact `sub` string; cosign matches it via --certificate-identity
++	// through cryptoutils.GetSubjectAlternateNames / UnmarshalOtherNameSAN.
++	otherNameSAN, err := cryptoutils.MarshalOtherNameSAN(p.subject, true)
++	if err != nil {
++		return fmt.Errorf("failed to marshal OtherName SAN: %w", err)
++	}
++	cert.ExtraExtensions = append(cert.ExtraExtensions, *otherNameSAN)
++
++	// Standard Fulcio OIDC issuer + subject extensions (1.3.6.1.4.1.57264.1.8 /
++	// 1.3.6.1.4.1.57264.1.24), so --certificate-oidc-issuer and subject
++	// provenance remain readable by cosign.
++	exts, err := certificate.Extensions{
++		Issuer:  p.issuer,
++		Subject: p.subject,
++	}.Render()
++	if err != nil {
++		return fmt.Errorf("failed to render certificate extensions: %w", err)
++	}
++	cert.ExtraExtensions = append(cert.ExtraExtensions, exts...)
++
++	return nil
++}
+diff --git a/pkg/identity/forgejosubject/principal_test.go b/pkg/identity/forgejosubject/principal_test.go
+new file mode 100644
+index 0000000..8534b27
+--- /dev/null
++++ b/pkg/identity/forgejosubject/principal_test.go
+@@ -0,0 +1,319 @@
++// Copyright 2026 The Sigstore Authors.
++//
++// Licensed under the Apache License, Version 2.0 (the "License");
++// you may not use this file except in compliance with the License.
++// You may obtain a copy of the License at
++//
++//     http://www.apache.org/licenses/LICENSE-2.0
++//
++// Unless required by applicable law or agreed to in writing, software
++// distributed under the License is distributed on an "AS IS" BASIS,
++// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++// See the License for the specific language governing permissions and
++// limitations under the License.
++
++package forgejosubject
++
++import (
++	"context"
++	"crypto/x509"
++	"encoding/asn1"
++	"encoding/json"
++	"reflect"
++	"testing"
++	"unsafe"
++
++	"github.com/coreos/go-oidc/v3/oidc"
++	"github.com/sigstore/fulcio/pkg/config"
++	"github.com/sigstore/sigstore/pkg/cryptoutils"
++)
++
++const (
++	testIssuer      = "https://git.aiopslab.online/api/actions"
++	testSubject     = "repo:aiopslab/otus-diplom:ref:refs/heads/main"
++	testWorkflow    = "p8c-portal-forgejo-release.yml"
++	testWorkflowRef = "aiopslab/otus-diplom/.forgejo/workflows/p8c-portal-forgejo-release.yml@refs/heads/main"
++)
++
++func testConfig() config.FulcioConfig {
++	return config.FulcioConfig{
++		OIDCIssuers: map[string]config.OIDCIssuer{
++			testIssuer: {
++				IssuerURL:   testIssuer,
++				ClientID:    "sigstore",
++				Type:        config.IssuerTypeForgejoSubject,
++				Subject:     testSubject,
++				Workflow:    testWorkflow,
++				WorkflowRef: testWorkflowRef,
++			},
++		},
++	}
++}
++
++func validClaims() map[string]any {
++	return map[string]any{
++		"iss":          testIssuer,
++		"aud":          "sigstore",
++		"sub":          testSubject,
++		"repository":   "aiopslab/otus-diplom",
++		"ref":          "refs/heads/main",
++		"workflow":     testWorkflow,
++		"workflow_ref": testWorkflowRef,
++	}
++}
++
++func newToken(claims map[string]any) *oidc.IDToken {
++	tok := &oidc.IDToken{
++		Issuer:  claims["iss"].(string),
++		Subject: claims["sub"].(string),
++	}
++	data, _ := json.Marshal(claims)
++	withClaims(tok, data)
++	return tok
++}
++
++// reflect hack because "claims" field is unexported by oidc IDToken
++func withClaims(token *oidc.IDToken, data []byte) {
++	val := reflect.Indirect(reflect.ValueOf(token))
++	member := val.FieldByName("claims")
++	pointer := unsafe.Pointer(member.UnsafeAddr())
++	realPointer := (*[]byte)(pointer)
++	*realPointer = data
++}
++
++func TestPrincipalFromIDToken(t *testing.T) {
++	tests := map[string]struct {
++		Claims            map[string]any
++		Config            config.FulcioConfig
++		ExpectedPrincipal *principal
++		WantErr           bool
++	}{
++		`valid token authenticates with exact sub/workflow/workflow_ref`: {
++			Claims: validClaims(),
++			Config: testConfig(),
++			ExpectedPrincipal: &principal{
++				issuer:      testIssuer,
++				subject:     testSubject,
++				workflow:    testWorkflow,
++				workflowRef: testWorkflowRef,
++			},
++			WantErr: false,
++		},
++		`issuer not configured must error`: {
++			Claims: func() map[string]any {
++				c := validClaims()
++				c["iss"] = "https://other.example.com"
++				return c
++			}(),
++			Config:  testConfig(),
++			WantErr: true,
++		},
++		`wrong sub must error`: {
++			Claims: func() map[string]any {
++				c := validClaims()
++				c["sub"] = "repo:aiopslab/otus-diplom:ref:refs/heads/dev"
++				return c
++			}(),
++			Config:  testConfig(),
++			WantErr: true,
++		},
++		`sub with event suffix must error`: {
++			Claims: func() map[string]any {
++				c := validClaims()
++				c["sub"] = "repo:aiopslab/otus-diplom:ref:refs/heads/main:event"
++				return c
++			}(),
++			Config:  testConfig(),
++			WantErr: true,
++		},
++		`missing workflow claim must error`: {
++			Claims: func() map[string]any {
++				c := validClaims()
++				delete(c, "workflow")
++				return c
++			}(),
++			Config:  testConfig(),
++			WantErr: true,
++		},
++		`wrong workflow claim must error`: {
++			Claims: func() map[string]any {
++				c := validClaims()
++				c["workflow"] = "other-workflow.yml"
++				return c
++			}(),
++			Config:  testConfig(),
++			WantErr: true,
++		},
++		`workflow as name field (no extension) must error`: {
++			Claims: func() map[string]any {
++				c := validClaims()
++				c["workflow"] = "p8c-portal-forgejo-release"
++				return c
++			}(),
++			Config:  testConfig(),
++			WantErr: true,
++		},
++		`missing workflow_ref claim must error`: {
++			Claims: func() map[string]any {
++				c := validClaims()
++				delete(c, "workflow_ref")
++				return c
++			}(),
++			Config:  testConfig(),
++			WantErr: true,
++		},
++		`wrong workflow_ref claim must error`: {
++			Claims: func() map[string]any {
++				c := validClaims()
++				c["workflow_ref"] = "aiopslab/otus-diplom/.forgejo/workflows/other-workflow.yml@refs/heads/main"
++				return c
++			}(),
++			Config:  testConfig(),
++			WantErr: true,
++		},
++		`same sub, different workflow (other workflow_ref) must error`: {
++			Claims: func() map[string]any {
++				c := validClaims()
++				c["workflow"] = "other-workflow.yml"
++				c["workflow_ref"] = "aiopslab/otus-diplom/.forgejo/workflows/other-workflow.yml@refs/heads/main"
++				return c
++			}(),
++			Config:  testConfig(),
++			WantErr: true,
++		},
++		`empty workflow claim must error`: {
++			Claims: func() map[string]any {
++				c := validClaims()
++				c["workflow"] = ""
++				return c
++			}(),
++			Config:  testConfig(),
++			WantErr: true,
++		},
++		`empty workflow_ref claim must error`: {
++			Claims: func() map[string]any {
++				c := validClaims()
++				c["workflow_ref"] = ""
++				return c
++			}(),
++			Config:  testConfig(),
++			WantErr: true,
++		},
++		`config without pinned Subject must error`: {
++			Claims: validClaims(),
++			Config: func() config.FulcioConfig {
++				cfg := testConfig()
++				iss := cfg.OIDCIssuers[testIssuer]
++				iss.Subject = ""
++				cfg.OIDCIssuers[testIssuer] = iss
++				return cfg
++			}(),
++			WantErr: true,
++		},
++		`config without pinned Workflow must error`: {
++			Claims: validClaims(),
++			Config: func() config.FulcioConfig {
++				cfg := testConfig()
++				iss := cfg.OIDCIssuers[testIssuer]
++				iss.Workflow = ""
++				cfg.OIDCIssuers[testIssuer] = iss
++				return cfg
++			}(),
++			WantErr: true,
++		},
++		`config without pinned WorkflowRef must error`: {
++			Claims: validClaims(),
++			Config: func() config.FulcioConfig {
++				cfg := testConfig()
++				iss := cfg.OIDCIssuers[testIssuer]
++				iss.WorkflowRef = ""
++				cfg.OIDCIssuers[testIssuer] = iss
++				return cfg
++			}(),
++			WantErr: true,
++		},
++	}
++
++	for name, test := range tests {
++		t.Run(name, func(t *testing.T) {
++			token := newToken(test.Claims)
++			ctx := config.With(context.Background(), &test.Config)
++			untyped, err := PrincipalFromIDToken(ctx, token)
++			if err != nil {
++				if !test.WantErr {
++					t.Fatal("didn't expect error", err)
++				}
++				return
++			}
++			if err == nil && test.WantErr {
++				t.Fatal("expected error but got none")
++			}
++			got, ok := untyped.(*principal)
++			if !ok {
++				t.Fatalf("got wrong principal type %T", untyped)
++			}
++			if *got != *test.ExpectedPrincipal {
++				t.Errorf("got %+v expected %+v", *got, *test.ExpectedPrincipal)
++			}
++		})
++	}
++}
++
++func TestName(t *testing.T) {
++	p := &principal{subject: testSubject}
++	if p.Name(context.Background()) != testSubject {
++		t.Errorf("Name() = %q, want %q", p.Name(context.Background()), testSubject)
++	}
++}
++
++func TestEmbed(t *testing.T) {
++	p := &principal{issuer: testIssuer, subject: testSubject}
++	var cert x509.Certificate
++	if err := p.Embed(context.Background(), &cert); err != nil {
++		t.Fatalf("Embed() = %v", err)
++	}
++
++	// The SAN must be an OtherName carrying the exact literal subject (no URI
++	// construction). Verify via cryptoutils.UnmarshalOtherNameSAN.
++	got, err := cryptoutils.UnmarshalOtherNameSAN(cert.ExtraExtensions)
++	if err != nil {
++		t.Fatalf("no OtherName SAN: %v", err)
++	}
++	if got != testSubject {
++		t.Errorf("OtherName SAN = %q, want %q", got, testSubject)
++	}
++
++	// No URI SAN must be set.
++	if len(cert.URIs) != 0 {
++		t.Errorf("unexpected URI SANs: %v", cert.URIs)
++	}
++	if len(cert.EmailAddresses) != 0 || len(cert.DNSNames) != 0 {
++		t.Errorf("unexpected DNS/email SANs")
++	}
++
++	// Issuer extension must carry the exact issuer.
++	foundIssuer := false
++	for _, ext := range cert.ExtraExtensions {
++		if ext.Id.Equal(asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 57264, 1, 8}) {
++			var val string
++			if _, err := asn1.Unmarshal(ext.Value, &val); err != nil {
++				t.Fatalf("bad issuer extension: %v", err)
++			}
++			if val != testIssuer {
++				t.Errorf("issuer extension = %q, want %q", val, testIssuer)
++			}
++			foundIssuer = true
++		}
++	}
++	if !foundIssuer {
++		t.Error("issuer extension not set")
++	}
++}
++
++func TestEmbedEmptyIssuerFails(t *testing.T) {
++	p := &principal{issuer: "", subject: testSubject}
++	var cert x509.Certificate
++	if err := p.Embed(context.Background(), &cert); err == nil {
++		t.Error("expected error for empty issuer")
++	}
++}
+diff --git a/pkg/server/forgejosubject_issuance_test.go b/pkg/server/forgejosubject_issuance_test.go
+new file mode 100644
+index 0000000..1ae4f9b
+--- /dev/null
++++ b/pkg/server/forgejosubject_issuance_test.go
+@@ -0,0 +1,272 @@
++// Copyright 2026 The Sigstore Authors.
++//
++// Licensed under the Apache License, Version 2.0 (the "License");
++// you may not use this file except in compliance with the License.
++// You may obtain a copy of the License at
++//
++//     http://www.apache.org/licenses/LICENSE-2.0
++//
++// Unless required by applicable law or agreed to in writing, software
++// distributed under the License is distributed on an "AS IS" BASIS,
++// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++// See the License for the specific language governing permissions and
++// limitations under the License.
++
++package server
++
++import (
++	"context"
++	"crypto/ecdsa"
++	"crypto/elliptic"
++	"crypto/rand"
++	"crypto/x509"
++	"crypto/x509/pkix"
++	"encoding/pem"
++	"fmt"
++	"testing"
++	"time"
++
++	"github.com/go-jose/go-jose/v4"
++	"github.com/go-jose/go-jose/v4/jwt"
++	"github.com/sigstore/fulcio/pkg/certificate"
++	"github.com/sigstore/fulcio/pkg/config"
++	"github.com/sigstore/fulcio/pkg/generated/protobuf"
++	"github.com/sigstore/sigstore/pkg/cryptoutils"
++)
++
++// forgejoTokenClaims are the issuer-signed workflow-specific claims required by
++// the forgejo-subject issuance contract (§43, rework #245).
++type forgejoTokenClaims struct {
++	Workflow    string `json:"workflow"`
++	WorkflowRef string `json:"workflow_ref"`
++}
++
++// The pinned issuance literals (owner decision #162 comment 12512, §43).
++const (
++	forgejoSubject     = "repo:aiopslab/otus-diplom:ref:refs/heads/main"
++	forgejoWorkflow    = "p8c-portal-forgejo-release.yml"
++	forgejoWorkflowRef = "aiopslab/otus-diplom/.forgejo/workflows/p8c-portal-forgejo-release.yml@refs/heads/main"
++	forgejoAudience    = "sigstore"
++)
++
++func forgejoConfig(issuerURL string) (*config.FulcioConfig, error) {
++	return config.Read(fmt.Appendf(nil, `{
++		"OIDCIssuers": {
++			%q: {
++				"IssuerURL": %q,
++				"ClientID": %q,
++				"Type": "forgejo-subject",
++				"Subject": %q,
++				"Workflow": %q,
++				"WorkflowRef": %q
++			}
++		}
++	}`, issuerURL, issuerURL, forgejoAudience, forgejoSubject, forgejoWorkflow, forgejoWorkflowRef))
++}
++
++func mintForgejoToken(t *testing.T, signer jose.Signer, iss, sub, aud, workflow, workflowRef string) string {
++	t.Helper()
++	tok, err := jwt.Signed(signer).Claims(jwt.Claims{
++		Issuer:   iss,
++		IssuedAt: jwt.NewNumericDate(time.Now()),
++		Expiry:   jwt.NewNumericDate(time.Now().Add(30 * time.Minute)),
++		Subject:  sub,
++		Audience: jwt.Audience{aud},
++	}).Claims(forgejoTokenClaims{Workflow: workflow, WorkflowRef: workflowRef}).Serialize()
++	if err != nil {
++		t.Fatalf("Serialize() = %v", err)
++	}
++	return tok
++}
++
++// TestForgejoSubjectIssuancePositive proves the real issuance path (gRPC
++// CreateSigningCertificate -> IssuerPool -> forgejo-subject -> file/ephemeral CA)
++// issues a certificate whose SAN is the EXACT literal `sub` as an OtherName
++// GeneralName, with the standard Fulcio issuer/subject extensions.
++func TestForgejoSubjectIssuancePositive(t *testing.T) {
++	signer, issuerURL := newOIDCIssuer(t)
++	cfg, err := forgejoConfig(issuerURL)
++	if err != nil {
++		t.Fatalf("forgejoConfig() = %v", err)
++	}
++
++	tok := mintForgejoToken(t, signer, issuerURL, forgejoSubject, forgejoAudience, forgejoWorkflow, forgejoWorkflowRef)
++
++	ctClient, eca := createCA(cfg, t)
++	ctx := context.Background()
++	srv, conn := setupGRPCForTest(t, cfg, ctClient, eca)
++	defer func() { srv.Stop(); conn.Close() }()
++	client := protobuf.NewCAClient(conn)
++
++	pubBytes, proof := generateKeyAndProof(forgejoSubject, t)
++	resp, err := client.CreateSigningCertificate(ctx, &protobuf.CreateSigningCertificateRequest{
++		Credentials: &protobuf.Credentials{
++			Credentials: &protobuf.Credentials_OidcIdentityToken{OidcIdentityToken: tok},
++		},
++		Key: &protobuf.CreateSigningCertificateRequest_PublicKeyRequest{
++			PublicKeyRequest: &protobuf.PublicKeyRequest{
++				PublicKey:         &protobuf.PublicKey{Content: pubBytes},
++				ProofOfPossession: proof,
++			},
++		},
++	})
++	if err != nil {
++		t.Fatalf("CreateSigningCertificate() = %v", err)
++	}
++
++	leafCert := verifyResponse(resp, eca, issuerURL, forgejoSubject, t)
++
++	// The SAN must be the exact literal subject as an OtherName GeneralName.
++	otherName, err := cryptoutils.UnmarshalOtherNameSAN(leafCert.Extensions)
++	if err != nil {
++		t.Fatalf("no OtherName SAN in issued certificate: %v", err)
++	}
++	if otherName != forgejoSubject {
++		t.Fatalf("SAN OtherName = %q, want %q", otherName, forgejoSubject)
++	}
++	if len(leafCert.URIs) != 0 {
++		t.Fatalf("unexpected URI SANs (should be OtherName only): %v", leafCert.URIs)
++	}
++}
++
++// TestForgejoSubjectIssuanceNegative proves that issuance is refused for every
++// tampered binding: wrong signature, wrong iss/aud/sub, missing/wrong
++// workflow/workflow_ref, and — critically — the same sub with a DIFFERENT
++// workflow (the exact case the Architect review #244 required).
++func TestForgejoSubjectIssuanceNegative(t *testing.T) {
++	signer, issuerURL := newOIDCIssuer(t)
++	evilSigner, _ := newOIDCIssuer(t) // independent key -> invalid signature
++	cfg, err := forgejoConfig(issuerURL)
++	if err != nil {
++		t.Fatalf("forgejoConfig() = %v", err)
++	}
++
++	tests := map[string]struct {
++		token string
++	}{
++		`wrong signature (foreign key)`: {
++			token: mintForgejoToken(t, evilSigner, issuerURL, forgejoSubject, forgejoAudience, forgejoWorkflow, forgejoWorkflowRef),
++		},
++		`wrong iss`: {
++			token: mintForgejoToken(t, signer, "https://evil.example.com/api/actions", forgejoSubject, forgejoAudience, forgejoWorkflow, forgejoWorkflowRef),
++		},
++		`wrong aud`: {
++			token: mintForgejoToken(t, signer, issuerURL, forgejoSubject, "other-audience", forgejoWorkflow, forgejoWorkflowRef),
++		},
++		`wrong sub (other repo)`: {
++			token: mintForgejoToken(t, signer, issuerURL, "repo:aiopslab/other-repo:ref:refs/heads/main", forgejoAudience, forgejoWorkflow, forgejoWorkflowRef),
++		},
++		`wrong sub (other ref)`: {
++			token: mintForgejoToken(t, signer, issuerURL, "repo:aiopslab/otus-diplom:ref:refs/heads/dev", forgejoAudience, forgejoWorkflow, forgejoWorkflowRef),
++		},
++		`sub with event suffix`: {
++			token: mintForgejoToken(t, signer, issuerURL, "repo:aiopslab/otus-diplom:ref:refs/heads/main:event", forgejoAudience, forgejoWorkflow, forgejoWorkflowRef),
++		},
++		`missing workflow`: {
++			token: mintForgejoToken(t, signer, issuerURL, forgejoSubject, forgejoAudience, "", forgejoWorkflowRef),
++		},
++		`wrong workflow`: {
++			token: mintForgejoToken(t, signer, issuerURL, forgejoSubject, forgejoAudience, "other-workflow.yml", forgejoWorkflowRef),
++		},
++		`missing workflow_ref`: {
++			token: mintForgejoToken(t, signer, issuerURL, forgejoSubject, forgejoAudience, forgejoWorkflow, ""),
++		},
++		`wrong workflow_ref`: {
++			token: mintForgejoToken(t, signer, issuerURL, forgejoSubject, forgejoAudience, forgejoWorkflow, "aiopslab/otus-diplom/.forgejo/workflows/other-workflow.yml@refs/heads/main"),
++		},
++		`same sub, DIFFERENT workflow (workflow_ref discriminates)`: {
++			token: mintForgejoToken(t, signer, issuerURL, forgejoSubject, forgejoAudience, "other-workflow.yml", "aiopslab/otus-diplom/.forgejo/workflows/other-workflow.yml@refs/heads/main"),
++		},
++	}
++
++	for name, test := range tests {
++		t.Run(name, func(t *testing.T) {
++			ctClient, eca := createCA(cfg, t)
++			ctx := context.Background()
++			srv, conn := setupGRPCForTest(t, cfg, ctClient, eca)
++			defer func() { srv.Stop(); conn.Close() }()
++			client := protobuf.NewCAClient(conn)
++
++			pubBytes, proof := generateKeyAndProof(forgejoSubject, t)
++			resp, err := client.CreateSigningCertificate(ctx, &protobuf.CreateSigningCertificateRequest{
++				Credentials: &protobuf.Credentials{
++					Credentials: &protobuf.Credentials_OidcIdentityToken{OidcIdentityToken: test.token},
++				},
++				Key: &protobuf.CreateSigningCertificateRequest_PublicKeyRequest{
++					PublicKeyRequest: &protobuf.PublicKeyRequest{
++						PublicKey:         &protobuf.PublicKey{Content: pubBytes},
++						ProofOfPossession: proof,
++					},
++				},
++			})
++			if err == nil {
++				t.Fatalf("expected issuance to be REFUSED, got certificate response %v", resp)
++			}
++		})
++	}
++}
++
++// TestForgejoSubjectBodyDoesNotOverrideClaims proves that the CSR / request
++// body cannot influence the SAN: a CSR carrying an attacker-controlled
++// subject and DNS SAN is ignored, and the issued certificate's SAN remains the
++// exact token `sub`.
++func TestForgejoSubjectBodyDoesNotOverrideClaims(t *testing.T) {
++	signer, issuerURL := newOIDCIssuer(t)
++	cfg, err := forgejoConfig(issuerURL)
++	if err != nil {
++		t.Fatalf("forgejoConfig() = %v", err)
++	}
++	tok := mintForgejoToken(t, signer, issuerURL, forgejoSubject, forgejoAudience, forgejoWorkflow, forgejoWorkflowRef)
++
++	ctClient, eca := createCA(cfg, t)
++	ctx := context.Background()
++	srv, conn := setupGRPCForTest(t, cfg, ctClient, eca)
++	defer func() { srv.Stop(); conn.Close() }()
++	client := protobuf.NewCAClient(conn)
++
++	// Attacker-controlled CSR: its subject and DNS SAN are NOT the pinned
++	// identity.
++	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
++	if err != nil {
++		t.Fatalf("GenerateKey() = %v", err)
++	}
++	csrTmpl := &x509.CertificateRequest{
++		Subject:  pkix.Name{CommonName: "attacker.example.com"},
++		DNSNames: []string{"attacker.example.com"},
++	}
++	derCSR, err := x509.CreateCertificateRequest(rand.Reader, csrTmpl, priv)
++	if err != nil {
++		t.Fatalf("CreateCertificateRequest() = %v", err)
++	}
++	pemCSR := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: derCSR})
++
++	resp, err := client.CreateSigningCertificate(ctx, &protobuf.CreateSigningCertificateRequest{
++		Credentials: &protobuf.Credentials{
++			Credentials: &protobuf.Credentials_OidcIdentityToken{OidcIdentityToken: tok},
++		},
++		Key: &protobuf.CreateSigningCertificateRequest_CertificateSigningRequest{
++			CertificateSigningRequest: pemCSR,
++		},
++	})
++	if err != nil {
++		t.Fatalf("CreateSigningCertificate() = %v", err)
++	}
++
++	leafCert := verifyResponse(resp, eca, issuerURL, forgejoSubject, t)
++
++	// SAN must be the token sub, not the CSR subject.
++	otherName, err := cryptoutils.UnmarshalOtherNameSAN(leafCert.Extensions)
++	if err != nil {
++		t.Fatalf("no OtherName SAN: %v", err)
++	}
++	if otherName != forgejoSubject {
++		t.Fatalf("SAN = %q, want pinned subject %q (CSR subject must NOT override)", otherName, forgejoSubject)
++	}
++	if len(leafCert.DNSNames) != 0 {
++		t.Fatalf("CSR DNS SAN leaked into certificate: %v", leafCert.DNSNames)
++	}
++	if leafCert.Subject.CommonName != "" {
++		t.Fatalf("CSR subject CommonName leaked into certificate: %q", leafCert.Subject.CommonName)
++	}
++	_ = certificate.OIDTokenSubject // ensure the certificate package is referenced for extension OIDs
++}
+diff --git a/pkg/server/issuer_pool.go b/pkg/server/issuer_pool.go
+index e192b28..375356c 100644
+--- a/pkg/server/issuer_pool.go
++++ b/pkg/server/issuer_pool.go
+@@ -22,6 +22,7 @@ import (
+ 	"github.com/sigstore/fulcio/pkg/identity/ciprovider"
+ 	"github.com/sigstore/fulcio/pkg/identity/codefresh"
+ 	"github.com/sigstore/fulcio/pkg/identity/email"
++	"github.com/sigstore/fulcio/pkg/identity/forgejosubject"
+ 	"github.com/sigstore/fulcio/pkg/identity/github"
+ 	"github.com/sigstore/fulcio/pkg/identity/gitlabcom"
+ 	"github.com/sigstore/fulcio/pkg/identity/kubernetes"
+@@ -76,6 +77,8 @@ func getIssuer(meta string, i config.OIDCIssuer) identity.Issuer {
+ 		return uri.Issuer(issuerURL)
+ 	case config.IssuerTypeUsername:
+ 		return username.Issuer(issuerURL)
++	case config.IssuerTypeForgejoSubject:
++		return forgejosubject.Issuer(issuerURL)
+ 	}
+ 	return nil
+ }

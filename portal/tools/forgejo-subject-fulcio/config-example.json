@@ -1,0 +1,12 @@
+{
+  "OIDCIssuers": {
+    "https://git.aiopslab.online/api/actions": {
+      "IssuerURL": "https://git.aiopslab.online/api/actions",
+      "ClientID": "sigstore",
+      "Type": "forgejo-subject",
+      "Subject": "repo:aiopslab/otus-diplom:ref:refs/heads/main",
+      "Workflow": "p8c-portal-forgejo-release.yml",
+      "WorkflowRef": "aiopslab/otus-diplom/.forgejo/workflows/p8c-portal-forgejo-release.yml@refs/heads/main"
+    }
+  }
+}
