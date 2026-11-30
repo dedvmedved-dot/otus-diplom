@@ -57,8 +57,9 @@ def check_signature(pub_pem: Path, cert_path: Path, sct_path: Path,
             raise ValueError("precert cross-check requires --issuer-cert")
         precert = x509.load_pem_x509_certificate(cert_path.read_bytes())
         ca = x509.load_pem_x509_certificate(issuer_cert.read_bytes())
-        signed_entry = (sct.issuer_key_hash(ca.public_key())
-                        + precert.tbs_certificate_bytes)
+        # RFC 6962 §3.2: poison-free TBSCertificate in the signed entry.
+        tbs = sct.strip_poison_from_tbs(precert.tbs_certificate_bytes)
+        signed_entry = (sct.issuer_key_hash(ca.public_key()) + tbs)
         msg = sct.signature_input_precert(s.version, s.timestamp,
                                           signed_entry[:32], signed_entry[32:],
                                           s.extensions)

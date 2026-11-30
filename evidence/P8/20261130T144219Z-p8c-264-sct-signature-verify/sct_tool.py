@@ -171,7 +171,8 @@ def cmd_gen_precert(args) -> int:
 def cmd_sign(args) -> int:
     log_key = _load_private_key(args.log_key)
     log_id = sct.compute_log_id(log_key.public_key())
-    ts = args.timestamp if args.timestamp is not None else int(time.time())
+    # RFC 6962 timestamps are milliseconds since the epoch (§3.2).
+    ts = args.timestamp if args.timestamp is not None else int(time.time() * 1000)
     if args.entry_type == "x509":
         cert = _load_cert(args.cert)
         signed_entry = cert.public_bytes(serialization.Encoding.DER)
@@ -179,7 +180,9 @@ def cmd_sign(args) -> int:
         precert = _load_cert(args.cert)
         ca = _load_cert(args.issuer_cert)
         ikh = sct.issuer_key_hash(ca.public_key())
-        signed_entry = ikh + precert.tbs_certificate_bytes
+        # RFC 6962 §3.2: the signed tbs_certificate has NO poison extension.
+        tbs = sct.strip_poison_from_tbs(precert.tbs_certificate_bytes)
+        signed_entry = ikh + tbs
     else:
         print("unknown entry_type", file=sys.stderr)
         return 6
@@ -192,21 +195,39 @@ def cmd_sign(args) -> int:
     return 0
 
 
+def _report(status: str, detail: str) -> int:
+    print("STATUS=%s DETAIL=%s" % (status, detail))
+    return EXIT[status]
+
+
 def cmd_verify(args) -> int:
     pub = _load_public_key(args.log_pub)
+    entry_type = (sct.LOG_ENTRY_TYPE_X509 if args.entry_type == "x509"
+                  else sct.LOG_ENTRY_TYPE_PRECERT)
 
     if args.entry_type == "x509":
         cert = _load_cert(args.cert)
         signed_entry = cert.public_bytes(serialization.Encoding.DER)
         if args.sct:
-            raw = open(args.sct, "rb").read()
-        else:
-            embedded = sct.extract_sct_list_from_cert_der(signed_entry)
-            print("STATUS=%s DETAIL=no --sct supplied; cert embedded SCT-list "
-                  "extension %s" % (
-                      sct.STATUS_NO_SCT,
-                      "present (%d SCTs)" % len(embedded) if embedded else "absent"))
-            return EXIT[sct.STATUS_NO_SCT]
+            status, detail = sct.verify_sct(pub, open(args.sct, "rb").read(),
+                                            entry_type, signed_entry)
+            return _report(status, detail)
+        # no --sct: fall back to the cert's embedded SCT-list extension.
+        embedded = sct.extract_sct_list_from_cert_der(signed_entry)
+        if not embedded:
+            return _report(sct.STATUS_NO_SCT,
+                           "no --sct supplied; cert embedded SCT-list extension "
+                           "absent")
+        # SCT(s) ARE present -> never report NO_SCT; verify each and report
+        # the first non-VALID status (or VALID on success).
+        status, detail = sct.STATUS_NO_SCT, ""
+        for raw in embedded:
+            status, detail = sct.verify_sct(pub, raw, entry_type, signed_entry)
+            if status == sct.STATUS_VALID:
+                break
+        n = len(embedded)
+        return _report(status, detail + " (embedded SCT-list: %d SCT%s)" %
+                       (n, "" if n == 1 else "s"))
     elif args.entry_type == "precert":
         if not args.sct or not args.issuer_cert:
             print("precert verify requires --sct and --issuer-cert", file=sys.stderr)
@@ -214,19 +235,15 @@ def cmd_verify(args) -> int:
         precert = _load_cert(args.cert)
         ca = _load_cert(args.issuer_cert)
         ikh = sct.issuer_key_hash(ca.public_key())
-        signed_entry = ikh + precert.tbs_certificate_bytes
+        # RFC 6962 §3.2: reconstruct the poison-free TBSCertificate.
+        tbs = sct.strip_poison_from_tbs(precert.tbs_certificate_bytes)
+        signed_entry = ikh + tbs
         raw = open(args.sct, "rb").read()
+        status, detail = sct.verify_sct(pub, raw, entry_type, signed_entry)
+        return _report(status, detail)
     else:
         print("unknown entry_type", file=sys.stderr)
         return 6
-
-    status, detail = sct.verify_sct(
-        pub, raw,
-        sct.LOG_ENTRY_TYPE_X509 if args.entry_type == "x509"
-        else sct.LOG_ENTRY_TYPE_PRECERT,
-        signed_entry)
-    print("STATUS=%s DETAIL=%s" % (status, detail))
-    return EXIT[status]
 
 
 def main(argv=None) -> int:

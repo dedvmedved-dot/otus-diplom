@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
-# P8C #264 — reproducible offline SCT signature verification (one-time keys).
+# P8C #264/#267 — reproducible offline SCT signature verification (one-time keys).
+#
+# RFC 6962 fix (#266/#267): uint24 TLS-vector lengths for the DER payloads,
+# poison-free TBSCertificate in the precert signed entry, independent offline
+# vectors for both entry types, millisecond timestamps, and hard failure on
+# any per-case exit-code deviation.
 #
 # Run from anywhere:  bash run.sh
-# Produces: a per-case exit-code report, an independent openssl cross-check, and
-# SHA-256 of the committed files. No network, no cluster, no production trust.
-set -u
+# Exits NON-ZERO if any per-case exit code deviates from its expected value,
+# if the openssl cross-check fails, or if any unittest fails.
+set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TOOL="$HERE/sct_tool.py"
@@ -56,26 +61,30 @@ leaf_der = x509.load_pem_x509_certificate((w/"leaf.pem").read_bytes()).public_by
 (w/"leaf_forged.sct").write_bytes(sct.build_sct(att, honest.log_id, int(sys.argv[2]), sct.LOG_ENTRY_TYPE_X509, leaf_der))
 PY
 
-run_case() {  # $1=name ; rest = verify args
-    local name="$1"; shift
+run_case() {  # $1=name ; $2=expected_rc ; rest = verify args
+    local name="$1" want="$2"; shift 2
+    local out rc
     set +e
     out=$(python3 "$TOOL" verify "$@" 2>&1)
     rc=$?
     set -e
     printf 'CASE %-30s rc=%d  %s\n' "$name" "$rc" "$out"
+    if [ "$rc" -ne "$want" ]; then
+        printf 'FAIL: %s expected rc=%d got rc=%d\n' "$name" "$want" "$rc" >&2
+        return 1
+    fi
 }
 
 say ""
-say "=== per-case exit codes ==="
-set -e
-run_case "valid-x509"       --log-pub "$W/ctlog_pub.pem" --entry-type x509   --cert "$W/leaf.pem"    --sct "$W/leaf.sct"
-run_case "valid-precert"    --log-pub "$W/ctlog_pub.pem" --entry-type precert --cert "$W/precert.pem" --issuer-cert "$W/ca.pem" --sct "$W/precert.sct"
-run_case "wrong-key"        --log-pub "$W/ctlog2_pub.pem" --entry-type x509  --cert "$W/leaf.pem"    --sct "$W/leaf.sct"
-run_case "tampered-signature" --log-pub "$W/ctlog_pub.pem" --entry-type x509 --cert "$W/leaf.pem"   --sct "$W/leaf_tampered.sct"
-run_case "forged-logid-wrong-sig" --log-pub "$W/ctlog_pub.pem" --entry-type x509 --cert "$W/leaf.pem" --sct "$W/leaf_forged.sct"
-run_case "no-sct"           --log-pub "$W/ctlog_pub.pem" --entry-type x509   --cert "$W/leaf.pem"
-run_case "malformed-sct"    --log-pub "$W/ctlog_pub.pem" --entry-type x509   --cert "$W/leaf.pem"    --sct "$W/leaf_malformed.sct"
-run_case "unsupported-algo" --log-pub "$W/ctlog_pub.pem" --entry-type x509   --cert "$W/leaf.pem"    --sct "$W/leaf_unsupported.sct"
+say "=== per-case exit codes (expected vs actual) ==="
+run_case "valid-x509"            0 --log-pub "$W/ctlog_pub.pem" --entry-type x509    --cert "$W/leaf.pem"     --sct "$W/leaf.sct"
+run_case "valid-precert"         0 --log-pub "$W/ctlog_pub.pem" --entry-type precert --cert "$W/precert.pem"  --issuer-cert "$W/ca.pem" --sct "$W/precert.sct"
+run_case "wrong-key"             2 --log-pub "$W/ctlog2_pub.pem" --entry-type x509   --cert "$W/leaf.pem"     --sct "$W/leaf.sct"
+run_case "tampered-signature"    3 --log-pub "$W/ctlog_pub.pem" --entry-type x509    --cert "$W/leaf.pem"     --sct "$W/leaf_tampered.sct"
+run_case "forged-logid-wrong-sig" 3 --log-pub "$W/ctlog_pub.pem" --entry-type x509   --cert "$W/leaf.pem"     --sct "$W/leaf_forged.sct"
+run_case "no-sct"                1 --log-pub "$W/ctlog_pub.pem" --entry-type x509    --cert "$W/leaf.pem"
+run_case "malformed-sct"         4 --log-pub "$W/ctlog_pub.pem" --entry-type x509    --cert "$W/leaf.pem"     --sct "$W/leaf_malformed.sct"
+run_case "unsupported-algo"      5 --log-pub "$W/ctlog_pub.pem" --entry-type x509    --cert "$W/leaf.pem"     --sct "$W/leaf_unsupported.sct"
 
 say ""
 say "=== independent openssl cross-check (public key only) ==="
@@ -85,10 +94,14 @@ python3 "$HERE/crosscheck_openssl.py" --pub "$W/ctlog_pub.pem" --cert "$W/precer
     --issuer-cert "$W/ca.pem" --sct "$W/precert.sct" --timestamp "$TS" --entry-type precert
 
 say ""
-say "=== unittest harness ==="
-python3 "$HERE/test_sct_verify.py" 2>&1 | tail -5
+say "=== unittest harness (SCT verify + per-case exit codes) ==="
+python3 "$HERE/test_sct_verify.py"
+
+say ""
+say "=== independent RFC 6962 offline vectors (x509 + precert) ==="
+python3 "$HERE/test_sct_vectors.py"
 
 say ""
 say "=== SHA-256 of committed files ==="
 cd "$HERE" || exit 1
-sha256sum sct_rfc6962.py sct_tool.py test_sct_verify.py crosscheck_openssl.py run.sh
+sha256sum sct_rfc6962.py sct_tool.py test_sct_verify.py test_sct_vectors.py crosscheck_openssl.py run.sh

@@ -25,10 +25,17 @@ RFC 5246 / RFC 6962 registry values.
         u64   timestamp
         u16   entry_type                    = 0 (x509_entry) | 1 (precert_entry)
         select(entry_type):
-            x509_entry  : u8[] cert_der                     (the whole cert)
-            precert_entry: u8[32] issuer_key_hash + u8[] tbs_der
+            x509_entry  : u24 len + cert_der                 (the whole cert)
+            precert_entry: u8[32] issuer_key_hash + u24 len + tbs_der
                            issuer_key_hash = SHA-256(issuer SPKI DER)
+                           tbs_der = DER TBSCertificate WITHOUT the poison ext
         u16   extensions_len ; u8[extensions_len] extensions
+
+    Both the ASN.1Cert and the TBSCertificate are TLS vectors
+    (``opaque ...<1..2^24-1>``) and therefore carry a 3-byte (uint24) length
+    prefix before their bytes; the ASN.1 DER length fields inside the cert do
+    NOT replace that prefix. The precert's tbs_der is poison-free (RFC 6962
+    §3.2).
 
 The verifier therefore does BOTH (a) log_id == SHA-256(supplied SPKI) and (b) a
 real ECDSA-SHA256 signature check over the reconstructed digitally-signed
@@ -93,13 +100,35 @@ def compute_log_id(public_key) -> bytes:
 
 # --- digitally-signed struct (signature input) -------------------------------
 
+def _u24(n: int) -> bytes:
+    """Encode ``n`` as a 3-byte (uint24) TLS vector length, big-endian.
+
+    RFC 6962 declares the signed-entry payloads as ``opaque ...<1..2^24-1>``
+    vectors (ASN.1Cert / TBSCertificate). A TLS vector carries its own
+    3-byte length prefix; ASN.1's internal DER length fields do NOT replace it.
+    """
+    if not (0 <= n <= 0xFFFFFF):
+        raise ValueError("value %d out of uint24 range" % n)
+    return n.to_bytes(3, "big")
+
+
 def signature_input_x509(version: int, timestamp: int, cert_der: bytes,
                          extensions: bytes = b"") -> bytes:
+    """Reconstruct the RFC 6962 digitally-signed struct for an x509 entry.
+
+    ``cert_der`` is wrapped in the TLS ``ASN.1Cert<1..2^24-1>`` vector, i.e.
+    prefixed with its uint24 length (RFC 6962 §3.2 + RFC 5246 vector encoding).
+    """
+    cert_len = len(cert_der)
+    if not (1 <= cert_len <= 0xFFFFFF):
+        raise ValueError("cert_der length %d out of ASN.1Cert<1..2^24-1> "
+                         "range" % cert_len)
     return (
         struct.pack(">B", version)
         + struct.pack(">B", SIGNATURE_TYPE_CERTIFICATE_TIMESTAMP)
         + struct.pack(">Q", timestamp)
         + struct.pack(">H", LOG_ENTRY_TYPE_X509)
+        + _u24(cert_len)
         + cert_der
         + struct.pack(">H", len(extensions))
         + extensions
@@ -108,14 +137,26 @@ def signature_input_x509(version: int, timestamp: int, cert_der: bytes,
 
 def signature_input_precert(version: int, timestamp: int, issuer_key_hash: bytes,
                             tbs_der: bytes, extensions: bytes = b"") -> bytes:
+    """Reconstruct the RFC 6962 digitally-signed struct for a precert entry.
+
+    ``tbs_der`` is the poison-free DER TBSCertificate and is wrapped in the
+    TLS ``TBSCertificate<1..2^24-1>`` vector (uint24 length prefix). The
+    caller MUST strip the poison extension from ``tbs_der`` beforehand
+    (see :func:`strip_poison_from_tbs`).
+    """
     if len(issuer_key_hash) != 32:
         raise ValueError("issuer_key_hash must be 32 bytes")
+    tbs_len = len(tbs_der)
+    if not (1 <= tbs_len <= 0xFFFFFF):
+        raise ValueError("tbs_der length %d out of TBSCertificate<1..2^24-1> "
+                         "range" % tbs_len)
     return (
         struct.pack(">B", version)
         + struct.pack(">B", SIGNATURE_TYPE_CERTIFICATE_TIMESTAMP)
         + struct.pack(">Q", timestamp)
         + struct.pack(">H", LOG_ENTRY_TYPE_PRECERT)
         + issuer_key_hash
+        + _u24(tbs_len)
         + tbs_der
         + struct.pack(">H", len(extensions))
         + extensions
@@ -341,6 +382,78 @@ def _der_tlv(data: bytes, off: int) -> tuple[int, bytes, int]:
     if off + length > len(data):
         raise ValueError("DER: value overrun")
     return tag, data[off:off + length], off + length
+
+
+def _der_len_enc(n: int) -> bytes:
+    """DER definite-length encoding of ``n`` (short or long form)."""
+    if n < 0x80:
+        return bytes([n])
+    body = n.to_bytes((n.bit_length() + 7) // 8, "big")
+    return bytes([0x80 | len(body)]) + body
+
+
+def _der_seq(children: bytes) -> bytes:
+    """Wrap ``children`` in a DER SEQUENCE (tag 0x30)."""
+    return b"\x30" + _der_len_enc(len(children)) + children
+
+
+def strip_poison_from_tbs(tbs_der: bytes) -> bytes:
+    """Return the DER TBSCertificate with the RFC 6962 poison extension removed.
+
+    RFC 6962 §3.2: the precert signed entry carries the TBSCertificate of the
+    Precertificate *without* the signature and *without* the poison extension.
+    ``cryptography``'s ``tbs_certificate_bytes`` still contains the poison
+    extension, so the caller must pass it through this helper before feeding
+    it to :func:`signature_input_precert`.
+
+    If no poison extension is present, ``tbs_der`` is returned unchanged.
+    """
+    poison_oid = encode_oid_der_content(OID_PRECERT_POISON)
+    tag, tbs_val, _ = _der_tlv(tbs_der, 0)
+    if tag != 0x30:
+        raise ValueError("TBS is not a DER SEQUENCE")
+
+    # split the TBS value into its top-level TLV fields (keep raw bytes)
+    fields: list[bytes] = []
+    off = 0
+    while off < len(tbs_val):
+        _, _, nxt = _der_tlv(tbs_val, off)
+        fields.append(tbs_val[off:nxt])
+        off = nxt
+
+    # locate the extensions [3] EXPLICIT field (tag 0xA3)
+    ext_index = next((i for i, f in enumerate(fields) if f[0] == 0xA3), None)
+    if ext_index is None:
+        return tbs_der  # no extensions field -> nothing to strip
+
+    # the [3] field's value is the DER of the Extensions SEQUENCE
+    _, ext_value, _ = _der_tlv(fields[ext_index], 0)
+    etag, ext_children, _ = _der_tlv(ext_value, 0)
+    if etag != 0x30:
+        raise ValueError("extensions [3] value is not a SEQUENCE")
+
+    # split into individual Extension elements and drop the poison one
+    kept: list[bytes] = []
+    eo = 0
+    while eo < len(ext_children):
+        _, _, nxt = _der_tlv(ext_children, eo)
+        ext = ext_children[eo:nxt]
+        eo = nxt
+        _, ext_inner, _ = _der_tlv(ext, 0)
+        io = 0
+        otag, oid_val, io = _der_tlv(ext_inner, io)
+        if otag == 0x06 and oid_val == poison_oid:
+            continue  # drop the poison extension
+        kept.append(ext)
+
+    if not kept:
+        # extensions became empty -> drop the whole [3] field
+        fields.pop(ext_index)
+    else:
+        new_ext_seq = _der_seq(b"".join(kept))
+        fields[ext_index] = b"\xa3" + _der_len_enc(len(new_ext_seq)) + new_ext_seq
+
+    return _der_seq(b"".join(fields))
 
 
 def extract_sct_list_from_cert_der(cert_der: bytes) -> list[bytes]:

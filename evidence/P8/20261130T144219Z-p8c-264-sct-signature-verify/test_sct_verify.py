@@ -76,7 +76,8 @@ class SctVerifyHarness(unittest.TestCase):
             (d / "precert.pem").read_bytes())
         cls.ca = x509.load_pem_x509_certificate((d / "ca.pem").read_bytes())
         cls.precert_entry = (sct.issuer_key_hash(cls.ca.public_key())
-                             + cls.precert.tbs_certificate_bytes)
+                             + sct.strip_poison_from_tbs(
+                                 cls.precert.tbs_certificate_bytes))
 
     # --- helpers -----------------------------------------------------------
 
@@ -213,6 +214,53 @@ class SctVerifyHarness(unittest.TestCase):
                              "--cert", str(d / "leaf.pem"),
                              "--sct", str(unsup))
         self.assertEqual(r.returncode, 5, r.stdout + r.stderr)
+
+    # --- embedded SCT-list extension ---------------------------------------
+
+    def _cert_with_embedded_sct(self, sct_bytes: bytes) -> Path:
+        # build a leaf cert whose SCT-list extension embeds ``sct_bytes``
+        import datetime
+        from cryptography import x509
+        from cryptography.hazmat.primitives import hashes as _hashes
+        from cryptography.hazmat.primitives.asymmetric import ec as _ec
+        from cryptography.x509.oid import NameOID
+        d = self.dir
+        ca = x509.load_pem_x509_certificate((d / "ca.pem").read_bytes())
+        ca_key = serialization.load_pem_private_key(
+            (d / "ca_key.pem").read_bytes(), password=None)
+        leaf_key = _ec.generate_private_key(_ec.SECP256R1())
+        now = datetime.datetime.now(datetime.timezone.utc)
+        name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME,
+                                             "embedded.example.test")])
+        builder = (x509.CertificateBuilder()
+                   .subject_name(name).issuer_name(ca.subject)
+                   .public_key(leaf_key.public_key())
+                   .serial_number(x509.random_serial_number())
+                   .not_valid_before(now - datetime.timedelta(days=1))
+                   .not_valid_after(now + datetime.timedelta(days=30))
+                   .add_extension(x509.UnrecognizedExtension(
+                       x509.ObjectIdentifier(sct.OID_SCT_LIST),
+                       sct.encode_sct_list([sct_bytes])), critical=False))
+        cert = builder.sign(ca_key, _hashes.SHA256())
+        out = d / "leaf_embedded.pem"
+        out.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
+        return out
+
+    def test_case8_embedded_sct_present_but_unsupported(self):
+        # A cert that CARRIES an embedded SCT-list extension whose single SCT
+        # uses an unsupported algorithm must be reported UNSUPPORTED (rc 5),
+        # never NO_SCT (rc 1): the SCT is present, just not verifiable.
+        d = self.dir
+        raw = bytearray((d / "leaf.sct").read_bytes())
+        raw[43] = 0x05  # unsupported hash algorithm
+        embedded = self._cert_with_embedded_sct(bytes(raw))
+        r = self._cli_verify("--log-pub", str(d / "ctlog_pub.pem"),
+                             "--entry-type", "x509",
+                             "--cert", str(embedded))  # no --sct
+        self.assertEqual(r.returncode, 5, r.stdout + r.stderr)
+        self.assertIn(sct.STATUS_UNSUPPORTED, r.stdout)
+        self.assertIn("embedded SCT-list", r.stdout)
+        self.assertNotIn("absent", r.stdout)
 
     # --- structural guarantees ---------------------------------------------
 
