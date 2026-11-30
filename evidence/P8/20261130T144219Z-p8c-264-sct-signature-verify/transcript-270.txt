@@ -1,0 +1,94 @@
+=== versions ===
+Python 3.12.3
+cryptography 41.0.7
+OpenSSL 3.0.13 30 Jan 2024 (Library: OpenSSL 3.0.13 30 Jan 2024)
+
+=== one-time fixtures (workdir /tmp/tmp.qIgw0bTXJU) ===
+log_id=52a2c326b579711d36739b2a8c93f804643f3d417f905d0b0837fdbaa29cf3c5
+log_id=65718eccda49d663153a8caeec153481caa40c513531b50b961072051ab8662c
+log_id=52a2c326b579711d36739b2a8c93f804643f3d417f905d0b0837fdbaa29cf3c5 ts=1732900000 sct_bytes=118
+log_id=52a2c326b579711d36739b2a8c93f804643f3d417f905d0b0837fdbaa29cf3c5 ts=1732900000 sct_bytes=118
+log_id=52a2c326b579711d36739b2a8c93f804643f3d417f905d0b0837fdbaa29cf3c5 ts=1732900000 sct_bytes=118 serial=424242
+
+=== per-case exit codes (expected vs actual) ===
+CASE valid-x509                     rc=0  STATUS=VALID DETAIL=log_id matches and ECDSA-SHA256 signature verified (ts=1732900000)
+CASE valid-precert                  rc=0  STATUS=VALID DETAIL=log_id matches and ECDSA-SHA256 signature verified (ts=1732900000)
+CASE wrong-key                      rc=2  STATUS=LOGID_MISMATCH DETAIL=SCT log_id 52a2c326b579711d36739b2a8c93f804643f3d417f905d0b0837fdbaa29cf3c5 != SHA256(supplied SPKI) 65718eccda49d663153a8caeec153481caa40c513531b50b961072051ab8662c
+CASE tampered-signature             rc=3  STATUS=SIGNATURE_INVALID DETAIL=ECDSA-SHA256 verification failed: InvalidSignature
+CASE forged-logid-wrong-sig         rc=3  STATUS=SIGNATURE_INVALID DETAIL=ECDSA-SHA256 verification failed: InvalidSignature
+CASE no-sct                         rc=1  STATUS=NO_SCT DETAIL=cert embedded SCT-list extension absent
+CASE malformed-sct                  rc=4  STATUS=MALFORMED DETAIL=SCT too short (10 bytes)
+CASE unsupported-algo               rc=5  STATUS=UNSUPPORTED DETAIL=unsupported hash/sig algorithm (5/3)
+CASE embedded-valid                 rc=0  STATUS=VALID DETAIL=embedded SCT-list verified as precert entry (1 SCT)
+CASE embedded-wrong-key             rc=2  STATUS=LOGID_MISMATCH DETAIL=SCT log_id 52a2c326b579711d36739b2a8c93f804643f3d417f905d0b0837fdbaa29cf3c5 != SHA256(supplied SPKI) 65718eccda49d663153a8caeec153481caa40c513531b50b961072051ab8662c (embedded SCT-list: 1 SCT)
+CASE embedded-tampered-sig          rc=3  STATUS=SIGNATURE_INVALID DETAIL=ECDSA-SHA256 verification failed: InvalidSignature (embedded SCT-list: 1 SCT)
+CASE embedded-unsupported           rc=5  STATUS=UNSUPPORTED DETAIL=unsupported hash/sig algorithm (5/3) (embedded SCT-list: 1 SCT)
+CASE embedded-no-sct                rc=1  STATUS=NO_SCT DETAIL=cert embedded SCT-list extension absent
+
+=== independent openssl cross-check (public key only) ===
+[openssl] log_id  : openssl log_id=52a2c326b579711d36739b2a8c93f804643f3d417f905d0b0837fdbaa29cf3c5  sct.log_id=52a2c326b579711d36739b2a8c93f804643f3d417f905d0b0837fdbaa29cf3c5  match=True
+[openssl] signature: openssl dgst -verify: Verified OK (rc=0)
+OPENSSL_CROSSCHECK=PASS
+[openssl] log_id  : openssl log_id=52a2c326b579711d36739b2a8c93f804643f3d417f905d0b0837fdbaa29cf3c5  sct.log_id=52a2c326b579711d36739b2a8c93f804643f3d417f905d0b0837fdbaa29cf3c5  match=True
+[openssl] signature: openssl dgst -verify: Verified OK (rc=0)
+OPENSSL_CROSSCHECK=PASS
+[openssl] log_id  : openssl log_id=52a2c326b579711d36739b2a8c93f804643f3d417f905d0b0837fdbaa29cf3c5  sct.log_id=52a2c326b579711d36739b2a8c93f804643f3d417f905d0b0837fdbaa29cf3c5  match=True
+[openssl] signature: openssl dgst -verify: Verified OK (rc=0)
+OPENSSL_CROSSCHECK=PASS
+
+=== unittest harness (SCT verify + per-case exit codes) ===
+test_case0_valid_x509 (__main__.SctVerifyHarness.test_case0_valid_x509) ... ok
+test_case1_valid_precert (__main__.SctVerifyHarness.test_case1_valid_precert) ... ok
+test_case2_different_key_rejected (__main__.SctVerifyHarness.test_case2_different_key_rejected) ... ok
+test_case3_tampered_signature_rejected (__main__.SctVerifyHarness.test_case3_tampered_signature_rejected) ... ok
+test_case4_forged_logid_wrong_sig_rejected (__main__.SctVerifyHarness.test_case4_forged_logid_wrong_sig_rejected) ... ok
+test_case5_absence_of_sct_rejected (__main__.SctVerifyHarness.test_case5_absence_of_sct_rejected) ... ok
+test_case6_malformed_sct_rejected (__main__.SctVerifyHarness.test_case6_malformed_sct_rejected) ... ok
+test_case7_unsupported_algorithm_rejected (__main__.SctVerifyHarness.test_case7_unsupported_algorithm_rejected) ... ok
+test_log_id_is_sha256_of_spki (__main__.SctVerifyHarness.test_log_id_is_sha256_of_spki) ... ok
+test_verify_reconstructs_signature_input (__main__.SctVerifyHarness.test_verify_reconstructs_signature_input) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 2.262s
+
+OK
+
+=== unittest harness (embedded SCT in final cert) ===
+test_case0_valid_embedded_sct (__main__.SctEmbeddedHarness.test_case0_valid_embedded_sct) ... ok
+test_case1_replaced_key_rejected (__main__.SctEmbeddedHarness.test_case1_replaced_key_rejected) ... ok
+test_case2_tampered_signature_rejected (__main__.SctEmbeddedHarness.test_case2_tampered_signature_rejected) ... ok
+test_case3_absence_of_sct_rejected (__main__.SctEmbeddedHarness.test_case3_absence_of_sct_rejected) ... ok
+test_case4_unsupported_algorithm_rejected (__main__.SctEmbeddedHarness.test_case4_unsupported_algorithm_rejected) ... ok
+test_embedded_sct_is_precert_not_x509_entry (__main__.SctEmbeddedHarness.test_embedded_sct_is_precert_not_x509_entry) ... ok
+test_reconstruction_strips_sct_list_to_match_precert (__main__.SctEmbeddedHarness.test_reconstruction_strips_sct_list_to_match_precert) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 1.331s
+
+OK
+
+=== independent RFC 6962 offline vectors (x509 + precert) ===
+test_old_precert_format_rejected (__main__.SctVectorHarness.test_old_precert_format_rejected) ... ok
+test_old_x509_format_rejected (__main__.SctVectorHarness.test_old_x509_format_rejected) ... ok
+test_precert_signature_input_matches_vector (__main__.SctVectorHarness.test_precert_signature_input_matches_vector) ... ok
+test_precert_signature_verifies_via_openssl (__main__.SctVectorHarness.test_precert_signature_verifies_via_openssl) ... ok
+test_serialize_sct_matches_vector_bytes (__main__.SctVectorHarness.test_serialize_sct_matches_vector_bytes) ... ok
+test_strip_poison_matches_reference (__main__.SctVectorHarness.test_strip_poison_matches_reference) ... ok
+test_verify_sct_accepts_precert_vector (__main__.SctVectorHarness.test_verify_sct_accepts_precert_vector) ... ok
+test_verify_sct_accepts_x509_vector (__main__.SctVectorHarness.test_verify_sct_accepts_x509_vector) ... ok
+test_x509_signature_input_matches_vector (__main__.SctVectorHarness.test_x509_signature_input_matches_vector) ... ok
+test_x509_signature_verifies_via_openssl (__main__.SctVectorHarness.test_x509_signature_verifies_via_openssl) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 0.048s
+
+OK
+
+=== SHA-256 of committed files ===
+ef0d89e2074c0b0d337b2a488a64cb67c835a5db6328278af2edb5a7848e4c29  sct_rfc6962.py
+965ffdd40c0f312bf795594e40f670a4b328e049c79a44dc390a105f9727102c  sct_tool.py
+9e4e9f6aed6876525dbe312c2e18f803e302488838871130c955013d3c3ad106  test_sct_verify.py
+53cdd66ce81fc7e91a760d0fd9ce31d6a050784f48bb35be01651aae9a112da8  test_sct_embedded.py
+a77f5779acc34813a78b2ce139884a167f5d0eb9a99b688b0081de50f772c8d7  test_sct_vectors.py
+cae0d3b8b0dc452ce5baa034a85d61eaf3a6a6b771bf43224c717523f601bcb4  crosscheck_openssl.py
+e69098af3fdb1c734714ebb3be2ee01d5525967d9b30a552b2c1e47f4837464a  run.sh
