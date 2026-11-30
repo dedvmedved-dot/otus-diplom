@@ -2,11 +2,14 @@
 
 Роль: engineer. Наряд #260 (Forgejo issue). Tier 1 — только документ, без ревью.
 Исполнитель: hermes-5.187.1.37-engineer.
+Актуализация: наряд #278 по решению архитектора #276.
 
 Вход наряда:
 - PR #255 (ветка `engineer/254-fulcio-offline-candidate`), head SHA `55747eb7909bd6a87ec0aa76756bedbc4ad7ce6b`.
 - Кандидат manifest digest `sha256:f268bfac475259d2fcfc120eca9b0c775522c139e39a623ba8eda1856bd45168`.
 - Протокол #258 (приёмка воспроизводимого кандидата) на commit `c2e52fea933218002901b9f69c1195f2bef298f8` — **закрыт/принят**.
+- Решение архитектора #276 (маршрут публикации кандидата), SHA `ed79ca537e9a6397b6239fb76a186038c6402301`:
+  https://git.aiopslab.online/aiopslab/otus-diplom/src/commit/ed79ca537e9a6397b6239fb76a186038c6402301/evidence/P8/architect-review-276/decision/result.md
 
 ## Назначение документа
 
@@ -60,7 +63,7 @@
 | Текущий OIDC-провайдер | `Type: "github-workflow"` (штатный; по §43 НЕ выдаёт требуемый Forgejo SAN) | ConfigMap `fulcio-config` |
 | args (serve) | `serve --port=5555 --grpc-port=5554 --ca=fileca --config-path=/etc/fulcio-config/config.json …` | `kubectl get deploy fulcio -n sigstore -o jsonpath={.spec.template.spec.containers[0].args}` |
 
-### 1.3 Кандидат (предлагаемый образ) — ЛОКАЛЬНЫЙ OCI, НЕ опубликован
+### 1.3 Кандидат (предлагаемый образ) — локальный OCI, НЕ опубликован
 
 | Поле | Значение | Источник |
 |---|---|---|
@@ -77,14 +80,19 @@
 
 > **ФАКТ (не считать опубликованным):** кандидат существует только как локальный
 > OCI-тарбол (`fulcio-candidate-oci.tar`). Он **НЕ запушен** ни в какой registry.
-> На данный момент у него НЕТ `registry/repository` — есть только digest
-> `f268bfac…`. Полная ссылка появится лишь после публикации.
+> По решению #276 маршрут кандидата (его будущий `registry/repository`) определён
+> как `git.aiopslab.online/aiopslab/fulcio` — но это **маршрут, а не факт
+> публикации**: пакет `aiopslab/fulcio` в registry **отсутствует**
+> (NAME_UNKNOWN/пустой список, probe #274), и **pull с узла не подтверждён**.
 
 ### 1.4 Платформенный контекст (влияет на целевой registry)
 
 | Факт | Значение | Источник |
 |---|---|---|
 | Внутренний OCI-registry в кластере | **отсутствует** (нет namespace/workload `registry`/`harbor`/`distribution`) | `kubectl get ns`, `kubectl get deploy,sts,ds,svc -A` |
+| Forgejo Container Registry (endpoint) | `git.aiopslab.online`; `/v2/` анонимно HTTP 401, с creds HTTP 200 | probe #274 (`registry-probe.txt`), решение #276 |
+| Пакет `aiopslab/fulcio` в Forgejo Registry | **отсутствует** (404 NAME_UNKNOWN, список видимых пакетов пуст) | probe #274, решение #276 |
+| Права на пакет `aiopslab/fulcio` | **НЕ подтверждены** (успешный push/pull Portal #232 не доказывает прав на Fulcio) | решение #276 |
 | Политика пинов | `images.lock`: `internal_registry: NOT_VERIFIED` (TBD) | `images.lock` (шапка) |
 | oidc_trust_confirmed | `false` (живая выдача запрещена) | наряд #260, гейт |
 
@@ -97,36 +105,38 @@
 | | Полная ссылка |
 |---|---|
 | **Прежняя (текущая в проде)** | `ghcr.io/sigstore/fulcio:v1.10.2@sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f` |
-| **Предлагаемая (кандидат)** | `<target-registry>/<target-repository>@sha256:f268bfac475259d2fcfc120eca9b0c775522c139e39a623ba8eda1856bd45168` |
+| **Предлагаемая (кандидат, маршрут)** | `git.aiopslab.online/aiopslab/fulcio:v1.10.2@sha256:f268bfac475259d2fcfc120eca9b0c775522c139e39a623ba8eda1856bd45168` |
 
-Различие сводится к **только digest** (`79e6617a…` → `f268bfac…`): те же tag
-`v1.10.2`, тот же бинарь версии 1.10.2, но с добавленным провайдером
+Различие сводится к **смене registry/repository и digest**
+(`ghcr.io/sigstore/fulcio@79e6617a…` → `git.aiopslab.online/aiopslab/fulcio@f268bfac…`):
+тот же tag `v1.10.2`, тот же бинарь версии 1.10.2, но с добавленным провайдером
 `forgejo-subject` (вместо штатного `github-workflow`, который несовместим с
-Forgejo Actions — §43, rework #245).
+Forgejo Actions — §43, rework #245). Маршрут кандидата
+`git.aiopslab.online/aiopslab/fulcio` принят решением #276 (SHA
+`ed79ca537e9a6397b6239fb76a186038c6402301`).
 
-**Незакрытый параметр — целевой `registry/repository` кандидата.** Кандидат
-локальный и не опубликован; внутренний registry в кластере отсутствует (п.1.4).
-Возможные пути (требуют отдельного решения/наряда, НЕ выполняются этим листом):
-1. внутренний OCI-registry (нет; потребуется отдельный наряд на развёртывание);
-2. приватный репозиторий на `ghcr.io` (нужны credentials владельца).
-
-### 2.2 Состав предлагаемого изменения (при исполнении)
-
-1. **Публикация** (вне этого листа): опубликовать локальный OCI-кандидат в
-   целевой registry под `<target-repository>`, получив полную ссылку с digest
-   `f268bfac…`.
-2. **Замена образа** (вне этого листа): в `manifests/sigstore/values.yaml`
-   изменить `fulcio.server.image.version` на `v1.10.2@sha256:f268bfac…`
-   (и, при необходимости, `registry`/`repository` на целевые) и применить
-   (`helm upgrade` / apply) в namespace `sigstore`.
+**Условия допуска (раздельные, НЕ выполнены этим листом):**
+1. **Публикация** (издатель): опубликовать локальный OCI-кандидат в
+   `git.aiopslab.online/aiopslab/fulcio`, получив полную ссылку с digest
+   `f268bfac…`. Требует credential издателя `write:package`, scoped на
+   `aiopslab/fulcio` (значение не в git/чат/задаче — выдаёт владелец).
+2. **Замена образа** (кластер): в `manifests/sigstore/values.yaml` изменить
+   `fulcio.server.image` на `registry: git.aiopslab.online`,
+   `repository: aiopslab/fulcio`, `version: v1.10.2@sha256:f268bfac…` и
+   применить. Чтение кластером — через `imagePullSecrets` типа
+   `kubernetes.io/dockerconfigjson` в namespace `sigstore` + credential
+   кластера `read:package` (отдельный от издателя).
 3. **Сопутствующая смена конфига** (отдельный sign-off live-выдачи): в
    ConfigMap `fulcio-config` сменить `Type: "github-workflow"` →
    `Type: "forgejo-subject"` и добавить поля `Subject`/`Workflow`/`WorkflowRef`
    из `portal/tools/forgejo-subject-fulcio/config-example.json` (PR #255).
 
-> Пункт 3 — про живую выдачу OIDC, он остаётся `oidc_trust_confirmed=false` и
-> НЕ покрывается этим листом (см. §43/#245). Лист #260 допускает только
-> публикацию и замену ОБРАЗА (п.1–2).
+> **Разделение прав и sign-off (по решению #276):** владелец выдаёт **раздельные**
+> credentials — `write:package` только издателю, `read:package` для
+> `imagePullSecrets` кластера. Права push/pull и чтение по digest с узла **не
+> проверены**; до публикации проверить фактическую границу доступа (Forgejo v15
+> определяет доступ через владельца пакетов). Публикация (п.1) и замена (п.2) —
+> **отдельные sign-off**; live-выдача OIDC (п.3) — ещё один отдельный sign-off.
 
 ---
 
@@ -137,10 +147,10 @@ Forgejo Actions — §43, rework #245).
 
 1. **Резолв digest из целевого registry** (после публикации):
    ```bash
-   crane digest <target-registry>/<target-repository>@sha256:f268bfac475259d2fcfc120eca9b0c775522c139e39a623ba8eda1856bd45168
+   crane digest git.aiopslab.online/aiopslab/fulcio:v1.10.2@sha256:f268bfac475259d2fcfc120eca9b0c775522c139e39a623ba8eda1856bd45168
    # ожидается ровно: sha256:f268bfac475259d2fcfc120eca9b0c775522c139e39a623ba8eda1856bd45168
    ```
-   (или `skopeo inspect docker://…@sha256:f268bfac…`, `docker manifest inspect`).
+   (или `skopeo inspect docker://git.aiopslab.online/aiopslab/fulcio:v1.10.2@sha256:f268bfac…`, `docker manifest inspect`).
 2. **Сверка manifest digest**: ответ регистри → `sha256:f268bfac…`; любое иное
    значение → STOP.
 3. **Сверка config digest** по `containerimage.config.digest` ==
@@ -149,7 +159,8 @@ Forgejo Actions — §43, rework #245).
    `e4c88e6cd641ddc7f54af9d10f9c9b021515065533f12cff54506779d12faa72`.
 5. **Проверка pullability на узле** (read-only): `crictl pull` / `ctr images pull`
    кандидата на node, где работает `fulcio` (node-01) — образ должен скачаться
-   без ошибки авторизации/сети.
+   без ошибки авторизации/сети. **Статус: pull с узла НЕ подтверждён**
+   (производится после публикации, credential кластера выдаёт владелец).
 6. **Smoke из опубликованного образа** (не из локального тарбола):
    `./portal/tools/forgejo-subject-fulcio/smoke-test.sh <published> …` → 11/11 PASS,
    exit=0 (протокол #258 эталона).
@@ -165,7 +176,9 @@ Forgejo Actions — §43, rework #245).
 - (E) `oidc_trust_confirmed` остаётся `false` — живая выдача не разрешается
   (лист не меняет этот флаг);
 - (F) любой признак того, что прежний Fulcio перестал выдавать (т.е. регрессия
-  выдачи во время прокатки) — немедленный возврат (раздел 5).
+  выдачи во время прокатки) — немедленный возврат (раздел 5);
+- (G) права на пакет `aiopslab/fulcio` не подтверждены фактической проверкой
+  границы доступа (решение #276) — замену не исполнять до отдельного sign-off.
 
 ## 5. Возврат на прежний digest (rollback)
 
@@ -190,25 +203,26 @@ Forgejo Actions — §43, rework #245).
 
 ## 6. Решение за владельца (автономно, фиксируется)
 
+- **За владельца:** маршрут кандидата `git.aiopslab.online/aiopslab/fulcio:v1.10.2@sha256:f268bfac…`
+  принят (решение #276, SHA `ed79ca537e9a6397b6239fb76a186038c6402301`) как
+  **маршрут, а не как опубликованный образ**. До публикации пакета и фактической
+  проверки прав/чтения с узла замена образа НЕ исполняется.
 - **За владельца:** публикация кандидата и замена образа Fulcio в namespace
-  `sigstore` (Deployment `fulcio`, контейнер `fulcio`) выполняется по схеме
-  разделов 2–5: прежний `ghcr.io/sigstore/fulcio:v1.10.2@sha256:79e6617a…` →
-  кандидат `…@sha256:f268bfac…` (digest-only замена; tag остаётся `v1.10.2`).
-- **За владельца:** поскольку внутренний OCI-registry в кластере отсутствует, а
-  кандидат локальный и не опубликован, целевой `registry/repository` кандидата
-  объявляется **незакрытым параметром** и выносится в отдельный наряд: либо
-  развёртывание внутреннего registry, либо предоставление владельцем credentials
-  приватного `ghcr.io`. До этого замена образа НЕ исполняется (gate раздела 3
-  fail-closed).
+  `sigstore` (Deployment `fulcio`, контейнер `fulcio`) — **раздельные** операции
+  с **раздельными** credentials (`write:package` издателю, `read:package`
+  кластеру) и **раздельными** sign-off: (1) публикация в
+  `git.aiopslab.online/aiopslab/fulcio`; (2) замена образа в
+  `manifests/sigstore/values.yaml` с `imagePullSecrets`. Обе — вне этого листа.
 - **За владельца:** смена OIDC-провайдера (`github-workflow` → `forgejo-subject`
   в ConfigMap `fulcio-config`) — это живая выдача, остаётся
   `oidc_trust_confirmed=false` и покрывается ОТДЕЛЬНЫМ sign-off, не этим листом.
 
 ## 7. Итог (одной строкой)
 
-Лист допуска на публикацию и замену образа Fulcio подготовлен: прежний
-`ghcr.io/sigstore/fulcio:v1.10.2@sha256:79e6617a…` (namespace `sigstore`,
-Deployment `fulcio`) → кандидат `@sha256:f268bfac…` (локальный OCI, НЕ
-опубликован; целевой registry/repository — отдельный наряд). Проверка
+Лист допуска на публикацию и замену образа Fulcio актуализирован по решению
+#276: прежний `ghcr.io/sigstore/fulcio:v1.10.2@sha256:79e6617a…` (namespace
+`sigstore`, Deployment `fulcio`) → кандидат
+`git.aiopslab.online/aiopslab/fulcio:v1.10.2@sha256:f268bfac…` (маршрут принят,
+пакет НЕ опубликован, pull с узла и права на пакет НЕ подтверждены). Проверка
 доступности кандидата до замены, критерии STOP и возврат на прежний digest
 зафиксированы; мутация прода и живая выдача не выполняются.
