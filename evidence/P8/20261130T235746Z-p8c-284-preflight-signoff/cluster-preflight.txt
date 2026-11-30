@@ -1,0 +1,47 @@
+=== READ-ONLY PREFLIGHT — CLUSTER (node-01, kubectl, KUBECONFIG=/etc/kubernetes/admin.conf) ===
+UTC: 2026-11-30T23:58:14Z
+--- ns sigstore / portal ---
+NAME       STATUS   AGE
+sigstore   Active   25h
+portal     Active   42d
+--- deploy fulcio -n sigstore (wide) ---
+NAME     READY   UP-TO-DATE   AVAILABLE   AGE   CONTAINERS   IMAGES                                                                                                    SELECTOR
+fulcio   1/1     1            1           25h   fulcio       ghcr.io/sigstore/fulcio:v1.10.2@sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f   app.kubernetes.io/instance=sigstore,app.kubernetes.io/name=fulcio
+--- fulcio image (spec) ---
+ghcr.io/sigstore/fulcio:v1.10.2@sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f
+--- fulcio pod imageID ---
+error: error parsing jsonpath {.items[?(@.metadata.name=~/^fulcio/)].status.containerStatuses[*].imageID}, unrecognized character in action: U+007E '~'
+
+--- sigstore pods ---
+NAME                                  READY   STATUS    RESTARTS   AGE   IP               NODE      NOMINATED NODE   READINESS GATES
+fulcio-85c6d44b4d-5m7ml               1/1     Running   0          25h   10.244.190.56    node-01   <none>           <none>
+rekor-695fc7d78f-9l62p                1/1     Running   0          25h   10.244.190.57    node-01   <none>           <none>
+rekor-redis-698cb886c4-4jb2v          1/1     Running   0          25h   10.244.254.117   node-03   <none>           <none>
+trillian-logserver-7c9bfb86bc-9znpl   1/1     Running   0          25h   10.244.254.120   node-03   <none>           <none>
+trillian-logsigner-fc88f89c8-56lgc    1/1     Running   0          25h   10.244.254.118   node-03   <none>           <none>
+trillian-mysql-58879d556d-b7jsf       1/1     Running   0          25h   10.244.190.58    node-01   <none>           <none>
+trust-5dd8f94c4c-ql2gv                1/1     Running   0          25h   10.244.190.60    node-01   <none>           <none>
+--- CNPG clusters (all) ---
+NAMESPACE   NAME        AGE   INSTANCES   READY   STATUS                     PRIMARY
+portal      portal-db   42d   3           3       Cluster in healthy state   portal-db-2
+--- portal ns all ---
+NAME              READY   STATUS    RESTARTS   AGE
+pod/portal-db-1   2/2     Running   0          41d
+pod/portal-db-2   2/2     Running   0          41d
+pod/portal-db-3   2/2     Running   0          41d
+
+NAME                   TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)    AGE
+service/portal-db-r    ClusterIP   10.108.123.23   <none>        5432/TCP   42d
+service/portal-db-ro   ClusterIP   10.96.132.53    <none>        5432/TCP   42d
+service/portal-db-rw   ClusterIP   10.97.204.143   <none>        5432/TCP   42d
+--- gateway/gatewayclass/httproute (all) ---
+NAMESPACE   NAME                                                 CLASS   ADDRESS          PROGRAMMED   AGE
+sigstore    gateway.gateway.networking.k8s.io/sigstore-gateway   eg      172.30.140.110   True         25h
+
+NAMESPACE   NAME                                        CONTROLLER                                      ACCEPTED   AGE
+            gatewayclass.gateway.networking.k8s.io/eg   gateway.envoyproxy.io/gatewayclass-controller   True       87d
+
+NAMESPACE   NAME                                         HOSTNAMES                  AGE
+sigstore    httproute.gateway.networking.k8s.io/fulcio   ["fulcio.demo-pak.test"]   25h
+sigstore    httproute.gateway.networking.k8s.io/rekor    ["rekor.demo-pak.test"]    25h
+sigstore    httproute.gateway.networking.k8s.io/trust    ["trust.demo-pak.test"]    25h

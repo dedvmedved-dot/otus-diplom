@@ -1,0 +1,26 @@
+=== READ-ONLY PREFLIGHT — FORGEJO CONTAINER REGISTRY (no push, no secrets) ===
+UTC: 2026-11-30T23:58:34Z
+user: hermes-5.187.1.37-engineer (id 11, is_admin=False)
+
+--- /v2/ anonymous ---
+HTTP 401
+--- token endpoint (anonymous, fulcio pull) ---
+token present: True
+
+--- registry bearer token payload (UserID/Scope only; token value redacted) ---
+  [aiopslab/fulcio] -> UserID=11 Scope=all
+  [aiopslab/portal] -> UserID=11 Scope=all
+  [aiopslab/otus-diplom-portal] -> UserID=11 Scope=all
+
+--- tags/list (pull) per repo (bearer-authenticated) ---
+  aiopslab/fulcio -> HTTP 404 {"errors":[{"code":"NAME_UNKNOWN","message":""}]}
+  aiopslab/portal -> HTTP 404 {"errors":[{"code":"NAME_UNKNOWN","message":""}]}
+  aiopslab/otus-diplom-portal -> HTTP 404 {"errors":[{"code":"NAME_UNKNOWN","message":""}]}
+
+--- manifest probes (v1.10.2 / latest) ---
+  aiopslab/fulcio:v1.10.2 -> HTTP 404 {"errors":[{"code":"MANIFEST_UNKNOWN","message":""}]}
+  aiopslab/fulcio:latest -> HTTP 404 {"errors":[{"code":"MANIFEST_UNKNOWN","message":""}]}
+  aiopslab/portal:v1.10.2 -> HTTP 404 {"errors":[{"code":"MANIFEST_UNKNOWN","message":""}]}
+  aiopslab/portal:latest -> HTTP 404 {"errors":[{"code":"MANIFEST_UNKNOWN","message":""}]}
+  aiopslab/otus-diplom-portal:v1.10.2 -> HTTP 404 {"errors":[{"code":"MANIFEST_UNKNOWN","message":""}]}
+  aiopslab/otus-diplom-portal:latest -> HTTP 404 {"errors":[{"code":"MANIFEST_UNKNOWN","message":""}]}
