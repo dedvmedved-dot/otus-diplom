@@ -1,0 +1,71 @@
+# 14 — Build/test transcript (P8C #234 — pin bump, fresh build)
+
+Role: engineer (Hermes). UTC runid: 20261130T002231Z.
+Base: main 03a2af14027019803374bc4ed885af0fac8f29ee.
+New source: 18d15a28ee3d9102e3611a6b540953059d2363d5 (PINNED_SOURCE_SHA for this run).
+Go toolchain: go1.27.4 linux/amd64 (archive sha256 7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840 VERIFIED).
+
+This is a FRESH build (not the #231 build 4c09d6b4 / binary 3a038704…). Pin changes vs #231:
+- go 1.27.3 -> 1.27.4 (stdlib GO-2026-6859/CVE-2026-97054 fix)
+- golang.org/x/net v0.49.0 -> v0.62.0
+- golang.org/x/text v0.33.0 -> v0.43.0
+- (transitive, minimal) x/sync v0.19.0->v0.24.0, x/sys v0.40.0->v0.49.0, x/term v0.39.0->v0.47.0
+- client-go UNCHANGED v0.36.2 (no mass update).
+
+## go mod verify
+all modules verified
+EXIT=0
+
+## go vet ./...
+(no output — clean)
+VET_EXIT=0
+
+## go test -count=1 ./...
+ok  github.com/dedvmedved-dot/otus-diplom/portal/cmd/portal        0.022s
+ok  github.com/dedvmedved-dot/otus-diplom/portal/internal/auth     0.008s
+ok  github.com/dedvmedved-dot/otus-diplom/portal/internal/collectors 3.640s
+?   github.com/dedvmedved-dot/otus-diplom/portal/internal/config   [no test files]
+ok  github.com/dedvmedved-dot/otus-diplom/portal/internal/httpapi  0.364s
+?   github.com/dedvmedved-dot/otus-diplom/portal/internal/model    [no test files]
+ok  github.com/dedvmedved-dot/otus-diplom/portal/internal/store    0.116s
+?   github.com/dedvmedved-dot/otus-diplom/portal/migrations        [no test files]
+ok  github.com/dedvmedved-dot/otus-diplom/portal/networkpolicy     0.104s
+?   github.com/dedvmedved-dot/otus-diplom/portal/web               [no test files]
+TEST_EXIT=0
+
+## go test -race -count=1 ./...
+ok  github.com/dedvmedved-dot/otus-diplom/portal/cmd/portal        1.099s
+ok  github.com/dedvmedved-dot/otus-diplom/portal/internal/auth     1.031s
+ok  github.com/dedvmedved-dot/otus-diplom/portal/internal/collectors 15.363s
+ok  github.com/dedvmedved-dot/otus-diplom/portal/internal/httpapi  3.047s
+ok  github.com/dedvmedved-dot/otus-diplom/portal/internal/store    1.102s
+ok  github.com/dedvmedved-dot/otus-diplom/portal/networkpolicy     1.705s
+RACE_EXIT=0
+
+## go build (reproducible)
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
+  -ldflags "-s -w -X main.sourceRevision=18d15a28ee3d9102e3611a6b540953059d2363d5 -X main.buildTime=1970-01-01T00:00:00Z" \
+  -o portal ./cmd/portal
+BUILD_EXIT=0
+
+## binary provenance
+sha256sum portal = 64d2d54a0640d2390dfb0f28f317345a2b010ce0f48d0a3464a2d0b754258766
+file portal     = ELF 64-bit LSB executable, x86-64, statically linked, stripped
+go version -m   = go1.27.4; dep golang.org/x/net v0.62.0; golang.org/x/text v0.43.0
+
+## OCI image — ACTUAL ROOTLESS builder (not "rootless-equivalent" on root sandbox)
+buildkitd v0.34.0 (f5b59a1f) running UNDER rootlesskit v2.3.1 as NON-ROOT user `sk`
+(uid 1000, subuid 100000:65536, userns + slirp4netns + newuidmap/newgidmap). Proven:
+  ps: rootlesskit + buildkitd owned by `sk` (not root).
+  buildkitd log: "auto snapshotter: using overlayfs" + oci worker (no-process-sandbox).
+  buildctl build --frontend=dockerfile.v0 --opt filename=Containerfile
+    --local context=/tmp/p8c234ctx --local dockerfile=/tmp/p8c234ctx
+    --output type=oci,name=git.aiopslab.online/aiopslab/otus-diplom-portal:candidate
+manifest digest  sha256:8c739562a2dd6417953d9d454f7a63be3737c705565e6372ec70c1d235d948d4
+config digest    sha256:3eebd7ee70eb3f0ce23937f82c65b4eb569c5254727b7271bb5b688336d18a9e
+image config     User=65532:65532, Entrypoint=/portal, ExposedPorts=8080,8081 (verified from OCI config blob)
+base             scratch -> base_digest = NOT_APPLICABLE_EMPTY_BASE
+
+## Tools (pinned, checksums verified this run)
+go go1.27.4.linux-amd64.tar.gz 7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840 OK
+syft 1.55.0 / trivy 0.76.0 / buildctl+buildkitd v0.34.0 f5b59a1f / rootlesskit v2.3.1 / runc v1.2.6

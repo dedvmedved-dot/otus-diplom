@@ -1,0 +1,734 @@
+{
+  "SchemaVersion": 2,
+  "Trivy": {
+    "Version": "0.76.0"
+  },
+  "ReportID": "01a229e0-638a-71ab-abfd-06975194c5a3",
+  "CreatedAt": "2026-11-30T00:35:01.130113158Z",
+  "ArtifactName": "/root/otus-234/evidence/P8/20261130T002231Z-task-p8c-r1-portal-mvp-pins/16-sbom.spdx.json",
+  "ArtifactType": "spdx",
+  "Results": [
+    {
+      "Target": "",
+      "Class": "lang-pkgs",
+      "Type": "gobinary",
+      "Packages": [
+        {
+          "ID": "github.com/davecgh/go-spew@v1.1.2-0.20180830191138-d8f796af33cc",
+          "Name": "github.com/davecgh/go-spew",
+          "Identifier": {
+            "PURL": "pkg:golang/github.com/davecgh/go-spew@v1.1.2-0.20180830191138-d8f796af33cc",
+            "UID": "e69f65432504d53a"
+          },
+          "Version": "v1.1.2-0.20180830191138-d8f796af33cc",
+          "Licenses": [
+            "NOASSERTION"
+          ],
+          "DependsOn": [
+            "github.com/dedvmedved-dot/otus-diplom/portal@v0.0.0-20261130002024-18d15a28ee3d"
+          ],
+          "Digest": "sha256:53da8f488d8f216492d55c285d04fd0375b2f4c3375a0bea4b11567a7a8976e3"
+        },
+        {
+          "ID": "github.com/dedvmedved-dot/otus-diplom/portal@v0.0.0-20261130002024-18d15a28ee3d",
+          "Name": "github.com/dedvmedved-dot/otus-diplom/portal",
+          "Identifier": {
+            "PURL": "pkg:golang/github.com/dedvmedved-dot/otus-diplom/portal@v0.0.0-20261130002024-18d15a28ee3d",
+            "UID": "9df805064bd726f7"
+          },
+          "Version": "v0.0.0-20261130002024-18d15a28ee3d",
+          "Licenses": [
+            "NOASSERTION"
+          ]
+        },
+        {
+          "ID": "github.com/emicklei/go-restful/v3@v3.13.0",
+          "Name": "github.com/emicklei/go-restful/v3",
+          "Identifier": {
+            "PURL": "pkg:golang/github.com/emicklei/go-restful/v3@v3.13.0",
+            "UID": "f35b20fdb1cdc6b2"
+          },
+          "Version": "v3.13.0",
+          "Licenses": [
+            "NOASSERTION"
+          ],
+          "DependsOn": [
+            "github.com/dedvmedved-dot/otus-diplom/portal@v0.0.0-20261130002024-18d15a28ee3d"
+          ],
+          "Digest": "sha256:0b8065db10e776953a9c9e1b7358d777eb939983d5530903e9b158fe84f209eb"
+        },
+        {
+          "ID": "github.com/fxamacker/cbor/v2@v2.9.0",
+          "Name": "github.com/fxamacker/cbor/v2",
+          "Identifier": {
+            "PURL": "pkg:golang/github.com/fxamacker/cbor/v2@v2.9.0",
+            "UID": "8189649ea76225a3"
+          },
+          "Version": "v2.9.0",
+          "Licenses": [
+            "NOASSERTION"
+          ],
+          "DependsOn": [
+            "github.com/dedvmedved-dot/otus-diplom/portal@v0.0.0-20261130002024-18d15a28ee3d"
+          ],
+          "Digest": "sha256:36928f9a30c18147c19aceadafa2599131ed7c519c30ab30dde19c983fec6a93"
+        },
+        {
+          "ID": "github.com/go-logr/logr@v1.4.3",
+          "Name": "github.com/go-logr/logr",
+          "Identifier": {
+            "PURL": "pkg:golang/github.com/go-logr/logr@v1.4.3",
+            "UID": "5c296d4ad092b0d8"
+          },
+          "Version": "v1.4.3",
+          "Licenses": [
+            "NOASSERTION"
+          ],
+          "DependsOn": [
+            "github.com/dedvmedved-dot/otus-diplom/portal@v0.0.0-20261130002024-18d15a28ee3d"
+          ],
+          "Digest": "sha256:0a39c3947abc8a47fa138f76aba78a6e818e0b44fc08368ebe41c2220f227442"
+        },
+        {
+          "ID": "github.com/go-openapi/jsonpointer@v0.21.0",
+          "Name": "github.com/go-openapi/jsonpointer",
+          "Identifier": {
+            "PURL": "pkg:golang/github.com/go-openapi/jsonpointer@v0.21.0",
+            "UID": "19bf7602176c49fc"
+          },
+          "Version": "v0.21.0",
+          "Licenses": [
+            "NOASSERTION"
+          ],
+          "DependsOn": [
+            "github.com/dedvmedved-dot/otus-diplom/portal@v0.0.0-20261130002024-18d15a28ee3d"
+          ],
+          "Digest": "sha256:62075589c480f6f1f94621ecf53656e68c9a7d764573afb655cd6baff3bda0d4"
+        },
+        {
+          "ID": "github.com/go-openapi/jsonreference@v0.20.2",
+          "Name": "github.com/go-openapi/jsonreference",
+          "Identifier": {
+            "PURL": "pkg:golang/github.com/go-openapi/jsonreference@v0.20.2",
+            "UID": "f60c1eb63bc25faa"
+          },
+          "Version": "v0.20.2",
+          "Licenses": [
+            "NOASSERTION"
+          ],
+          "DependsOn": [
+            "github.com/dedvmedved-dot/otus-diplom/portal@v0.0.0-20261130002024-18d15a28ee3d"
+          ],
+          "Digest": "sha256:dec56388aebafae5caffaa10f3181c44a705810e4a5dad8abe7251ba6a4c19b1"
+        },
+        {
+          "ID": "github.com/go-openapi/swag@v0.23.0",
+          "Name": "github.com/go-openapi/swag",
+          "Identifier": {
+            "PURL": "pkg:golang/github.com/go-openapi/swag@v0.23.0",
+            "UID": "39b7c1df8ddd524c"
+          },
+          "Version": "v0.23.0",
+          "Licenses": [
+            "NOASSERTION"
+          ],
+          "DependsOn": [
+            "github.com/dedvmedved-dot/otus-diplom/portal@v0.0.0-20261130002024-18d15a28ee3d"
+          ],
+          "Digest": "sha256:bec115243528da13c9dadbb4fd773ee27a1ac7211f7d7348b3770e50b67e1ab1"
+        },
+        {
+          "ID": "github.com/google/gnostic-models@v0.7.0",
+          "Name": "github.com/google/gnostic-models",
+          "Identifier": {
+            "PURL": "pkg:golang/github.com/google/gnostic-models@v0.7.0",
+            "UID": "bf99cf0449dcc8d"
+          },
+          "Version": "v0.7.0",
+          "Licenses": [
+            "NOASSERTION"
+          ],
+          "DependsOn": [
+            "github.com/dedvmedved-dot/otus-diplom/portal@v0.0.0-20261130002024-18d15a28ee3d"
+          ],
+          "Digest": "sha256:ab04eda20075e4c7170da36a4d97733c9447bda54994097e1d54272e6244271a"
+        },
+        {
+          "ID": "github.com/google/uuid@v1.6.0",
+          "Name": "github.com/google/uuid",
+          "Identifier": {
+            "PURL": "pkg:golang/github.com/google/uuid@v1.6.0",
+            "UID": "35bd957ff2de22ba"
+          },
+          "Version": "v1.6.0",
+          "Licenses": [
+            "NOASSERTION"
+          ],
+          "DependsOn": [
+            "github.com/dedvmedved-dot/otus-diplom/portal@v0.0.0-20261130002024-18d15a28ee3d"
+          ],
+          "Digest": "sha256:348bda24330eb231c0f27d630212d2833ac0cf2d4782bfa136b6f9edefbde05d"
+        },
+        {
+          "ID": "github.com/jackc/pgpassfile@v1.0.0",
+          "Name": "github.com/jackc/pgpassfile",
+          "Identifier": {
+            "PURL": "pkg:golang/github.com/jackc/pgpassfile@v1.0.0",
+            "UID": "30df3a63b32a4f71"
+          },
+          "Version": "v1.0.0",
+          "Licenses": [
+            "NOASSERTION"
+          ],
+          "DependsOn": [
+            "github.com/dedvmedved-dot/otus-diplom/portal@v0.0.0-20261130002024-18d15a28ee3d"
+          ],
+          "Digest": "sha256:ffa1e6ab2d774acdb30aaeb655d346f2d335c1c867f338d218e049ea2729b083"
+        },
+        {
+          "ID": "github.com/jackc/pgservicefile@v0.0.0-20240606120523-5a60cdf6a761",
+          "Name": "github.com/jackc/pgservicefile",
+          "Identifier": {
+            "PURL": "pkg:golang/github.com/jackc/pgservicefile@v0.0.0-20240606120523-5a60cdf6a761",
+            "UID": "53b15fcdd1d57ac2"
+          },
+          "Version": "v0.0.0-20240606120523-5a60cdf6a761",
+          "Licenses": [
+            "NOASSERTION"
+          ],
+          "DependsOn": [
+            "github.com/dedvmedved-dot/otus-diplom/portal@v0.0.0-20261130002024-18d15a28ee3d"
+          ],
+          "Digest": "sha256:882127a287bb525c0e418a4a16105a6cf322e1a3407e83833c414d8809c2971a"
+        },
+        {
+          "ID": "github.com/jackc/pgx/v5@v5.11.0",
+          "Name": "github.com/jackc/pgx/v5",
+          "Identifier": {
+            "PURL": "pkg:golang/github.com/jackc/pgx/v5@v5.11.0",
+            "UID": "964eb9b4c4f9c7eb"
+          },
+          "Version": "v5.11.0",
+          "Licenses": [
+            "NOASSERTION"
+          ],
+          "DependsOn": [
+            "github.com/dedvmedved-dot/otus-diplom/portal@v0.0.0-20261130002024-18d15a28ee3d"
+          ],
+          "Digest": "sha256:233041b722bd007a9ff7c71cb561627d849c8b6860411fdc779eb0078a7ea208"
+        },
+        {
+          "ID": "github.com/jackc/puddle/v2@v2.2.2",
+          "Name": "github.com/jackc/puddle/v2",
+          "Identifier": {
+            "PURL": "pkg:golang/github.com/jackc/puddle/v2@v2.2.2",
+            "UID": "479fbfddcc63c234"
+          },
+          "Version": "v2.2.2",
+          "Licenses": [
+            "NOASSERTION"
+          ],
+          "DependsOn": [
+            "github.com/dedvmedved-dot/otus-diplom/portal@v0.0.0-20261130002024-18d15a28ee3d"
+          ],
+          "Digest": "sha256:3d1f27c3e13fd70d062ee4454a68a2a18e94a28329e8a26fd3feb59c1ee2707a"
+        },
+        {
+          "ID": "github.com/josharian/intern@v1.0.0",
+          "Name": "github.com/josharian/intern",
+          "Identifier": {
+            "PURL": "pkg:golang/github.com/josharian/intern@v1.0.0",
+            "UID": "c1ba2f257572c896"
+          },
+          "Version": "v1.0.0",
+          "Licenses": [
+            "NOASSERTION"
+          ],
+          "DependsOn": [
+            "github.com/dedvmedved-dot/otus-diplom/portal@v0.0.0-20261130002024-18d15a28ee3d"
+          ],
+          "Digest": "sha256:be54b8cf9e2849d8e6d1b823462808f86d47a45fad23ef6b1392cbcce83c1e66"
+        },
+        {
+          "ID": "github.com/json-iterator/go@v1.1.12",
+          "Name": "github.com/json-iterator/go",
+          "Identifier": {
+            "PURL": "pkg:golang/github.com/json-iterator/go@v1.1.12",
+            "UID": "fe292f71f887a1db"
+          },
+          "Version": "v1.1.12",
+          "Licenses": [
+            "NOASSERTION"
+          ],
+          "DependsOn": [
+            "github.com/dedvmedved-dot/otus-diplom/portal@v0.0.0-20261130002024-18d15a28ee3d"
+          ],
+          "Digest": "sha256:3d5f29788e1ad32b27733ae0f8bb71ca40fc2df298f4c2fabb68e7c5a127ae73"
+        },
+        {
+          "ID": "github.com/mailru/easyjson@v0.7.7",
+          "Name": "github.com/mailru/easyjson",
+          "Identifier": {
+            "PURL": "pkg:golang/github.com/mailru/easyjson@v0.7.7",
+            "UID": "1cca75992385a5a0"
+          },
+          "Version": "v0.7.7",
+          "Licenses": [
+            "NOASSERTION"
+          ],
+          "DependsOn": [
+            "github.com/dedvmedved-dot/otus-diplom/portal@v0.0.0-20261130002024-18d15a28ee3d"
+          ],
+          "Digest": "sha256:506600bcac5edec06c103ccef1979639294841f5859716f32d97bb87015446bd"
+        },
+        {
+          "ID": "github.com/modern-go/concurrent@v0.0.0-20180306012644-bacd9c7ef1dd",
+          "Name": "github.com/modern-go/concurrent",
+          "Identifier": {
+            "PURL": "pkg:golang/github.com/modern-go/concurrent@v0.0.0-20180306012644-bacd9c7ef1dd",
+            "UID": "cb3932dd58dfab8f"
+          },
+          "Version": "v0.0.0-20180306012644-bacd9c7ef1dd",
+          "Licenses": [
+            "NOASSERTION"
+          ],
+          "DependsOn": [
+            "github.com/dedvmedved-dot/otus-diplom/portal@v0.0.0-20261130002024-18d15a28ee3d"
+          ],
+          "Digest": "sha256:4d12da67d703ff0f0f561f779ec3d76b556b43a8e5c0be6837c975e1095c35f8"
+        },
+        {
+          "ID": "github.com/modern-go/reflect2@v1.0.3-0.20250322232337-35a7c28c31ee",
+          "Name": "github.com/modern-go/reflect2",
+          "Identifier": {
+            "PURL": "pkg:golang/github.com/modern-go/reflect2@v1.0.3-0.20250322232337-35a7c28c31ee",
+            "UID": "f9c85cd330522341"
+          },
+          "Version": "v1.0.3-0.20250322232337-35a7c28c31ee",
+          "Licenses": [
+            "NOASSERTION"
+          ],
+          "DependsOn": [
+            "github.com/dedvmedved-dot/otus-diplom/portal@v0.0.0-20261130002024-18d15a28ee3d"
+          ],
+          "Digest": "sha256:5b9b74d24a6015d2627c7e010ec4e513cf5997ddc5125a3169665f19c89f82af"
+        },
+        {
+          "ID": "github.com/munnerz/goautoneg@v0.0.0-20191010083416-a7dc8b61c822",
+          "Name": "github.com/munnerz/goautoneg",
+          "Identifier": {
+            "PURL": "pkg:golang/github.com/munnerz/goautoneg@v0.0.0-20191010083416-a7dc8b61c822",
+            "UID": "a5e029b6556dc1b6"
+          },
+          "Version": "v0.0.0-20191010083416-a7dc8b61c822",
+          "Licenses": [
+            "NOASSERTION"
+          ],
+          "DependsOn": [
+            "github.com/dedvmedved-dot/otus-diplom/portal@v0.0.0-20261130002024-18d15a28ee3d"
+          ],
+          "Digest": "sha256:0b7c3d3ea208d35fceab57359d4026f3c30e1dc402f65e6622548c02964cac70"
+        },
+        {
+          "ID": "github.com/x448/float16@v0.8.4",
+          "Name": "github.com/x448/float16",
+          "Identifier": {
+            "PURL": "pkg:golang/github.com/x448/float16@v0.8.4",
+            "UID": "844ebff2c5469905"
+          },
+          "Version": "v0.8.4",
+          "Licenses": [
+            "NOASSERTION"
+          ],
+          "DependsOn": [
+            "github.com/dedvmedved-dot/otus-diplom/portal@v0.0.0-20261130002024-18d15a28ee3d"
+          ],
+          "Digest": "sha256:a8bc08d48ef4f8d8d1154477cecd493d40a06825d2877496eb6b80293d664813"
+        },
+        {
+          "ID": "go.yaml.in/yaml/v2@v2.4.3",
+          "Name": "go.yaml.in/yaml/v2",
+          "Identifier": {
+            "PURL": "pkg:golang/go.yaml.in/yaml/v2@v2.4.3",
+            "UID": "5e014793891b0575"
+          },
+          "Version": "v2.4.3",
+          "Licenses": [
+            "NOASSERTION"
+          ],
+          "DependsOn": [
+            "github.com/dedvmedved-dot/otus-diplom/portal@v0.0.0-20261130002024-18d15a28ee3d"
+          ],
+          "Digest": "sha256:ea0bce4a34284c1defb7597e094fad4b28bf1ce8df3a344b2786306191b044ed"
+        },
+        {
+          "ID": "go.yaml.in/yaml/v3@v3.0.4",
+          "Name": "go.yaml.in/yaml/v3",
+          "Identifier": {
+            "PURL": "pkg:golang/go.yaml.in/yaml/v3@v3.0.4",
+            "UID": "4a49eee71bae290c"
+          },
+          "Version": "v3.0.4",
+          "Licenses": [
+            "NOASSERTION"
+          ],
+          "DependsOn": [
+            "github.com/dedvmedved-dot/otus-diplom/portal@v0.0.0-20261130002024-18d15a28ee3d"
+          ],
+          "Digest": "sha256:b5fab7da27b626fd94c5715d2c9761de35ee3b35a22f57e8d1bbbf15bb8aa5b7"
+        },
+        {
+          "ID": "golang.org/x/net@v0.62.0",
+          "Name": "golang.org/x/net",
+          "Identifier": {
+            "PURL": "pkg:golang/golang.org/x/net@v0.62.0",
+            "UID": "3ccc660e4ef52fe1"
+          },
+          "Version": "v0.62.0",
+          "Licenses": [
+            "NOASSERTION"
+          ],
+          "DependsOn": [
+            "github.com/dedvmedved-dot/otus-diplom/portal@v0.0.0-20261130002024-18d15a28ee3d"
+          ],
+          "Digest": "sha256:d7c10b6a57cce7e5cd470cccda762a5ec650f41c92d6e863d8efd4efee63a916"
+        },
+        {
+          "ID": "golang.org/x/oauth2@v0.34.0",
+          "Name": "golang.org/x/oauth2",
+          "Identifier": {
+            "PURL": "pkg:golang/golang.org/x/oauth2@v0.34.0",
+            "UID": "f362eb6dfcee2d0b"
+          },
+          "Version": "v0.34.0",
+          "Licenses": [
+            "NOASSERTION"
+          ],
+          "DependsOn": [
+            "github.com/dedvmedved-dot/otus-diplom/portal@v0.0.0-20261130002024-18d15a28ee3d"
+          ],
+          "Digest": "sha256:86a2bfb7800a81ba9691d91c01e23c5cb99b2bee26e06e5879046b9a2a2d1a5c"
+        },
+        {
+          "ID": "golang.org/x/sync@v0.24.0",
+          "Name": "golang.org/x/sync",
+          "Identifier": {
+            "PURL": "pkg:golang/golang.org/x/sync@v0.24.0",
+            "UID": "8a2889efbbbaaca5"
+          },
+          "Version": "v0.24.0",
+          "Licenses": [
+            "NOASSERTION"
+          ],
+          "DependsOn": [
+            "github.com/dedvmedved-dot/otus-diplom/portal@v0.0.0-20261130002024-18d15a28ee3d"
+          ],
+          "Digest": "sha256:8aa883ac6a03832baf00aae12d0b61504cd4fd1dfbf0defc8176c18f179dee80"
+        },
+        {
+          "ID": "golang.org/x/sys@v0.49.0",
+          "Name": "golang.org/x/sys",
+          "Identifier": {
+            "PURL": "pkg:golang/golang.org/x/sys@v0.49.0",
+            "UID": "d60de1af9f122f77"
+          },
+          "Version": "v0.49.0",
+          "Licenses": [
+            "NOASSERTION"
+          ],
+          "DependsOn": [
+            "github.com/dedvmedved-dot/otus-diplom/portal@v0.0.0-20261130002024-18d15a28ee3d"
+          ],
+          "Digest": "sha256:5dbce481824776a87ff26d94bb45bf750bfc9e4b71c780451e9d4cd2044e4d70"
+        },
+        {
+          "ID": "golang.org/x/term@v0.47.0",
+          "Name": "golang.org/x/term",
+          "Identifier": {
+            "PURL": "pkg:golang/golang.org/x/term@v0.47.0",
+            "UID": "259da9e2e3ce3b50"
+          },
+          "Version": "v0.47.0",
+          "Licenses": [
+            "NOASSERTION"
+          ],
+          "DependsOn": [
+            "github.com/dedvmedved-dot/otus-diplom/portal@v0.0.0-20261130002024-18d15a28ee3d"
+          ],
+          "Digest": "sha256:729c8ec1092bd8dcf17b6a7a2a7ad31bb122db0b738ecb928e1a575dea59fc13"
+        },
+        {
+          "ID": "golang.org/x/text@v0.43.0",
+          "Name": "golang.org/x/text",
+          "Identifier": {
+            "PURL": "pkg:golang/golang.org/x/text@v0.43.0",
+            "UID": "cd5397524a433639"
+          },
+          "Version": "v0.43.0",
+          "Licenses": [
+            "NOASSERTION"
+          ],
+          "DependsOn": [
+            "github.com/dedvmedved-dot/otus-diplom/portal@v0.0.0-20261130002024-18d15a28ee3d"
+          ],
+          "Digest": "sha256:d508afae587002c9cc39caa039d97d9b2eecf4ec9997c3b9fd41944c9557a167"
+        },
+        {
+          "ID": "golang.org/x/time@v0.14.0",
+          "Name": "golang.org/x/time",
+          "Identifier": {
+            "PURL": "pkg:golang/golang.org/x/time@v0.14.0",
+            "UID": "dfadbad8b3cddca5"
+          },
+          "Version": "v0.14.0",
+          "Licenses": [
+            "NOASSERTION"
+          ],
+          "DependsOn": [
+            "github.com/dedvmedved-dot/otus-diplom/portal@v0.0.0-20261130002024-18d15a28ee3d"
+          ],
+          "Digest": "sha256:311c7851a2eb0e8b5429474222accf0b8f2dd58f6100d14a211a4dc7e4def0f2"
+        },
+        {
+          "ID": "google.golang.org/protobuf@v1.36.12-0.20260120151049-f2248ac996af",
+          "Name": "google.golang.org/protobuf",
+          "Identifier": {
+            "PURL": "pkg:golang/google.golang.org/protobuf@v1.36.12-0.20260120151049-f2248ac996af",
+            "UID": "4247278772b11d92"
+          },
+          "Version": "v1.36.12-0.20260120151049-f2248ac996af",
+          "Licenses": [
+            "NOASSERTION"
+          ],
+          "DependsOn": [
+            "github.com/dedvmedved-dot/otus-diplom/portal@v0.0.0-20261130002024-18d15a28ee3d"
+          ],
+          "Digest": "sha256:fb9fd2c371ac0cd9449aeed37e495628f750d189236b95449aada2f35efe8db2"
+        },
+        {
+          "ID": "gopkg.in/evanphx/json-patch.v4@v4.13.0",
+          "Name": "gopkg.in/evanphx/json-patch.v4",
+          "Identifier": {
+            "PURL": "pkg:golang/gopkg.in/evanphx/json-patch.v4@v4.13.0",
+            "UID": "59088952b726f5a8"
+          },
+          "Version": "v4.13.0",
+          "Licenses": [
+            "NOASSERTION"
+          ],
+          "DependsOn": [
+            "github.com/dedvmedved-dot/otus-diplom/portal@v0.0.0-20261130002024-18d15a28ee3d"
+          ],
+          "Digest": "sha256:7334f70a6a84690d5a6a73dce52765810aeb1086fcc3fc300af5969df11b633a"
+        },
+        {
+          "ID": "gopkg.in/inf.v0@v0.9.1",
+          "Name": "gopkg.in/inf.v0",
+          "Identifier": {
+            "PURL": "pkg:golang/gopkg.in/inf.v0@v0.9.1",
+            "UID": "c327af50ae3d221"
+          },
+          "Version": "v0.9.1",
+          "Licenses": [
+            "NOASSERTION"
+          ],
+          "DependsOn": [
+            "github.com/dedvmedved-dot/otus-diplom/portal@v0.0.0-20261130002024-18d15a28ee3d"
+          ],
+          "Digest": "sha256:ef73390a86728b764b30ec83950874df50b1e8df4d0c9d95bdf97be840c08037"
+        },
+        {
+          "ID": "gopkg.in/yaml.v3@v3.0.1",
+          "Name": "gopkg.in/yaml.v3",
+          "Identifier": {
+            "PURL": "pkg:golang/gopkg.in/yaml.v3@v3.0.1",
+            "UID": "13013b2fa0e8c812"
+          },
+          "Version": "v3.0.1",
+          "Licenses": [
+            "NOASSERTION"
+          ],
+          "DependsOn": [
+            "github.com/dedvmedved-dot/otus-diplom/portal@v0.0.0-20261130002024-18d15a28ee3d"
+          ],
+          "Digest": "sha256:7f1566fc6cc0cc45aa2c7baf72d23dd4a4bd8613669963a85aed174d8252ec20"
+        },
+        {
+          "ID": "k8s.io/api@v0.36.2",
+          "Name": "k8s.io/api",
+          "Identifier": {
+            "PURL": "pkg:golang/k8s.io/api@v0.36.2",
+            "UID": "418752ff2b003855"
+          },
+          "Version": "v0.36.2",
+          "Licenses": [
+            "NOASSERTION"
+          ],
+          "DependsOn": [
+            "github.com/dedvmedved-dot/otus-diplom/portal@v0.0.0-20261130002024-18d15a28ee3d"
+          ],
+          "Digest": "sha256:4c5e980cb23329f71c2bb72af58a537065fc4c9984907551bfbf03339d5f4586"
+        },
+        {
+          "ID": "k8s.io/apimachinery@v0.36.2",
+          "Name": "k8s.io/apimachinery",
+          "Identifier": {
+            "PURL": "pkg:golang/k8s.io/apimachinery@v0.36.2",
+            "UID": "f79e850a59c62b7a"
+          },
+          "Version": "v0.36.2",
+          "Licenses": [
+            "NOASSERTION"
+          ],
+          "DependsOn": [
+            "github.com/dedvmedved-dot/otus-diplom/portal@v0.0.0-20261130002024-18d15a28ee3d"
+          ],
+          "Digest": "sha256:d0f13f5bf58dcb5517eb534b6d76394cc6c9e94c0b2fa13a9403e462b285c5b4"
+        },
+        {
+          "ID": "k8s.io/client-go@v0.36.2",
+          "Name": "k8s.io/client-go",
+          "Identifier": {
+            "PURL": "pkg:golang/k8s.io/client-go@v0.36.2",
+            "UID": "e9388e2d22b0a581"
+          },
+          "Version": "v0.36.2",
+          "Licenses": [
+            "NOASSERTION"
+          ],
+          "DependsOn": [
+            "github.com/dedvmedved-dot/otus-diplom/portal@v0.0.0-20261130002024-18d15a28ee3d"
+          ],
+          "Digest": "sha256:6df83198529cf4282ab205f8c4a2c001d99342559e7bb39bfc79433ab2794c12"
+        },
+        {
+          "ID": "k8s.io/klog/v2@v2.140.0",
+          "Name": "k8s.io/klog/v2",
+          "Identifier": {
+            "PURL": "pkg:golang/k8s.io/klog/v2@v2.140.0",
+            "UID": "fff2af6876d59bb3"
+          },
+          "Version": "v2.140.0",
+          "Licenses": [
+            "NOASSERTION"
+          ],
+          "DependsOn": [
+            "github.com/dedvmedved-dot/otus-diplom/portal@v0.0.0-20261130002024-18d15a28ee3d"
+          ],
+          "Digest": "sha256:4dff89dc01fbc675336725555e14e01a110a9c5ab27b5e1a69d5afedbcd77737"
+        },
+        {
+          "ID": "k8s.io/kube-openapi@v0.0.0-20260317180543-43fb72c5454a",
+          "Name": "k8s.io/kube-openapi",
+          "Identifier": {
+            "PURL": "pkg:golang/k8s.io/kube-openapi@v0.0.0-20260317180543-43fb72c5454a",
+            "UID": "48ed10ea315b2136"
+          },
+          "Version": "v0.0.0-20260317180543-43fb72c5454a",
+          "Licenses": [
+            "NOASSERTION"
+          ],
+          "DependsOn": [
+            "github.com/dedvmedved-dot/otus-diplom/portal@v0.0.0-20261130002024-18d15a28ee3d"
+          ],
+          "Digest": "sha256:c4278e1003a81989768e72681e40b78646cf2607404c834f300c5aca75363af8"
+        },
+        {
+          "ID": "k8s.io/utils@v0.0.0-20260210185600-b8788abfbbc2",
+          "Name": "k8s.io/utils",
+          "Identifier": {
+            "PURL": "pkg:golang/k8s.io/utils@v0.0.0-20260210185600-b8788abfbbc2",
+            "UID": "33906a51fc623eb6"
+          },
+          "Version": "v0.0.0-20260210185600-b8788abfbbc2",
+          "Licenses": [
+            "NOASSERTION"
+          ],
+          "DependsOn": [
+            "github.com/dedvmedved-dot/otus-diplom/portal@v0.0.0-20261130002024-18d15a28ee3d"
+          ],
+          "Digest": "sha256:0196104897a6c90079791c6a70f932fbfec47418f4c62de0d19731c49eef6d65"
+        },
+        {
+          "ID": "sigs.k8s.io/json@v0.0.0-20250730193827-2d320260d730",
+          "Name": "sigs.k8s.io/json",
+          "Identifier": {
+            "PURL": "pkg:golang/sigs.k8s.io/json@v0.0.0-20250730193827-2d320260d730",
+            "UID": "b4386a97d521ef85"
+          },
+          "Version": "v0.0.0-20250730193827-2d320260d730",
+          "Licenses": [
+            "NOASSERTION"
+          ],
+          "DependsOn": [
+            "github.com/dedvmedved-dot/otus-diplom/portal@v0.0.0-20261130002024-18d15a28ee3d"
+          ],
+          "Digest": "sha256:229227ca4a53e9c788f90c4a05b11f95c4791173fbb14d64bce971c19879b718"
+        },
+        {
+          "ID": "sigs.k8s.io/randfill@v1.0.0",
+          "Name": "sigs.k8s.io/randfill",
+          "Identifier": {
+            "PURL": "pkg:golang/sigs.k8s.io/randfill@v1.0.0",
+            "UID": "27aebd8600399ec"
+          },
+          "Version": "v1.0.0",
+          "Licenses": [
+            "NOASSERTION"
+          ],
+          "DependsOn": [
+            "github.com/dedvmedved-dot/otus-diplom/portal@v0.0.0-20261130002024-18d15a28ee3d"
+          ],
+          "Digest": "sha256:25f8cc20b7d3f00e916dac1db0ad895c6051e404157ddfbd4dbceb967793cab5"
+        },
+        {
+          "ID": "sigs.k8s.io/structured-merge-diff/v6@v6.3.2",
+          "Name": "sigs.k8s.io/structured-merge-diff/v6",
+          "Identifier": {
+            "PURL": "pkg:golang/sigs.k8s.io/structured-merge-diff/v6@v6.3.2",
+            "UID": "23262f19fb3e1c05"
+          },
+          "Version": "v6.3.2",
+          "Licenses": [
+            "NOASSERTION"
+          ],
+          "DependsOn": [
+            "github.com/dedvmedved-dot/otus-diplom/portal@v0.0.0-20261130002024-18d15a28ee3d"
+          ],
+          "Digest": "sha256:930556331e724b50ab9c5580ff6407c91549f2333a74103cd2e2e69b4c09924f"
+        },
+        {
+          "ID": "sigs.k8s.io/yaml@v1.6.0",
+          "Name": "sigs.k8s.io/yaml",
+          "Identifier": {
+            "PURL": "pkg:golang/sigs.k8s.io/yaml@v1.6.0",
+            "UID": "86055732265a9e21"
+          },
+          "Version": "v1.6.0",
+          "Licenses": [
+            "NOASSERTION"
+          ],
+          "DependsOn": [
+            "github.com/dedvmedved-dot/otus-diplom/portal@v0.0.0-20261130002024-18d15a28ee3d"
+          ],
+          "Digest": "sha256:1bc7e46cc48016a8041608786f5c26b730e78a8c4509481366195b8f93fd418b"
+        },
+        {
+          "ID": "stdlib@v1.27.4",
+          "Name": "stdlib",
+          "Identifier": {
+            "PURL": "pkg:golang/stdlib@1.27.4",
+            "UID": "3eb70773bfffa8fa"
+          },
+          "Version": "1.27.4",
+          "Licenses": [
+            "BSD-3-Clause"
+          ],
+          "DependsOn": [
+            "github.com/dedvmedved-dot/otus-diplom/portal@v0.0.0-20261130002024-18d15a28ee3d"
+          ]
+        }
+      ]
+    }
+  ]
+}

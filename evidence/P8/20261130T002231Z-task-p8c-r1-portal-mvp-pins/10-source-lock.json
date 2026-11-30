@@ -1,0 +1,27 @@
+{
+  "candidate": "P8C #234 pin bump (fresh build, supersedes #231 build 4c09d6b4)",
+  "base_main_sha": "03a2af14027019803374bc4ed885af0fac8f29ee",
+  "pins": {
+    "source_sha": "18d15a28ee3d9102e3611a6b540953059d2363d5",
+    "source_tree_sha256": "542821c915665de068383fe1891fd1d0db69d0a3daeaf6550a4f37c34024e5df",
+    "go": "1.27.4",
+    "go_archive_sha256": "7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840",
+    "x_net": "v0.62.0",
+    "x_text": "v0.43.0",
+    "client_go": "v0.36.2 (UNCHANGED)"
+  },
+  "identity": {
+    "workflow_identity_san": "repo:aiopslab/otus-diplom:ref:refs/heads/main",
+    "oidc_audience": "sigstore",
+    "oidc_issuer": "https://git.aiopslab.online/api/actions",
+    "image": "git.aiopslab.online/aiopslab/otus-diplom-portal",
+    "registry": "git.aiopslab.online"
+  },
+  "admissibility": {
+    "keyless": "FAIL_CLOSED (SAN-issuance ARCHITECT_DECISION_REQUIRED #189; CT/SCT ARCHITECT_DECISION_REQUIRED #189)",
+    "release_key_alternative_8_11": "NOT AVAILABLE (only #221 test key, disqualified)",
+    "identity_not_changed": true,
+    "ct_not_disabled": true,
+    "test_key_221_not_used": true
+  }
+}

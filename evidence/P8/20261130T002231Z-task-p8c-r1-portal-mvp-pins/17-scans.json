@@ -1,0 +1,19 @@
+{
+  "task": "P8C #234",
+  "runid": "20261130T002231Z",
+  "scanners": {
+    "syft": "v1.55.0",
+    "trivy": "v0.76.0 (DB UpdatedAt 2026-11-29T19:07:16Z)",
+    "govulncheck": "v1.10.0 (go1.27.4, symbol-level)"
+  },
+  "trivy_image_scan": {
+    "target": "trivy sbom on 16-sbom.spdx.json (SPDX from OCI image) — 45 packages, stdlib v1.27.4, x/net v0.62.0, x/text v0.43.0",
+    "result": { "CRITICAL": 0, "HIGH": 0, "MEDIUM": 0, "LOW": 0, "UNKNOWN": 0 },
+    "secrets": 0
+  },
+  "govulncheck": {
+    "result": "No vulnerabilities found.",
+    "exit": 0
+  },
+  "security_gate": "CLEAN — 0 CRITICAL/HIGH; merged ID ledger (18-security-ledger.md) closes all 9 HIGH + 1 stdlib from #231 including CVE-2026-46600"
+}
