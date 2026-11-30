@@ -1,0 +1,30 @@
+{
+  "candidate": "unified-first-b (PR #167)",
+  "base_main_sha": "03a2af14027019803374bc4ed885af0fac8f29ee",
+  "pins": {
+    "source_sha": "4c09d6b4a85e2d021516244988f48b92eade7acf",
+    "source_tree_sha256": "e273368f01ef242d1fe267647d0c8c1c18f84cfc52e99f9d3974a51bccc13e01",
+    "tools_sha": "365464c39e9244414a01ce9dd8d1beefd6cadf46",
+    "workflow_blob_git": "100eca2bb34041064d2539e7c5eeeb2ee66840b0",
+    "workflow_sha256": "77451220f6f2e52d912f34e6598fab45631099decbcd22cb6852c61b4edbb9a4",
+    "policy_repository": "aiopslab/otus-diplom",
+    "policy_ref": "refs/heads/main"
+  },
+  "identity": {
+    "workflow_identity_san": "repo:aiopslab/otus-diplom:ref:refs/heads/main",
+    "oidc_audience": "sigstore",
+    "oidc_issuer": "https://git.aiopslab.online/api/actions",
+    "image": "git.aiopslab.online/aiopslab/otus-diplom-portal",
+    "registry": "git.aiopslab.online"
+  },
+  "public_pin_substitution_status": {
+    "forgejo_checkout_sha": "11bd71901bbe5b1630ceea73d27597364c9af683 (actions/checkout v4.2.2)",
+    "owner_supplied_placeholders": ["PRIVATE_FULCIO_URL", "PRIVATE_REKOR_URL", "PRIVATE_TRUST_ROOT_SHA256", "PRIVATE_SIGNING_CONFIG_SHA256"],
+    "note": "Placeholder substitution is a dispatch-time authorized-run action (per #226 §6.1), NOT performed unilaterally here. The stale workflow blob in main (tools 32a38ea / checkout 11d5960a) must be replaced by the corrected candidate template at dispatch."
+  },
+  "admissibility": {
+    "keyless": "FAIL_CLOSED (oidc_trust_confirmed=false; SAN-issuance ARCHITECT_DECISION_REQUIRED #189, CT/SCT ARCHITECT_DECISION_REQUIRED #189)",
+    "release_key_alternative_8_11": "NOT AVAILABLE (only #221 test key, explicitly disqualified)",
+    "registry_push_access": "AVAILABLE (engineer FORGEJO_TOKEN can push/pull to git.aiopslab.online; verified with a throwaway tag, then deleted)"
+  }
+}

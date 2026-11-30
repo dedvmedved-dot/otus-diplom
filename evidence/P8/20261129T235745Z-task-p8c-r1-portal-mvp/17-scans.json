@@ -1,0 +1,29 @@
+{
+  "scanners": {
+    "syft": "v1.55.0",
+    "trivy": "v0.76.0",
+    "govulncheck": "v1.10.0 (scanner_version v1.10.0, go1.27.3, symbol-level, db https://vuln.go.dev @ 2026-11-24T15:56:00Z)"
+  },
+  "trivy_image_scan": {
+    "target": "git.aiopslab.online/aiopslab/otus-diplom-portal (docker archive of built image, config sha256:2f478489...)",
+    "result": {
+      "CRITICAL": 0,
+      "HIGH": 9,
+      "MEDIUM": 9,
+      "LOW": 0,
+      "UNKNOWN": 1
+    },
+    "secrets": 0,
+    "note": "9 HIGH = golang.org/x/net v0.49.0 (7) + golang.org/x/text v0.33.0 (2), all pinned transitive deps of k8s.io/client-go v0.36.2. See 18-security-ledger.md."
+  },
+  "govulncheck_reachable": {
+    "result": "10 reachable vulnerabilities (symbol-level, with example call traces)",
+    "breakdown": {
+      "stdlib_net_http": 1,
+      "x_net": 7,
+      "x_text": 2
+    },
+    "note": "govulncheck confirms REACHABILITY (called), not merely 'imported'. Includes GO-2026-6859 (net/http go1.27.3 → go1.27.4, HTTP/1 MaxBytesReader header race). See 18-security-ledger.md."
+  },
+  "security_gate": "NOT CLEAN — 0 CRITICAL, but reachable unfixed HIGH in pinned deps + stdlib require Architect risk decision (Hermes does not self-accept)."
+}

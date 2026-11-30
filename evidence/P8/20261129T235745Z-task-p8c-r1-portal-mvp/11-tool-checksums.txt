@@ -1,0 +1,17 @@
+# 11 — Tool checksums (verified this run)
+
+Each tool archive/binary was downloaded from the official URL and its SHA256
+matched the pin in portal/versions.lock / pins.lock.json BEFORE use.
+
+go        go1.27.3.linux-amd64.tar.gz  65efbc80fdc1fa2cd2631cad5b481777a68e8725f34e89f50fc6ac714e379b40  OK
+go binary /usr/local/go/bin/go          5f5eb6d0b2fb6aa0bb5d5f8c5f1c944e0de955c925f0111af92a9d8f79680b5b  (matches verified archive)
+syft      syft_1.55.0_linux_amd64.tar.gz bb65249542db5fedeeb4d3f9b018b75e7264dbfbbb10486f044581a92f90490d  OK  (v1.55.0)
+trivy     trivy_0.76.0_Linux-64bit.tar.gz e24b1c51293c1b15e4ba8d45bbc7891ba053f90278ec2698f3562c993e145fe7  OK  (v0.76.0)
+buildkit  buildkit-v0.34.0.linux-amd64.tar.gz 14813b1fb2a40082114e6d386c6fc5e7dd5298176ce7ee1a18bc33e73e109ac3  OK  (v0.34.0 f5b59a1f)
+rootlesskit rootlesskit-x86_64.tar.gz  caafdce18e0959f078b4b478d4f352ebf3d556e373265fc7831f1a6d70219ee0  OK  (v2.3.1)
+runc      runc.amd64 (v1.2.6)             verified via official runc.sha256sum (buildkit oci-worker dependency; not a lock pin)
+
+cosign v3.1.3 — NOT invoked this run (signing blocked; see 19-provenance-and-image-signature.json).
+Note: buildkitd ran as root on the sandbox (sandbox is root-only; the Forgejo
+self-hosted runner runs rootless via rootlesskit). The IMAGE is scratch/non-root
+(USER 65532:65532), which is what "rootless/nonroot" governs for the artifact.

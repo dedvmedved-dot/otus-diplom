@@ -1,0 +1,32 @@
+{
+  "utc": "2026-11-29T23:59:00Z",
+  "gateway_class": {
+    "name": "eg",
+    "controller": "gateway.envoyproxy.io/gatewayclass-controller",
+    "accepted": true
+  },
+  "existing_gateways": [
+    {"namespace": "sigstore", "name": "sigstore-gateway", "class": "eg", "address": "172.30.140.110", "programmed": true}
+  ],
+  "existing_httproutes": [
+    {"namespace": "sigstore", "name": "fulcio", "hostnames": ["fulcio.demo-pak.test"]},
+    {"namespace": "sigstore", "name": "rekor", "hostnames": ["rekor.demo-pak.test"]},
+    {"namespace": "sigstore", "name": "trust", "hostnames": ["trust.demo-pak.test"]}
+  ],
+  "metallb": {
+    "ipaddresspool": "p6-ingress-pool (172.30.140.110-172.30.140.119)",
+    "l2advertisement": "p6-ingress-l2",
+    "current_allocations": ["172.30.140.110 → envoy-gateway-system/envoy-sigstore-sigstore-gateway-8eabca5e (LoadBalancer)"],
+    "available_for_portal": "172.30.140.111-119 (pool not exhausted; no pool expansion needed)"
+  },
+  "envoy_proxy": "none (controller uses default dataplane; portal Gateway must confirm supported EnvoyProxy config to pin the dataplane digest at deploy time)",
+  "network_policies": {
+    "portal_namespace": "NONE (no default-deny baseline — see 08-effective-network-policy.md)",
+    "envoy_gateway_system_namespace": "NONE",
+    "sigstore_namespace": ["sigstore-https-ingress"]
+  },
+  "existing_ingress_to_preserve": [
+    "sigstore Gateway/HTTPRoutes (fulcio/rekor/trust) — do NOT touch"
+  ],
+  "gateway_baseline_result": "PASS — GatewayClass eg Accepted; MetalLB pool available (.111–.119 free); dedicated portal-gateway is additive (separate Gateway/HTTPRoute)."
+}

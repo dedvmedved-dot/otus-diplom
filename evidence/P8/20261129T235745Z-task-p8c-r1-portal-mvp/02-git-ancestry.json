@@ -1,0 +1,36 @@
+{
+  "task": "P8C-R1 Portal MVP (#231, release order #227)",
+  "authoritative_remote_main_sha_start": "03a2af14027019803374bc4ed885af0fac8f29ee",
+  "local_main_matches_remote": true,
+  "work_branch": "engineer/231-p8c-r1-portal-mvp",
+  "release_order_doc_commit": "7ce66eba26a93381614c9332bda0b834c03004cf (P8C #227, child of 03a2af1, NOT merged into main)",
+  "pins_json_source": {
+    "issue": 228,
+    "commit": "787402167204ae821d30257890e19acc01ac4a2b",
+    "path": "evidence/P8/20261129T234000Z-p8c-226-unified-first-b-candidate/pins.json"
+  },
+  "candidate": {
+    "branch": "engineer/165-first-b-san-pin",
+    "head_sha": "eefe3c28323d4621a6ad273a622b07406596ff56",
+    "pr": 167,
+    "merge_base": "53dcd7fc91e53979df687f43578bd75e0ff9c9cc"
+  },
+  "pins": {
+    "source_sha": "4c09d6b4a85e2d021516244988f48b92eade7acf",
+    "tools_sha": "365464c39e9244414a01ce9dd8d1beefd6cadf46",
+    "source_tree_sha256": "e273368f01ef242d1fe267647d0c8c1c18f84cfc52e99f9d3974a51bccc13e01",
+    "workflow_blob_git": "100eca2bb34041064d2539e7c5eeeb2ee66840b0",
+    "workflow_sha256": "77451220f6f2e52d912f34e6598fab45631099decbcd22cb6852c61b4edbb9a4",
+    "policy_repository": "aiopslab/otus-diplom",
+    "policy_ref": "refs/heads/main"
+  },
+  "main_vs_source_sha_diff": {
+    "note": "source_sha 4c09d6b4 differs from main ONLY in portal/versions.lock image.registry (Forgejo vs GHCR). This task aligned main to the Forgejo registry per owner decision #227.",
+    "files_changed": ["portal/versions.lock"]
+  },
+  "observed_stale_workflow_in_main": {
+    "note": "main's .forgejo/workflows/p8c-portal-forgejo-release.yml still pins PINNED_TOOLS_SHA=32a38ea... (stale) and checkout ref 11d5960a... (stale). Candidate (tools_sha 365464c3) carries the corrected template; placeholder substitution is a dispatch-time action (per #226 §6.1).",
+    "correct_tools_sha": "365464c39e9244414a01ce9dd8d1beefd6cadf46",
+    "correct_checkout_sha": "11bd71901bbe5b1630ceea73d27597364c9af683"
+  }
+}

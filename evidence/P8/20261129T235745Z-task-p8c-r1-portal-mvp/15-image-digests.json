@@ -1,0 +1,24 @@
+{
+  "binary": {
+    "sha256": "3a038704e8b37bb9820a689225ab0de1d49f8a66524155dc9e79d6ae6858c7a1",
+    "file": "ELF 64-bit LSB executable, x86-64, statically linked, stripped",
+    "go_version": "go1.27.3",
+    "path": "github.com/dedvmedved-dot/otus-diplom/portal/cmd/portal"
+  },
+  "oci_image": {
+    "ref": "git.aiopslab.online/aiopslab/otus-diplom-portal",
+    "manifest_digest": "sha256:83f65aefccd9b6dbbbcef041ed819392e2633abdf6c4369b41229eeef4d36846",
+    "config_digest": "sha256:2f478489005179754445171e5d0afac2bd426ac6ac141c0b384be588dc175fe5",
+    "base": "scratch (base_digest = NOT_APPLICABLE_EMPTY_BASE)",
+    "user": "65532:65532 (non-root)",
+    "entrypoint": ["/portal"],
+    "exposed_ports": ["8080", "8081"],
+    "platform": "linux/amd64"
+  },
+  "registry_verification": {
+    "push": "AVAILABLE (verified with throwaway tag hermes-access-test, then deleted)",
+    "pull_back_by_digest": "VERIFIED — GET /v2/.../manifests/sha256:83f65aef... → HTTP 200, Docker-Content-Digest = sha256:83f65aef... (content-length 481)",
+    "registry_digest_matches_local": true
+  },
+  "lock_status": "portal/versions.lock image.digest remains NOT_VERIFIED (release/apply requires a verified SIGNED digest + both attestations; not produced — signing blocked)"
+}

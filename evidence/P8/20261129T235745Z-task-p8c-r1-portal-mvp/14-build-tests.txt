@@ -1,0 +1,54 @@
+P8C-R1 Portal MVP — local build/test transcript (isolated build host, root sandbox)
+UTC: 2026-11-29T23:52–23:54Z
+Source checkout: 4c09d6b4a85e2d021516244988f48b92eade7acf (PINNED_SOURCE_SHA)
+Tree SHA: d7eab34b2d2599310c47b40243ef952f376ed8a6
+Go toolchain: go1.27.3 linux/amd64 (archive sha256 65efbc80… VERIFIED; installed binary sha256 5f5eb6d0… matches archive)
+
+== go mod verify ==
+all modules verified
+EXIT=0
+
+== go vet ./... ==
+(no output — clean)
+VET_EXIT=0
+
+== go test -count=1 ./... ==
+ok  	github.com/dedvmedved-dot/otus-diplom/portal/cmd/portal	0.021s
+ok  	github.com/dedvmedved-dot/otus-diplom/portal/internal/auth	0.009s
+ok  	github.com/dedvmedved-dot/otus-diplom/portal/internal/collectors	3.672s
+?   	github.com/dedvmedved-dot/otus-diplom/portal/internal/config	[no test files]
+ok  	github.com/dedvmedved-dot/otus-diplom/portal/internal/httpapi	0.361s
+?   	github.com/dedvmedved-dot/otus-diplom/portal/internal/model	[no test files]
+ok  	github.com/dedvmedved-dot/otus-diplom/portal/internal/store	0.079s
+?   	github.com/dedvmedved-dot/otus-diplom/portal/migrations	[no test files]
+ok  	github.com/dedvmedved-dot/otus-diplom/portal/networkpolicy	0.097s
+?   	github.com/dedvmedved-dot/otus-diplom/portal/web	[no test files]
+TEST_EXIT=0
+
+== go test -race -count=1 ./... ==
+ok  	github.com/dedvmedved-dot/otus-diplom/portal/cmd/portal	1.094s
+ok  	github.com/dedvmedved-dot/otus-diplom/portal/internal/auth	1.027s
+ok  	github.com/dedvmedved-dot/otus-diplom/portal/internal/collectors	15.286s
+ok  	github.com/dedvmedved-dot/otus-diplom/portal/internal/httpapi	2.999s
+ok  	github.com/dedvmedved-dot/otus-diplom/portal/internal/store	1.280s
+ok  	github.com/dedvmedved-dot/otus-diplom/portal/networkpolicy	1.704s
+RACE_EXIT=0
+
+== go build (reproducible) ==
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
+  -ldflags "-s -w -X main.sourceRevision=4c09d6b4a85e2d021516244988f48b92eade7acf -X main.buildTime=1970-01-01T00:00:00Z" \
+  -o portal ./cmd/portal
+BUILD_EXIT=0
+
+== binary provenance ==
+sha256sum portal = 3a038704e8b37bb9820a689225ab0de1d49f8a66524155dc9e79d6ae6858c7a1
+file portal     = ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, stripped
+go version -m   = go1.27.3; path github.com/dedvmedved-dot/otus-diplom/portal/cmd/portal
+                  deps include pgx/v5 v5.11.0, k8s.io/* v0.36.2, x/net v0.49.0, x/text v0.33.0
+
+== OCI image (rootless-buildkit-equivalent; buildkitd v0.34.0 + runc v1.2.6, scratch/nonroot) ==
+Containerfile: FROM scratch; COPY portal /portal; USER 65532:65532; EXPOSE 8080 8081; ENTRYPOINT ["/portal"]
+manifest digest  sha256:83f65aefccd9b6dbbbcef041ed819392e2633abdf6c4369b41229eeef4d36846
+config digest    sha256:2f478489005179754445171e5d0afac2bd426ac6ac141c0b384be588dc175fe5
+image config     User=65532:65532, Entrypoint=/portal, ExposedPorts=8080,8081 (verified via trivy metadata)
+base             scratch → base_digest = NOT_APPLICABLE_EMPTY_BASE

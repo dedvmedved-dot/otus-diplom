@@ -1,0 +1,43 @@
+{
+  "utc": "2026-11-29T23:59:00Z",
+  "collector": "kubectl (read-only) via SSH root@192.168.194.38 (node-01), KUBECONFIG=/etc/kubernetes/admin.conf",
+  "kubernetes": {
+    "server_version": "v1.36.2",
+    "nodes": [
+      {"name": "node-01", "ready": true, "role": "control-plane", "cpu_allocatable": "48", "mem_allocatable": "263650148Ki", "ip": "172.30.140.101", "runtime": "containerd://2.3.3"},
+      {"name": "node-02", "ready": true, "role": "control-plane", "cpu_allocatable": "48", "mem_allocatable": "263650176Ki", "ip": "172.30.140.102", "runtime": "containerd://2.3.3"},
+      {"name": "node-03", "ready": true, "role": "control-plane", "cpu_allocatable": "48", "mem_allocatable": "263650176Ki", "ip": "172.30.140.103", "runtime": "containerd://2.3.3"}
+    ],
+    "nodes_ready": "3/3",
+    "pressure_or_degradation": "none observed"
+  },
+  "portal_db": {
+    "kind": "CNPG Cluster portal-db (namespace portal)",
+    "instances": "3/3 Ready",
+    "phase": "Cluster in healthy state",
+    "current_primary": "portal-db-2",
+    "postgres_image": "ghcr.io/cloudnative-pg/postgresql:17.10-system-trixie@sha256:ba9e496920d2baeffa6e383a72e66b90af336e2d67990a68e6216f34e25e4515",
+    "postgres_version": "17.10",
+    "server_ca_secret": "portal-db-ca",
+    "services": ["portal-db-r (ro)", "portal-db-ro", "portal-db-rw"]
+  },
+  "backups": {
+    "scheduled_backup": "portal-db-daily (schedule '0 0 2 * * *', method=plugin, prefer-standby=self)",
+    "object_store": "portal-db-backup",
+    "cnpg_backups_phase": "completed (daily, plugin)",
+    "last_backup_age": "21h",
+    "velero_bsl": "default, phase=Available, lastValidated=58s, default=true",
+    "velero_backups_restores": "none (no backup/restore initiated by P8C)"
+  },
+  "metrics_api": "available (metrics.k8s.io/v1beta1, nodes+pods)",
+  "cert_manager": {
+    "crds": "issuers.cert-manager.io + certificates.cert-manager.io present",
+    "existing_issuers": ["clusterissuer sigstore-tls-ca (Ready)", "issuer cnpg-system/selfsigned-issuer (Ready)"]
+  },
+  "capacity": {
+    "portal_request": "200m/256Mi, limit 1/512Mi",
+    "migration_request": "100m/128Mi",
+    "headroom": "ample (48 CPU / 263GB RAM per node, no eviction risk)"
+  },
+  "precheck_result": "PASS — baseline healthy; no drift; no unexpected P8C runtime state."
+}
