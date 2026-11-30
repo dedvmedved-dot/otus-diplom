@@ -30,7 +30,8 @@ deployment-конфигурации пакета sigstore.
    URI и НЕ расширяется (см. §43 «без конструирования URI»).
 3. `workflow` == `Workflow`, `workflow_ref` == `WorkflowRef` из конфига (точное
    равенство). Отсутствие/пустота/несовпадение → отказ. Это отклоняет ДРУГОЙ
-   workflow при тех же `iss/aud/sub/repo/ref`.
+   workflow при тех же `iss/aud/sub/repo/ref`, а также отдельное несовпадение
+   `workflow_ref` при правильном `workflow`.
 4. Значения берутся ТОЛЬКО из подписанного id_token; запрос/CSR/заголовки не
    влияют на SAN/sub/workflow/ref.
 
@@ -62,8 +63,13 @@ git apply /path/to/forgejo-subject-fulcio.patch
 # 3) собрать бинарь Fulcio
 go build -o fulcio .
 
-# 4) юнит + интеграционные тесты (реальный путь выдачи, одноразовые ключи)
-go test ./pkg/identity/forgejosubject/... ./pkg/server/ -run 'ForgejoSubject' -v
+# 4) юнит-тесты контракта БЕЗ фильтра (principal/issuer/Embed/Name) —
+#    фильтр '-run ForgejoSubject' здесь НЕ используется, иначе unit-тесты
+#    principal (TestPrincipalFromIDToken/TestName/TestEmbed) пропускаются
+go test ./pkg/identity/forgejosubject/... -v
+
+# 4a) целевые интеграционные server-тесты реального пути выдачи
+go test ./pkg/server/ -run 'TestForgejoSubject' -v
 
 # 5) изолированный стенд (отдельный процесс fulcio serve + одноразовые ключи)
 go build -o forgejo-stand ./hack/forgejo-stand
@@ -72,8 +78,13 @@ FULCIO_BIN=$PWD/fulcio STAND_OUT=/tmp/evidence ./forgejo-stand
 
 ## Результат
 
-Полный стенд: 10/10 PASS (положительная выдача + 8 негативных отказов +
-«тело запроса не подменяет claims»). Точный SAN выданного сертификата —
-OtherName `1.3.6.1.4.1.57264.1.7::repo:aiopslab/otus-diplom:ref:refs/heads/main`
-(проверено `openssl x509 -noout -text` и `cryptoutils.UnmarshalOtherNameSAN`).
+Стенд (`forgejo-stand`) гоняет положительную выдачу, 9 негативных отказов
+(включая отдельное несовпадение `workflow_ref` при правильном `workflow`) и
+кейс «тело запроса не подменяет claims». Для CSR-кейса стенд разбирает
+возвращённый leaf и требует ровно один OtherName SAN == закреплённому subject,
+без CN/DNS/URI. Отказ классифицируется по gRPC status-коду (InvalidArgument/
+Unauthenticated/PermissionDenied), а транспортный сбой (Unavailable/DeadlineExceeded
+и т.п.) НЕ засчитывается как отказ. При неуспехе дочерний `fulcio serve`
+завершается и одноразовые ключи удаляются до выхода.
+
 Свидетельства — `evidence/P8/<ts>-p8c-248-forgejo-subject-fulcio/`.

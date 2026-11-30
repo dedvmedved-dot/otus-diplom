@@ -1,0 +1,40 @@
+=== RUN   TestPrincipalFromIDToken
+=== RUN   TestPrincipalFromIDToken/missing_workflow_ref_claim_must_error
+=== RUN   TestPrincipalFromIDToken/wrong_workflow_ref_claim_must_error
+=== RUN   TestPrincipalFromIDToken/empty_workflow_ref_claim_must_error
+=== RUN   TestPrincipalFromIDToken/issuer_not_configured_must_error
+=== RUN   TestPrincipalFromIDToken/wrong_workflow_claim_must_error
+=== RUN   TestPrincipalFromIDToken/config_without_pinned_Workflow_must_error
+=== RUN   TestPrincipalFromIDToken/config_without_pinned_WorkflowRef_must_error
+=== RUN   TestPrincipalFromIDToken/valid_token_authenticates_with_exact_sub/workflow/workflow_ref
+=== RUN   TestPrincipalFromIDToken/wrong_sub_must_error
+=== RUN   TestPrincipalFromIDToken/sub_with_event_suffix_must_error
+=== RUN   TestPrincipalFromIDToken/config_without_pinned_Subject_must_error
+=== RUN   TestPrincipalFromIDToken/same_sub,_different_workflow_(other_workflow_ref)_must_error
+=== RUN   TestPrincipalFromIDToken/empty_workflow_claim_must_error
+=== RUN   TestPrincipalFromIDToken/missing_workflow_claim_must_error
+=== RUN   TestPrincipalFromIDToken/workflow_as_name_field_(no_extension)_must_error
+--- PASS: TestPrincipalFromIDToken (0.00s)
+    --- PASS: TestPrincipalFromIDToken/missing_workflow_ref_claim_must_error (0.00s)
+    --- PASS: TestPrincipalFromIDToken/wrong_workflow_ref_claim_must_error (0.00s)
+    --- PASS: TestPrincipalFromIDToken/empty_workflow_ref_claim_must_error (0.00s)
+    --- PASS: TestPrincipalFromIDToken/issuer_not_configured_must_error (0.00s)
+    --- PASS: TestPrincipalFromIDToken/wrong_workflow_claim_must_error (0.00s)
+    --- PASS: TestPrincipalFromIDToken/config_without_pinned_Workflow_must_error (0.00s)
+    --- PASS: TestPrincipalFromIDToken/config_without_pinned_WorkflowRef_must_error (0.00s)
+    --- PASS: TestPrincipalFromIDToken/valid_token_authenticates_with_exact_sub/workflow/workflow_ref (0.00s)
+    --- PASS: TestPrincipalFromIDToken/wrong_sub_must_error (0.00s)
+    --- PASS: TestPrincipalFromIDToken/sub_with_event_suffix_must_error (0.00s)
+    --- PASS: TestPrincipalFromIDToken/config_without_pinned_Subject_must_error (0.00s)
+    --- PASS: TestPrincipalFromIDToken/same_sub,_different_workflow_(other_workflow_ref)_must_error (0.00s)
+    --- PASS: TestPrincipalFromIDToken/empty_workflow_claim_must_error (0.00s)
+    --- PASS: TestPrincipalFromIDToken/missing_workflow_claim_must_error (0.00s)
+    --- PASS: TestPrincipalFromIDToken/workflow_as_name_field_(no_extension)_must_error (0.00s)
+=== RUN   TestName
+--- PASS: TestName (0.00s)
+=== RUN   TestEmbed
+--- PASS: TestEmbed (0.00s)
+=== RUN   TestEmbedEmptyIssuerFails
+--- PASS: TestEmbedEmptyIssuerFails (0.00s)
+PASS
+ok  	github.com/sigstore/fulcio/pkg/identity/forgejosubject	0.014s

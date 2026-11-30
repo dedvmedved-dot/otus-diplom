@@ -1,0 +1,16 @@
+=== RUN   TestClassifyRefusal
+=== RUN   TestClassifyRefusal/expected_refusal_InvalidArgument
+=== RUN   TestClassifyRefusal/expected_refusal_Unauthenticated
+=== RUN   TestClassifyRefusal/transport_Unavailable_is_NOT_a_refusal
+=== RUN   TestClassifyRefusal/transport_DeadlineExceeded_is_NOT_a_refusal
+=== RUN   TestClassifyRefusal/non-gRPC_error_is_NOT_a_refusal
+=== RUN   TestClassifyRefusal/nil_error_(unexpected_success)_is_NOT_a_refusal
+--- PASS: TestClassifyRefusal (0.00s)
+    --- PASS: TestClassifyRefusal/expected_refusal_InvalidArgument (0.00s)
+    --- PASS: TestClassifyRefusal/expected_refusal_Unauthenticated (0.00s)
+    --- PASS: TestClassifyRefusal/transport_Unavailable_is_NOT_a_refusal (0.00s)
+    --- PASS: TestClassifyRefusal/transport_DeadlineExceeded_is_NOT_a_refusal (0.00s)
+    --- PASS: TestClassifyRefusal/non-gRPC_error_is_NOT_a_refusal (0.00s)
+    --- PASS: TestClassifyRefusal/nil_error_(unexpected_success)_is_NOT_a_refusal (0.00s)
+PASS
+ok  	github.com/sigstore/fulcio/hack/forgejo-stand	0.008s

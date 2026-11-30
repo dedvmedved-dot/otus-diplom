@@ -1,0 +1,20 @@
+workdir: /tmp/forgejo-stand-1500505776
+one-time CA: root CN=forgejo-root-stand, intermediate CN=forgejo-intermediate-stand
+one-time OIDC issuer: http://127.0.0.1:36891
+fulcio pid=2493927 (grpc 127.0.0.1:18081), log=/tmp/forgejo-stand-1500505776/fulcio.log
+
+=== RESULTS ===
+  [FAIL] positive issuance SAN == repo:aiopslab/otus-diplom:ref:refs/heads/main — openssl failed: exec: "openssl": executable file not found in $PATH
+  [PASS] REFUSE wrong signature — expected refusal: code=InvalidArgument
+  [PASS] REFUSE wrong iss — expected refusal: code=InvalidArgument
+  [PASS] REFUSE wrong aud — expected refusal: code=InvalidArgument
+  [PASS] REFUSE wrong sub — expected refusal: code=InvalidArgument
+  [PASS] REFUSE missing workflow — expected refusal: code=InvalidArgument
+  [PASS] REFUSE wrong workflow — expected refusal: code=InvalidArgument
+  [PASS] REFUSE missing workflow_ref — expected refusal: code=InvalidArgument
+  [PASS] REFUSE wrong workflow_ref (correct workflow) — expected refusal: code=InvalidArgument
+  [PASS] REFUSE same sub, different workflow — expected refusal: code=InvalidArgument
+  [FAIL] body-override: CSR-leaf is single OtherName (no CN/DNS) — openssl failed on CSR leaf: exec: "openssl": executable file not found in $PATH
+===============
+SOME CHECKS FAILED
+evidence copied to /tmp/evidence-fail

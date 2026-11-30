@@ -1,0 +1,248 @@
+=== RUN   TestForgejoSubjectIssuancePositive
+    grpc_server_test.go:2662: Handling request for openid-configuration.
+    grpc_server_test.go:2675: Handling request for jwks.
+--- PASS: TestForgejoSubjectIssuancePositive (0.16s)
+=== RUN   TestForgejoSubjectIssuanceNegative
+    grpc_server_test.go:2662: Handling request for openid-configuration.
+=== RUN   TestForgejoSubjectIssuanceNegative/sub_with_event_suffix
+=== NAME  TestForgejoSubjectIssuanceNegative
+    grpc_server_test.go:2675: Handling request for jwks.
+2026-11-30T06:59:25.360Z	[33mWARN[0m	server/error.go:62	sub claim "repo:aiopslab/otus-diplom:ref:refs/heads/main:event" does not match pinned subject	{"code": "InvalidArgument", "clientMessage": "There was an error processing the identity token", "error": "sub claim \"repo:aiopslab/otus-diplom:ref:refs/heads/main:event\" does not match pinned subject"}
+github.com/sigstore/fulcio/pkg/server.handleFulcioGRPCError
+	/tmp/fulcio-verify2/pkg/server/error.go:62
+github.com/sigstore/fulcio/pkg/server.(*grpcaCAServer).CreateSigningCertificate
+	/tmp/fulcio-verify2/pkg/server/grpc_server.go:91
+github.com/sigstore/fulcio/pkg/generated/protobuf._CA_CreateSigningCertificate_Handler.func1
+	/tmp/fulcio-verify2/pkg/generated/protobuf/fulcio_grpc.pb.go:161
+github.com/sigstore/fulcio/pkg/server.passFulcioConfigThruContext.func1
+	/tmp/fulcio-verify2/pkg/server/grpc_server_test.go:89
+github.com/sigstore/fulcio/pkg/generated/protobuf._CA_CreateSigningCertificate_Handler
+	/tmp/fulcio-verify2/pkg/generated/protobuf/fulcio_grpc.pb.go:163
+google.golang.org/grpc.(*Server).wrapUnaryHandler.func1
+	/root/go/pkg/mod/google.golang.org/grpc@v1.85.0/server.go:1284
+google.golang.org/grpc.(*Server).processRPC
+	/root/go/pkg/mod/google.golang.org/grpc@v1.85.0/server.go:1450
+google.golang.org/grpc.(*Server).handleStream
+	/root/go/pkg/mod/google.golang.org/grpc@v1.85.0/server.go:1595
+google.golang.org/grpc.(*Server).serveStreams.func2.1
+	/root/go/pkg/mod/google.golang.org/grpc@v1.85.0/server.go:1096
+=== RUN   TestForgejoSubjectIssuanceNegative/missing_workflow
+2026-11-30T06:59:25.363Z	[33mWARN[0m	server/error.go:62	workflow claim missing or does not match the pinned workflow	{"code": "InvalidArgument", "clientMessage": "There was an error processing the identity token", "error": "workflow claim missing or does not match the pinned workflow"}
+github.com/sigstore/fulcio/pkg/server.handleFulcioGRPCError
+	/tmp/fulcio-verify2/pkg/server/error.go:62
+github.com/sigstore/fulcio/pkg/server.(*grpcaCAServer).CreateSigningCertificate
+	/tmp/fulcio-verify2/pkg/server/grpc_server.go:91
+github.com/sigstore/fulcio/pkg/generated/protobuf._CA_CreateSigningCertificate_Handler.func1
+	/tmp/fulcio-verify2/pkg/generated/protobuf/fulcio_grpc.pb.go:161
+github.com/sigstore/fulcio/pkg/server.passFulcioConfigThruContext.func1
+	/tmp/fulcio-verify2/pkg/server/grpc_server_test.go:89
+github.com/sigstore/fulcio/pkg/generated/protobuf._CA_CreateSigningCertificate_Handler
+	/tmp/fulcio-verify2/pkg/generated/protobuf/fulcio_grpc.pb.go:163
+google.golang.org/grpc.(*Server).wrapUnaryHandler.func1
+	/root/go/pkg/mod/google.golang.org/grpc@v1.85.0/server.go:1284
+google.golang.org/grpc.(*Server).processRPC
+	/root/go/pkg/mod/google.golang.org/grpc@v1.85.0/server.go:1450
+google.golang.org/grpc.(*Server).handleStream
+	/root/go/pkg/mod/google.golang.org/grpc@v1.85.0/server.go:1595
+google.golang.org/grpc.(*Server).serveStreams.func2.1
+	/root/go/pkg/mod/google.golang.org/grpc@v1.85.0/server.go:1096
+=== RUN   TestForgejoSubjectIssuanceNegative/wrong_workflow
+2026-11-30T06:59:25.365Z	[33mWARN[0m	server/error.go:62	workflow claim missing or does not match the pinned workflow	{"code": "InvalidArgument", "clientMessage": "There was an error processing the identity token", "error": "workflow claim missing or does not match the pinned workflow"}
+github.com/sigstore/fulcio/pkg/server.handleFulcioGRPCError
+	/tmp/fulcio-verify2/pkg/server/error.go:62
+github.com/sigstore/fulcio/pkg/server.(*grpcaCAServer).CreateSigningCertificate
+	/tmp/fulcio-verify2/pkg/server/grpc_server.go:91
+github.com/sigstore/fulcio/pkg/generated/protobuf._CA_CreateSigningCertificate_Handler.func1
+	/tmp/fulcio-verify2/pkg/generated/protobuf/fulcio_grpc.pb.go:161
+github.com/sigstore/fulcio/pkg/server.passFulcioConfigThruContext.func1
+	/tmp/fulcio-verify2/pkg/server/grpc_server_test.go:89
+github.com/sigstore/fulcio/pkg/generated/protobuf._CA_CreateSigningCertificate_Handler
+	/tmp/fulcio-verify2/pkg/generated/protobuf/fulcio_grpc.pb.go:163
+google.golang.org/grpc.(*Server).wrapUnaryHandler.func1
+	/root/go/pkg/mod/google.golang.org/grpc@v1.85.0/server.go:1284
+google.golang.org/grpc.(*Server).processRPC
+	/root/go/pkg/mod/google.golang.org/grpc@v1.85.0/server.go:1450
+google.golang.org/grpc.(*Server).handleStream
+	/root/go/pkg/mod/google.golang.org/grpc@v1.85.0/server.go:1595
+google.golang.org/grpc.(*Server).serveStreams.func2.1
+	/root/go/pkg/mod/google.golang.org/grpc@v1.85.0/server.go:1096
+=== RUN   TestForgejoSubjectIssuanceNegative/missing_workflow_ref
+2026-11-30T06:59:25.371Z	[33mWARN[0m	server/error.go:62	workflow_ref claim missing or does not match the pinned workflow_ref	{"code": "InvalidArgument", "clientMessage": "There was an error processing the identity token", "error": "workflow_ref claim missing or does not match the pinned workflow_ref"}
+github.com/sigstore/fulcio/pkg/server.handleFulcioGRPCError
+	/tmp/fulcio-verify2/pkg/server/error.go:62
+github.com/sigstore/fulcio/pkg/server.(*grpcaCAServer).CreateSigningCertificate
+	/tmp/fulcio-verify2/pkg/server/grpc_server.go:91
+github.com/sigstore/fulcio/pkg/generated/protobuf._CA_CreateSigningCertificate_Handler.func1
+	/tmp/fulcio-verify2/pkg/generated/protobuf/fulcio_grpc.pb.go:161
+github.com/sigstore/fulcio/pkg/server.passFulcioConfigThruContext.func1
+	/tmp/fulcio-verify2/pkg/server/grpc_server_test.go:89
+github.com/sigstore/fulcio/pkg/generated/protobuf._CA_CreateSigningCertificate_Handler
+	/tmp/fulcio-verify2/pkg/generated/protobuf/fulcio_grpc.pb.go:163
+google.golang.org/grpc.(*Server).wrapUnaryHandler.func1
+	/root/go/pkg/mod/google.golang.org/grpc@v1.85.0/server.go:1284
+google.golang.org/grpc.(*Server).processRPC
+	/root/go/pkg/mod/google.golang.org/grpc@v1.85.0/server.go:1450
+google.golang.org/grpc.(*Server).handleStream
+	/root/go/pkg/mod/google.golang.org/grpc@v1.85.0/server.go:1595
+google.golang.org/grpc.(*Server).serveStreams.func2.1
+	/root/go/pkg/mod/google.golang.org/grpc@v1.85.0/server.go:1096
+=== RUN   TestForgejoSubjectIssuanceNegative/wrong_iss
+2026-11-30T06:59:25.372Z	[33mWARN[0m	server/error.go:62	failed to match issuer URL https://evil.example.com/api/actions from token with any configured providers	{"code": "InvalidArgument", "clientMessage": "There was an error processing the identity token", "error": "failed to match issuer URL https://evil.example.com/api/actions from token with any configured providers"}
+github.com/sigstore/fulcio/pkg/server.handleFulcioGRPCError
+	/tmp/fulcio-verify2/pkg/server/error.go:62
+github.com/sigstore/fulcio/pkg/server.(*grpcaCAServer).CreateSigningCertificate
+	/tmp/fulcio-verify2/pkg/server/grpc_server.go:91
+github.com/sigstore/fulcio/pkg/generated/protobuf._CA_CreateSigningCertificate_Handler.func1
+	/tmp/fulcio-verify2/pkg/generated/protobuf/fulcio_grpc.pb.go:161
+github.com/sigstore/fulcio/pkg/server.passFulcioConfigThruContext.func1
+	/tmp/fulcio-verify2/pkg/server/grpc_server_test.go:89
+github.com/sigstore/fulcio/pkg/generated/protobuf._CA_CreateSigningCertificate_Handler
+	/tmp/fulcio-verify2/pkg/generated/protobuf/fulcio_grpc.pb.go:163
+google.golang.org/grpc.(*Server).wrapUnaryHandler.func1
+	/root/go/pkg/mod/google.golang.org/grpc@v1.85.0/server.go:1284
+google.golang.org/grpc.(*Server).processRPC
+	/root/go/pkg/mod/google.golang.org/grpc@v1.85.0/server.go:1450
+google.golang.org/grpc.(*Server).handleStream
+	/root/go/pkg/mod/google.golang.org/grpc@v1.85.0/server.go:1595
+google.golang.org/grpc.(*Server).serveStreams.func2.1
+	/root/go/pkg/mod/google.golang.org/grpc@v1.85.0/server.go:1096
+=== RUN   TestForgejoSubjectIssuanceNegative/wrong_workflow_ref
+2026-11-30T06:59:25.375Z	[33mWARN[0m	server/error.go:62	workflow_ref claim missing or does not match the pinned workflow_ref	{"code": "InvalidArgument", "clientMessage": "There was an error processing the identity token", "error": "workflow_ref claim missing or does not match the pinned workflow_ref"}
+github.com/sigstore/fulcio/pkg/server.handleFulcioGRPCError
+	/tmp/fulcio-verify2/pkg/server/error.go:62
+github.com/sigstore/fulcio/pkg/server.(*grpcaCAServer).CreateSigningCertificate
+	/tmp/fulcio-verify2/pkg/server/grpc_server.go:91
+github.com/sigstore/fulcio/pkg/generated/protobuf._CA_CreateSigningCertificate_Handler.func1
+	/tmp/fulcio-verify2/pkg/generated/protobuf/fulcio_grpc.pb.go:161
+github.com/sigstore/fulcio/pkg/server.passFulcioConfigThruContext.func1
+	/tmp/fulcio-verify2/pkg/server/grpc_server_test.go:89
+github.com/sigstore/fulcio/pkg/generated/protobuf._CA_CreateSigningCertificate_Handler
+	/tmp/fulcio-verify2/pkg/generated/protobuf/fulcio_grpc.pb.go:163
+google.golang.org/grpc.(*Server).wrapUnaryHandler.func1
+	/root/go/pkg/mod/google.golang.org/grpc@v1.85.0/server.go:1284
+google.golang.org/grpc.(*Server).processRPC
+	/root/go/pkg/mod/google.golang.org/grpc@v1.85.0/server.go:1450
+google.golang.org/grpc.(*Server).handleStream
+	/root/go/pkg/mod/google.golang.org/grpc@v1.85.0/server.go:1595
+google.golang.org/grpc.(*Server).serveStreams.func2.1
+	/root/go/pkg/mod/google.golang.org/grpc@v1.85.0/server.go:1096
+=== RUN   TestForgejoSubjectIssuanceNegative/same_sub,_DIFFERENT_workflow_(workflow_ref_discriminates)
+2026-11-30T06:59:25.377Z	[33mWARN[0m	server/error.go:62	workflow claim missing or does not match the pinned workflow	{"code": "InvalidArgument", "clientMessage": "There was an error processing the identity token", "error": "workflow claim missing or does not match the pinned workflow"}
+github.com/sigstore/fulcio/pkg/server.handleFulcioGRPCError
+	/tmp/fulcio-verify2/pkg/server/error.go:62
+github.com/sigstore/fulcio/pkg/server.(*grpcaCAServer).CreateSigningCertificate
+	/tmp/fulcio-verify2/pkg/server/grpc_server.go:91
+github.com/sigstore/fulcio/pkg/generated/protobuf._CA_CreateSigningCertificate_Handler.func1
+	/tmp/fulcio-verify2/pkg/generated/protobuf/fulcio_grpc.pb.go:161
+github.com/sigstore/fulcio/pkg/server.passFulcioConfigThruContext.func1
+	/tmp/fulcio-verify2/pkg/server/grpc_server_test.go:89
+github.com/sigstore/fulcio/pkg/generated/protobuf._CA_CreateSigningCertificate_Handler
+	/tmp/fulcio-verify2/pkg/generated/protobuf/fulcio_grpc.pb.go:163
+google.golang.org/grpc.(*Server).wrapUnaryHandler.func1
+	/root/go/pkg/mod/google.golang.org/grpc@v1.85.0/server.go:1284
+google.golang.org/grpc.(*Server).processRPC
+	/root/go/pkg/mod/google.golang.org/grpc@v1.85.0/server.go:1450
+google.golang.org/grpc.(*Server).handleStream
+	/root/go/pkg/mod/google.golang.org/grpc@v1.85.0/server.go:1595
+google.golang.org/grpc.(*Server).serveStreams.func2.1
+	/root/go/pkg/mod/google.golang.org/grpc@v1.85.0/server.go:1096
+=== RUN   TestForgejoSubjectIssuanceNegative/wrong_signature_(foreign_key)
+=== NAME  TestForgejoSubjectIssuanceNegative
+    grpc_server_test.go:2675: Handling request for jwks.
+2026-11-30T06:59:25.382Z	[33mWARN[0m	server/error.go:62	authorizing forgejo-subject issuer: failed to verify signature: failed to verify id token signature	{"code": "InvalidArgument", "clientMessage": "There was an error processing the identity token", "error": "authorizing forgejo-subject issuer: failed to verify signature: failed to verify id token signature"}
+github.com/sigstore/fulcio/pkg/server.handleFulcioGRPCError
+	/tmp/fulcio-verify2/pkg/server/error.go:62
+github.com/sigstore/fulcio/pkg/server.(*grpcaCAServer).CreateSigningCertificate
+	/tmp/fulcio-verify2/pkg/server/grpc_server.go:91
+github.com/sigstore/fulcio/pkg/generated/protobuf._CA_CreateSigningCertificate_Handler.func1
+	/tmp/fulcio-verify2/pkg/generated/protobuf/fulcio_grpc.pb.go:161
+github.com/sigstore/fulcio/pkg/server.passFulcioConfigThruContext.func1
+	/tmp/fulcio-verify2/pkg/server/grpc_server_test.go:89
+github.com/sigstore/fulcio/pkg/generated/protobuf._CA_CreateSigningCertificate_Handler
+	/tmp/fulcio-verify2/pkg/generated/protobuf/fulcio_grpc.pb.go:163
+google.golang.org/grpc.(*Server).wrapUnaryHandler.func1
+	/root/go/pkg/mod/google.golang.org/grpc@v1.85.0/server.go:1284
+google.golang.org/grpc.(*Server).processRPC
+	/root/go/pkg/mod/google.golang.org/grpc@v1.85.0/server.go:1450
+google.golang.org/grpc.(*Server).handleStream
+	/root/go/pkg/mod/google.golang.org/grpc@v1.85.0/server.go:1595
+google.golang.org/grpc.(*Server).serveStreams.func2.1
+	/root/go/pkg/mod/google.golang.org/grpc@v1.85.0/server.go:1096
+=== RUN   TestForgejoSubjectIssuanceNegative/wrong_aud
+2026-11-30T06:59:25.383Z	[33mWARN[0m	server/error.go:62	authorizing forgejo-subject issuer: oidc: expected audience "sigstore" got ["other-audience"]	{"code": "InvalidArgument", "clientMessage": "There was an error processing the identity token", "error": "authorizing forgejo-subject issuer: oidc: expected audience \"sigstore\" got [\"other-audience\"]"}
+github.com/sigstore/fulcio/pkg/server.handleFulcioGRPCError
+	/tmp/fulcio-verify2/pkg/server/error.go:62
+github.com/sigstore/fulcio/pkg/server.(*grpcaCAServer).CreateSigningCertificate
+	/tmp/fulcio-verify2/pkg/server/grpc_server.go:91
+github.com/sigstore/fulcio/pkg/generated/protobuf._CA_CreateSigningCertificate_Handler.func1
+	/tmp/fulcio-verify2/pkg/generated/protobuf/fulcio_grpc.pb.go:161
+github.com/sigstore/fulcio/pkg/server.passFulcioConfigThruContext.func1
+	/tmp/fulcio-verify2/pkg/server/grpc_server_test.go:89
+github.com/sigstore/fulcio/pkg/generated/protobuf._CA_CreateSigningCertificate_Handler
+	/tmp/fulcio-verify2/pkg/generated/protobuf/fulcio_grpc.pb.go:163
+google.golang.org/grpc.(*Server).wrapUnaryHandler.func1
+	/root/go/pkg/mod/google.golang.org/grpc@v1.85.0/server.go:1284
+google.golang.org/grpc.(*Server).processRPC
+	/root/go/pkg/mod/google.golang.org/grpc@v1.85.0/server.go:1450
+google.golang.org/grpc.(*Server).handleStream
+	/root/go/pkg/mod/google.golang.org/grpc@v1.85.0/server.go:1595
+google.golang.org/grpc.(*Server).serveStreams.func2.1
+	/root/go/pkg/mod/google.golang.org/grpc@v1.85.0/server.go:1096
+=== RUN   TestForgejoSubjectIssuanceNegative/wrong_sub_(other_repo)
+2026-11-30T06:59:25.385Z	[33mWARN[0m	server/error.go:62	sub claim "repo:aiopslab/other-repo:ref:refs/heads/main" does not match pinned subject	{"code": "InvalidArgument", "clientMessage": "There was an error processing the identity token", "error": "sub claim \"repo:aiopslab/other-repo:ref:refs/heads/main\" does not match pinned subject"}
+github.com/sigstore/fulcio/pkg/server.handleFulcioGRPCError
+	/tmp/fulcio-verify2/pkg/server/error.go:62
+github.com/sigstore/fulcio/pkg/server.(*grpcaCAServer).CreateSigningCertificate
+	/tmp/fulcio-verify2/pkg/server/grpc_server.go:91
+github.com/sigstore/fulcio/pkg/generated/protobuf._CA_CreateSigningCertificate_Handler.func1
+	/tmp/fulcio-verify2/pkg/generated/protobuf/fulcio_grpc.pb.go:161
+github.com/sigstore/fulcio/pkg/server.passFulcioConfigThruContext.func1
+	/tmp/fulcio-verify2/pkg/server/grpc_server_test.go:89
+github.com/sigstore/fulcio/pkg/generated/protobuf._CA_CreateSigningCertificate_Handler
+	/tmp/fulcio-verify2/pkg/generated/protobuf/fulcio_grpc.pb.go:163
+google.golang.org/grpc.(*Server).wrapUnaryHandler.func1
+	/root/go/pkg/mod/google.golang.org/grpc@v1.85.0/server.go:1284
+google.golang.org/grpc.(*Server).processRPC
+	/root/go/pkg/mod/google.golang.org/grpc@v1.85.0/server.go:1450
+google.golang.org/grpc.(*Server).handleStream
+	/root/go/pkg/mod/google.golang.org/grpc@v1.85.0/server.go:1595
+google.golang.org/grpc.(*Server).serveStreams.func2.1
+	/root/go/pkg/mod/google.golang.org/grpc@v1.85.0/server.go:1096
+=== RUN   TestForgejoSubjectIssuanceNegative/wrong_sub_(other_ref)
+2026-11-30T06:59:25.386Z	[33mWARN[0m	server/error.go:62	sub claim "repo:aiopslab/otus-diplom:ref:refs/heads/dev" does not match pinned subject	{"code": "InvalidArgument", "clientMessage": "There was an error processing the identity token", "error": "sub claim \"repo:aiopslab/otus-diplom:ref:refs/heads/dev\" does not match pinned subject"}
+github.com/sigstore/fulcio/pkg/server.handleFulcioGRPCError
+	/tmp/fulcio-verify2/pkg/server/error.go:62
+github.com/sigstore/fulcio/pkg/server.(*grpcaCAServer).CreateSigningCertificate
+	/tmp/fulcio-verify2/pkg/server/grpc_server.go:91
+github.com/sigstore/fulcio/pkg/generated/protobuf._CA_CreateSigningCertificate_Handler.func1
+	/tmp/fulcio-verify2/pkg/generated/protobuf/fulcio_grpc.pb.go:161
+github.com/sigstore/fulcio/pkg/server.passFulcioConfigThruContext.func1
+	/tmp/fulcio-verify2/pkg/server/grpc_server_test.go:89
+github.com/sigstore/fulcio/pkg/generated/protobuf._CA_CreateSigningCertificate_Handler
+	/tmp/fulcio-verify2/pkg/generated/protobuf/fulcio_grpc.pb.go:163
+google.golang.org/grpc.(*Server).wrapUnaryHandler.func1
+	/root/go/pkg/mod/google.golang.org/grpc@v1.85.0/server.go:1284
+google.golang.org/grpc.(*Server).processRPC
+	/root/go/pkg/mod/google.golang.org/grpc@v1.85.0/server.go:1450
+google.golang.org/grpc.(*Server).handleStream
+	/root/go/pkg/mod/google.golang.org/grpc@v1.85.0/server.go:1595
+google.golang.org/grpc.(*Server).serveStreams.func2.1
+	/root/go/pkg/mod/google.golang.org/grpc@v1.85.0/server.go:1096
+--- PASS: TestForgejoSubjectIssuanceNegative (0.14s)
+    --- PASS: TestForgejoSubjectIssuanceNegative/sub_with_event_suffix (0.01s)
+    --- PASS: TestForgejoSubjectIssuanceNegative/missing_workflow (0.00s)
+    --- PASS: TestForgejoSubjectIssuanceNegative/wrong_workflow (0.00s)
+    --- PASS: TestForgejoSubjectIssuanceNegative/missing_workflow_ref (0.01s)
+    --- PASS: TestForgejoSubjectIssuanceNegative/wrong_iss (0.00s)
+    --- PASS: TestForgejoSubjectIssuanceNegative/wrong_workflow_ref (0.00s)
+    --- PASS: TestForgejoSubjectIssuanceNegative/same_sub,_DIFFERENT_workflow_(workflow_ref_discriminates) (0.00s)
+    --- PASS: TestForgejoSubjectIssuanceNegative/wrong_signature_(foreign_key) (0.00s)
+    --- PASS: TestForgejoSubjectIssuanceNegative/wrong_aud (0.00s)
+    --- PASS: TestForgejoSubjectIssuanceNegative/wrong_sub_(other_repo) (0.00s)
+    --- PASS: TestForgejoSubjectIssuanceNegative/wrong_sub_(other_ref) (0.00s)
+=== RUN   TestForgejoSubjectBodyDoesNotOverrideClaims
+    grpc_server_test.go:2662: Handling request for openid-configuration.
+    grpc_server_test.go:2675: Handling request for jwks.
+--- PASS: TestForgejoSubjectBodyDoesNotOverrideClaims (0.11s)
+PASS
+ok  	github.com/sigstore/fulcio/pkg/server	0.440s
