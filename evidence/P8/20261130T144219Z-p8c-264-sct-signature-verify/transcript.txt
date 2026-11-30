@@ -1,0 +1,42 @@
+=== versions ===
+Python 3.12.3
+cryptography 41.0.7
+OpenSSL 3.0.13 30 Jan 2024 (Library: OpenSSL 3.0.13 30 Jan 2024)
+
+=== one-time fixtures (workdir /tmp/tmp.dpVCvO2AvL) ===
+log_id=3d9721f2d3431db8b1de2455391d31e6f9516dc5679d503b434548202835faad
+log_id=9eb2cc5dfce90a5022aabcd7d24ac724e6a19b0661d52b8a2f3794001b8c6aab
+log_id=3d9721f2d3431db8b1de2455391d31e6f9516dc5679d503b434548202835faad ts=1732900000 sct_bytes=118
+log_id=3d9721f2d3431db8b1de2455391d31e6f9516dc5679d503b434548202835faad ts=1732900000 sct_bytes=117
+
+=== per-case exit codes ===
+CASE valid-x509                     rc=0  STATUS=VALID DETAIL=log_id matches and ECDSA-SHA256 signature verified (ts=1732900000)
+CASE valid-precert                  rc=0  STATUS=VALID DETAIL=log_id matches and ECDSA-SHA256 signature verified (ts=1732900000)
+CASE wrong-key                      rc=2  STATUS=LOGID_MISMATCH DETAIL=SCT log_id 3d9721f2d3431db8b1de2455391d31e6f9516dc5679d503b434548202835faad != SHA256(supplied SPKI) 9eb2cc5dfce90a5022aabcd7d24ac724e6a19b0661d52b8a2f3794001b8c6aab
+CASE tampered-signature             rc=3  STATUS=SIGNATURE_INVALID DETAIL=ECDSA-SHA256 verification failed: InvalidSignature
+CASE forged-logid-wrong-sig         rc=3  STATUS=SIGNATURE_INVALID DETAIL=ECDSA-SHA256 verification failed: InvalidSignature
+CASE no-sct                         rc=1  STATUS=NO_SCT DETAIL=no --sct supplied; cert embedded SCT-list extension absent
+CASE malformed-sct                  rc=4  STATUS=MALFORMED DETAIL=SCT too short (10 bytes)
+CASE unsupported-algo               rc=5  STATUS=UNSUPPORTED DETAIL=unsupported hash/sig algorithm (5/3)
+
+=== independent openssl cross-check (public key only) ===
+[openssl] log_id  : openssl log_id=3d9721f2d3431db8b1de2455391d31e6f9516dc5679d503b434548202835faad  sct.log_id=3d9721f2d3431db8b1de2455391d31e6f9516dc5679d503b434548202835faad  match=True
+[openssl] signature: openssl dgst -verify: Verified OK (rc=0)
+OPENSSL_CROSSCHECK=PASS
+[openssl] log_id  : openssl log_id=3d9721f2d3431db8b1de2455391d31e6f9516dc5679d503b434548202835faad  sct.log_id=3d9721f2d3431db8b1de2455391d31e6f9516dc5679d503b434548202835faad  match=True
+[openssl] signature: openssl dgst -verify: Verified OK (rc=0)
+OPENSSL_CROSSCHECK=PASS
+
+=== unittest harness ===
+
+----------------------------------------------------------------------
+Ran 10 tests in 2.230s
+
+OK
+
+=== SHA-256 of committed files ===
+5a3db920f7d93862b6117ec70a8ec4a3c4470357fd3282fa0ba21795ad3d38c7  sct_rfc6962.py
+6fd02fbb7f80ccbd202be2f513aab9b8c0dca3b675bc26871d995e5029d10abe  sct_tool.py
+4dbad3b95edeb6f5434d3a9efd85abd70d0cf0dcec73ff20dfb948f23b39eb13  test_sct_verify.py
+27e29fa44a13f29c363fb04551651775e8188935fdfafd7414fca69801ff0a0e  crosscheck_openssl.py
+ae33f28761c56dc92e762a7a4a3368cbd8cd72d72104914157ba9e34037bb2cc  run.sh
