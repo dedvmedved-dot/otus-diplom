@@ -80,3 +80,5 @@ tmp/
 !*-secret-reference*.yaml
 # Evidence secret-scan REPORTS record a scan verdict, never secret values:
 !evidence/**/secret-check.txt
+# public trust anchors (certificates + public SPKI) MUST be tracked — canonical source
+!docs/architecture/trust-anchors/**/*.pem

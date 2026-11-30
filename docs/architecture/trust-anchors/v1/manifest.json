@@ -1,0 +1,34 @@
+{
+  "mediaType": "application/vnd.otus-diplom.sigstore-anchor-manifest+json;version=1",
+  "version": "v1",
+  "publishedAt": "2026-11-29T00:00:00Z",
+  "anchors": [
+    {
+      "role": "fulcio-root",
+      "name": "fulcio-root.pem",
+      "format": "x509-pem",
+      "sha256": "f38e7fe6c8e11b24300624ba9591a4c3a455bbf600ebf7ebb9f2f5144312068c",
+      "derSha256Fingerprint": "ddc5db37e14d5e68f117486211ca8a5337064489f361ff495fab8ac258371da9"
+    },
+    {
+      "role": "fulcio-intermediate",
+      "name": "fulcio-intermediate.pem",
+      "format": "x509-pem",
+      "sha256": "97ee4ce723b365edb9df6b236da481d8eff4e2ead33207d452d295e2330eb091",
+      "derSha256Fingerprint": "82ec9c20ba63190aaea044b66743fd26c23480bd84ff462623f61fd92f400b05"
+    },
+    {
+      "role": "rekor",
+      "name": "rekor.pem",
+      "format": "spki-pem",
+      "sha256": "e5b443f022fdb510593a0c18899c42077bee11f0d534170042d366e3d66ca39d",
+      "derSha256Fingerprint": "04b682aa0bc91d0fc32614b803f13aabc04fdac31840d39e664794f9b1979e10"
+    }
+  ],
+  "revoked": [],
+  "overlapWith": [],
+  "independentSource": {
+    "id": "docs/architecture/trust-anchors",
+    "version": "v1"
+  }
+}
