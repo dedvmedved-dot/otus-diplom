@@ -1,0 +1,28 @@
+# 17 — ad-hoc verification of the committed #324 scripts (not a project test suite: the repo has none)
+# $ bash evidence/.../scripts/verify_scripts.sh engineer/324-ct-san-evidence
+# date: 2026-12-01T10:05:53Z
+
+# HEAD 73994f66d6c2c037d4a9ba9e6c6f6474750a5d6a
+
+== 1. syntax ==
+PASS  7 shell scripts parse
+PASS  4 python scripts compile
+
+== 2. positive runs ==
+PASS  verifier 32/32 (exit 0)
+PASS  reverse-order rehearsal byte-exact (exit 0)
+PASS  apply+render (exit 0)
+PASS  42 render assertions
+PASS  every Secret payload redacted before commit
+PASS  content diff +43/-6
+PASS  divergence 5/15
+PASS  image drift flagged CRITICAL
+PASS  cert analysis: SAN exact, SCT absent
+
+== 3. negative controls (fail-closed guards) ==
+PASS  rehearsal aborts on broken patch (exit 1, no PASS)
+PASS  rehearsal rejects missing kit (exit 2)
+PASS  assert_render rejects the unpatched render (exit 1)
+
+AD-HOC VERIFY RESULT=PASS
+exit=0

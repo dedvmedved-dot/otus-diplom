@@ -29,6 +29,7 @@ Secret не читались (перечислялись только имена
 | `14-limited-ct-objects.yaml` | 8339 | `e0aedcfda6546c68f3331c89e46f0633707b66245a831417a4e403becfa58b7c` |
 | `15-limited-fulcio-patch.json` | 1032 | `3508b76628397fc1428d235d671f8edfe07f3593f3405c9bbe0ced084383a197` |
 | `16-clean-clone-reproduction.txt` | 1318 | `0e397fb93ce87b28140d913036144d82e00be594987df28824df0b6d12549d61` |
+| `17-scripts-adhoc-verification.txt` | 914 | `fe1818fb3561f9e4d6264e48287572618622ff7dd89f143b5e525fe14bb4c4bb` |
 | `scripts/analyse_certs.py` | 4164 | `3615ae4ddabd11a0082a5625439689284a0c07d76ec867fbdfa3ec2bee29a4fb` |
 | `scripts/apply_in_worktree.sh` | 5527 | `dcfba995820140e9a9d77f4dc77b7bfcd76b0ccda252c9b20429d2e51256aa1a` |
 | `scripts/assert_render.py` | 7602 | `09bc728ae9d57ee9a3feed3df0d85b791eb1df9e5a593dfc54133886cbf129d2` |
@@ -40,6 +41,7 @@ Secret не читались (перечислялись только имена
 | `scripts/live_snapshot2.sh` | 3169 | `f1473d82bba4cb0bffc4345535caef89976319896708d292b90245ade392c7ec` |
 | `scripts/redact_render.py` | 1281 | `df992e5c2cf0686274d3e6cb5d20a77c688b0bd8abfffe4b352a977026db5694` |
 | `scripts/rehearse_reverse.sh` | 2691 | `68e7add9100be7065a762a99acf062724c8e317581ea242602e1502a562f8469` |
+| `scripts/verify_scripts.sh` | 4710 | `f6cfac6a658cdb2d458a463de36d2008ae868a1ff37e0f5469ee7eafe20254f5` |
 
 ## Что чем воспроизводится
 
@@ -53,7 +55,8 @@ Secret не читались (перечислялись только имена
 | `11-cert-sct-san-analysis.txt` | `python3 scripts/analyse_certs.py` по стендовому leaf и опубликованным CA |
 | `13-render-vs-live-divergence.txt` | `python3 scripts/divergence.py 12-live-fulcio-deployment.json 03-render-after.yaml …` |
 | `14`, `15` | производные от `03-render-after.yaml` (объекты CT и JSON-patch Fulcio), **не применены** |
-| `16-clean-clone-reproduction.txt` | все три прогона в свежем клоне ветки: verifier 32/32, репетиция PASS, apply+render PASS 42/42 |
+| `16-clean-clone-reproduction.txt` | все три прогона в свежем клоне ветки |
+| `17-scripts-adhoc-verification.txt` | `bash scripts/verify_scripts.sh engineer/324-ct-san-evidence` — синтаксис, положительные прогоны и **негативные контроли** гейтов |
 
 Chart: `sigstore/scaffold` 0.6.125, tree-sha256 `032783af9ea0cd88997149a3281d7344a2bfda549d895e9211a3d2d2c0d3e2a0`.
 
