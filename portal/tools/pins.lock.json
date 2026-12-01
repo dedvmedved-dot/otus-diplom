@@ -2,7 +2,7 @@
   "generated_by": "P8C-R1-EXECUTABLE-RELEASE-AND-READINESS-R1",
   "source_sha": "TO_BE_RECORDED_AT_VERIFY",
   "binaries": [
-    {"id": "go", "version": "1.27.3", "url": "https://go.dev/dl/go1.27.3.linux-amd64.tar.gz", "sha256": "65efbc80fdc1fa2cd2631cad5b481777a68e8725f34e89f50fc6ac714e379b40"},
+    {"id": "go", "version": "1.27.4", "url": "https://go.dev/dl/go1.27.4.linux-amd64.tar.gz", "sha256": "7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840"},
     {"id": "buildkit", "version": "v0.34.0", "url": "https://github.com/moby/buildkit/releases/download/v0.34.0/buildkit-v0.34.0.linux-amd64.tar.gz", "sha256": "14813b1fb2a40082114e6d386c6fc5e7dd5298176ce7ee1a18bc33e73e109ac3"},
     {"id": "rootlesskit", "version": "v2.3.1", "url": "https://github.com/rootless-containers/rootlesskit/releases/download/v2.3.1/rootlesskit-x86_64.tar.gz", "sha256": "caafdce18e0959f078b4b478d4f352ebf3d556e373265fc7831f1a6d70219ee0"},
     {"id": "syft", "version": "v1.55.0", "url": "https://github.com/anchore/syft/releases/download/v1.55.0/syft_1.55.0_linux_amd64.tar.gz", "sha256": "bb65249542db5fedeeb4d3f9b018b75e7264dbfbbb10486f044581a92f90490d"},
