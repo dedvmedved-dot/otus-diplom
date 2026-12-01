@@ -1,0 +1,115 @@
+# P8C #327 targeted read-only GETs — 2026-12-01T10:28:06Z on node-01
+# kubectl: Client Version: v1.36.2
+
+##### A. CT log: get-roots over the apiserver proxy #####
+## kubectl --kubeconfig /etc/kubernetes/admin.conf get svc -n sigstore ctlog
+   Error from server (NotFound): services "ctlog" not found
+## kubectl --kubeconfig /etc/kubernetes/admin.conf get --raw /api/v1/namespaces/sigstore/services/ctlog:80/proxy/ct/v1/get-roots
+   Error from server (NotFound): services "ctlog" not found
+## kubectl --kubeconfig /etc/kubernetes/admin.conf get --raw /api/v1/namespaces/sigstore/services/ctlog:6962/proxy/ct/v1/get-roots
+   Error from server (NotFound): services "ctlog" not found
+## CT workload objects (any ctlog/ctfe/certificate-transparency object):
+   (no match)
+## INTERPRETATION: the CT Service does not exist, so there is no address to GET.
+##                This is NOT evidence that no Trillian tree exists (see F).
+
+##### B. Fulcio: /healthz and readiness #####
+## kubectl --kubeconfig /etc/kubernetes/admin.conf get --raw /api/v1/namespaces/sigstore/services/fulcio:http/proxy/healthz
+   {"status":"SERVING"}
+## kubectl --kubeconfig /etc/kubernetes/admin.conf get deploy -n sigstore fulcio (non-secret fields)
+   revision          : 2
+   image             : git.aiopslab.online/aiopslab/fulcio:v1.10.2@sha256:f268bfac475259d2fcfc120eca9b0c775522c139e39a623ba8eda1856bd45168
+   imagePullSecrets  : ['fulcio-registry-pull']
+   initContainers    : []
+   args              : ['serve', '--port=5555', '--grpc-port=5554', '--ca=fileca', '--fileca-key', '/var/run/fulcio-secrets/key.pem', '--fileca-cert', '/var/run/fulcio-secrets/cert.pem', '--fileca-key-passwd', '$(PASSWORD)', '--ct-log-url=', '--config-path=/etc/fulcio-config/config.json']
+   conditions        : [('Available', 'True'), ('Progressing', 'True')]
+   readyReplicas     : 1 / 1
+## pods -n sigstore (fulcio)
+   fulcio-557c596478-6bznp               1/1     Running   0          7h27m
+
+##### C. trust-anchors: published PUBLIC keys only (a ConfigMap, not a Secret) #####
+## kubectl --kubeconfig /etc/kubernetes/admin.conf get cm -n sigstore trust-anchors -o json | per-key size + sha256 + parse
+      107 bytes  7f81cd9e2c1f79e80e569735acd94837ae08c7f01c9540fc8ea8293b2b650c43  current.json
+      782 bytes  97ee4ce723b365edb9df6b236da481d8eff4e2ead33207d452d295e2330eb091  v1.fulcio-intermediate.pem
+      745 bytes  f38e7fe6c8e11b24300624ba9591a4c3a455bbf600ebf7ebb9f2f5144312068c  v1.fulcio-root.pem
+     1157 bytes  57ecb4c852ead3fb08f1247063cfebc24eab5e7419fd4f2ac9d2448f67cfec31  v1.manifest.json
+      178 bytes  e5b443f022fdb510593a0c18899c42077bee11f0d534170042d366e3d66ca39d  v1.rekor.pem
+## openssl x509 — v1.fulcio-root.pem (certificate)
+   subject=O=aiopslab, CN=otus-diplom private Sigstore Fulcio Root CA
+   issuer=O=aiopslab, CN=otus-diplom private Sigstore Fulcio Root CA
+   notBefore=Nov 29 21:56:53 2026 GMT
+   notAfter=Nov 26 21:56:53 2036 GMT
+   sha256 Fingerprint=DD:C5:DB:37:E1:4D:5E:68:F1:17:48:62:11:CA:8A:53:37:06:44:89:F3:61:FF:49:5F:AB:8A:C2:58:37:1D:A9
+## openssl x509 — v1.fulcio-intermediate.pem (certificate)
+   subject=O=aiopslab, CN=otus-diplom private Sigstore Fulcio Intermediate CA
+   issuer=O=aiopslab, CN=otus-diplom private Sigstore Fulcio Root CA
+   notBefore=Nov 29 22:07:34 2026 GMT
+   notAfter=Nov 28 22:07:34 2031 GMT
+   sha256 Fingerprint=82:EC:9C:20:BA:63:19:0A:AE:A0:44:B6:67:43:FD:26:C2:34:80:BD:84:FF:46:26:23:F6:1F:D9:2F:40:0B:05
+## openssl pkey — v1.rekor.pem (public key: SPKI, not a certificate)
+   sha256(SPKI DER) = 04b682aa0bc91d0fc32614b803f13aabc04fdac31840d39e664794f9b1979e10
+   Public-Key: (256 bit)
+   pub:
+## roles published in v1.manifest.json (public metadata)
+   version: v1  publishedAt: 2026-11-29T00:00:00Z
+   anchor fulcio-root fulcio-root.pem sha256=f38e7fe6c8e11b24300624ba9591a4c3a455bbf600ebf7ebb9f2f5144312068c
+   anchor fulcio-intermediate fulcio-intermediate.pem sha256=97ee4ce723b365edb9df6b236da481d8eff4e2ead33207d452d295e2330eb091
+   anchor rekor rekor.pem sha256=e5b443f022fdb510593a0c18899c42077bee11f0d534170042d366e3d66ca39d
+   roles: ['fulcio-intermediate', 'fulcio-root', 'rekor']
+   ctlog anchor published: False
+
+##### D. Portal: is there an application address to GET? #####
+## kubectl --kubeconfig /etc/kubernetes/admin.conf get all,cm -n portal -o name
+   pod/portal-db-1
+   pod/portal-db-2
+   pod/portal-db-3
+   service/portal-db-r
+   service/portal-db-ro
+   service/portal-db-rw
+   configmap/cnpg-default-monitoring
+   configmap/kube-root-ca.crt
+## kubectl --kubeconfig /etc/kubernetes/admin.conf get clusters.postgresql.cnpg.io -A
+   NAMESPACE   NAME        AGE   INSTANCES   READY   STATUS                     PRIMARY
+   portal      portal-db   42d   3           3       Cluster in healthy state   portal-db-2
+## kubectl --kubeconfig /etc/kubernetes/admin.conf get svc -n portal
+   NAME           TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)    AGE
+   portal-db-r    ClusterIP   10.108.123.23   <none>        5432/TCP   42d
+   portal-db-ro   ClusterIP   10.96.132.53    <none>        5432/TCP   42d
+   portal-db-rw   ClusterIP   10.97.204.143   <none>        5432/TCP   42d
+## kubectl --kubeconfig /etc/kubernetes/admin.conf get gateway,httproute -n portal
+## INTERPRETATION: the namespace carries the CNPG database only (portal-db).
+##                There is no Portal application Deployment/Service, so there is
+##                no address at which a Portal GET could be made, and no image
+##                digest to compare. This is a statement about the contour, not
+##                a failure of the GET.
+
+##### E. Secret NAMES in ns sigstore (payloads are never read) #####
+## kubectl --kubeconfig /etc/kubernetes/admin.conf get secret -n sigstore -o name
+   secret/fulcio-registry-pull
+   secret/fulcio-root-key
+   secret/fulcio-server-secret
+   secret/fulcio-tls
+   secret/rekor-signer
+   secret/rekor-tls
+   secret/trillian-mysql
+   secret/trust-tls
+## ctlog key secrets present?
+   ABSENT   secret/ctlog-secret
+   ABSENT   secret/ctlog-public-key
+
+##### F. Trillian: is there a CT tree? (what can and cannot be observed) #####
+## kubectl --kubeconfig /etc/kubernetes/admin.conf get deploy -n sigstore trillian-logserver trillian-logsigner trillian-mysql
+   NAME                 READY   UP-TO-DATE   AVAILABLE   AGE
+   trillian-logserver   1/1     1            1           36h
+   trillian-logsigner   1/1     1            1           36h
+   trillian-mysql       1/1     1            1           36h
+## kubectl --kubeconfig /etc/kubernetes/admin.conf get svc -n sigstore trillian-logserver
+      ports: [('8091-tcp', 8091, 8091), ('8090-tcp', 8090, 8090)]
+## Rekor tree (public log info):
+   {"inactiveShards":null,"rootHash":"f26b6114370aba8d009a890132ba682276d6a5d4a792056a62e9f2c1e794d1fd","signedTreeHead":"rekor-695fc7d78f-9l62p - 2285622714593126149\n1\n8mthFDcKuo0AmokBMrpoInbWpdSnkgVqYunyweeU0f0=\n\n— rekor-695fc7d78f-9l62p BLaCqjBFAiEA8423Kliq2BUBD47lo681iItQai2eb9SDkof+z40yGloCIAZzdNRHg6uR1GOzeYryS6WgRrUjizGNnYNMC19l6mQT\n","treeID":"2285622714593126149","treeSize":1}
+## Trillian ListTrees (admin gRPC): NO HTTP admin surface is exposed by the contour.
+## INTERPRETATION: the existence of a CT tree is UNOBSERVED from this position.
+##                A previous 'NotFound' from an admin endpoint is an absent
+##                endpoint, not an absent tree. Neither conclusion is drawn here.
+
+# end — 2026-12-01T10:28:10Z

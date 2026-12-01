@@ -1,0 +1,43 @@
+# P8C #327 — INDEX completeness of the #324 evidence package (the architect's finding)
+# 2026-12-01T10:36:36Z on 337424.fornex.cloud
+#
+# #326: 'на ebb4c12 размер и SHA-256 совпали у 36 из 37 записей: 11-stand-issued-leaf.pem
+#        не закоммичен'. Причина найдена: правило '*.pem' в .gitignore (строка 20)
+#        молча не пускало файл в git, хотя INDEX его перечисляет.
+# Fix: те же байты коммитятся, .gitignore получает УЗКОЕ исключение для одного этого
+#      пути (публичный листовой сертификат, PRIVATE KEY внутри отсутствует).
+#      Новый сертификат не выпускается: sha256 = значение, уже записанное в INDEX.md.
+
+## git больше не игнорирует файл (check-ignore -q: rc 1 = не игнорируется; status: ?? = untracked):
+$ git check-ignore -q …/11-stand-issued-leaf.pem ; echo rc
+rc=1
+$ git status --short …/11-stand-issued-leaf.pem
+?? evidence/P8/20261201T094338Z-324-ct-san-proof/11-stand-issued-leaf.pem
+
+## в файле нет ключевого материала (0 вхождений PRIVATE KEY):
+0
+
+## leaf certificate (публичный артефакт):
+-rw-r--r-- 1 root root 1119 Dec  1 10:23 evidence/P8/20261201T094338Z-324-ct-san-proof/11-stand-issued-leaf.pem
+04d960f0524cb3e2fab1d40bfd28822c85ba490cf897577aa8252e16aab9de3b  evidence/P8/20261201T094338Z-324-ct-san-proof/11-stand-issued-leaf.pem
+subject=
+issuer=CN = forgejo-intermediate-stand
+notBefore=Nov 30 05:13:32 2026 GMT
+notAfter=Nov 30 05:23:32 2026 GMT
+X509v3 Subject Alternative Name: critical
+    othername: 1.3.6.1.4.1.57264.1.7::repo:aiopslab/otus-diplom:ref:refs/heads/main
+
+## механическая проверка каждой записи (размер + sha256) и неучтённых файлов:
+# index under test: evidence/P8/20261201T094338Z-324-ct-san-proof/INDEX.md
+# listed entries  : 37
+PRESENT  37/37 entries byte-exact (size + sha256)
+UNLISTED none
+RESULT=PASS listed=37 present=37 missing_or_mismatch=0 unlisted=0
+EXIT=0
+
+## негативный контроль — та же проверка на копии без leaf:
+MISSING  11-stand-issued-leaf.pem
+PRESENT  36/37 entries byte-exact (size + sha256)
+UNLISTED none
+RESULT=FAIL listed=37 present=36 missing_or_mismatch=1 unlisted=0
+EXIT(expected 1)=1

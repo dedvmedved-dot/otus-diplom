@@ -1,0 +1,36 @@
+# P8C #327 — B. rollback: precondition on drift, restore from saved objects,
+# log key and Trillian tree preserved. Driven by the offline kubectl double
+# (fake_kubectl.py) against a JSON store seeded with the SAVED pre-state objects.
+# No cluster is touched.
+
+== B. rollback: precondition on drift, restore, key/tree preserved ==
+PASS  preflight on the saved pre-state -> PRE_STATE (rc 0)  [PREFLIGHT=PRE_STATE]
+PASS  preflight after the forward change -> FORWARD_STATE (rc 10)  [PREFLIGHT=FORWARD_STATE]
+PASS  rollback --dry-run performs no mutation (store byte-identical)  [rc=0]
+PASS  rollback --apply completes (rc 0)  [ROLLBACK=COMPLETE checks=10 failed=0]
+PASS  rollback transcript reports: ROLLBACK=COMPLETE
+PASS  rollback transcript reports: pod-template sha256 back to the pre-state
+PASS  rollback transcript reports: log key PRESERVED
+PASS  rollback transcript reports: initContainers gone
+PASS  rollback transcript reports: config.json back to the pre-state bytes
+PASS  deployment args restored from the saved pre-state object
+PASS  initContainers removed
+PASS  image and imagePullSecrets untouched
+PASS  fulcio-config restored byte-for-byte from the saved object
+PASS  all 12 CT objects deleted  [[]]
+PASS  log key secrets PRESERVED
+PASS  Trillian tree PRESERVED
+PASS  rekor and trillian services untouched
+PASS  revision advanced (a rollout happened) and no object was deleted twice  [4]
+PASS  preflight after rollback -> ROLLED_BACK (rc 11)  [PREFLIGHT=ROLLED_BACK]
+PASS  rollback refuses on drift (image changed under it), rc != 0  [rc=3]
+PASS  drift refusal changed nothing
+PASS  drift refusal names the precondition
+PASS  rollback on an already pre-state contour is refused  [rc=3]
+PASS  delete-list guard refuses a Secret in the object file  [rc=2]
+PASS  guard refusal changed nothing
+PASS  rollout failure aborts the rollback with a distinct rc  [rc=5]
+PASS  rollout failure leaves the CT objects in place (no half-delete)  [['deployment/sigstore/ctlog', 'job/sigstore/ctlog-createtree', 'job/sigstore/sigstore-ctlog-createctconfig', 'service/sigstore/ctlog']]
+PASS  rollout failure keeps the log key
+
+RESULT=PASS checks=63 failed=0

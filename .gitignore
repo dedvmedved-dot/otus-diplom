@@ -18,6 +18,12 @@
 # === Private keys / certificates / key material ===
 *.key
 *.pem
+# NARROW EXCEPTION (#327): the #324 evidence index promises this file, but "*.pem"
+# silently kept it out of git, which is exactly why the architect saw "36 of 37".
+# It is a PUBLIC leaf certificate issued at the stand (no PRIVATE KEY block, no key
+# material), needed to reproduce the package from a clean clone. Do not widen this
+# exception to other paths: private keys and CA key material stay ignored.
+!evidence/P8/20261201T094338Z-324-ct-san-proof/11-stand-issued-leaf.pem
 *.p12
 *.pfx
 id_rsa

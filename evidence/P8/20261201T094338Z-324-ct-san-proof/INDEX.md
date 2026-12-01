@@ -62,3 +62,10 @@ Chart: `sigstore/scaffold` 0.6.125, tree-sha256 `032783af9ea0cd88997149a3281d734
 
 Secret-блоки в `03-render-*.yaml` заменены на `<redacted>` (chart генерирует их случайно);
 sha256 сырого и редактированного рендера — в `03-apply-and-render.txt`.
+
+## Дополнение #327 (2026-12-01)
+
+`11-stand-issued-leaf.pem` был выпущен на стенде и не попал в git — отсюда «36 из 37» в вердикте #326.
+Файл добавлен **теми же байтами** (1119 байт, `04d960f0524cb3e2fab1d40bfd28822c85ba490cf897577aa8252e16aab9de3b`,
+значения совпадают с таблицей выше). Новый сертификат не выпускался, существующие записи INDEX не менялись.
+Полнота индекса проверяется механически: `manifests/sigstore/ct-enable/verify_evidence_index.py` (см. `07-index-completeness.txt` в evidence #327).

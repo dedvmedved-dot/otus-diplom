@@ -1,0 +1,54 @@
+[
+  {
+    "op": "replace",
+    "path": "/spec/template/spec/containers/0/args",
+    "value": [
+      "serve",
+      "--port=5555",
+      "--grpc-port=5554",
+      "--ca=fileca",
+      "--fileca-key",
+      "/var/run/fulcio-secrets/key.pem",
+      "--fileca-cert",
+      "/var/run/fulcio-secrets/cert.pem",
+      "--fileca-key-passwd",
+      "$(PASSWORD)",
+      "--ct-log-url=http://ctlog.sigstore.svc/sigstorescaffolding",
+      "--config-path=/etc/fulcio-config/config.json"
+    ]
+  },
+  {
+    "op": "add",
+    "path": "/spec/template/spec/initContainers",
+    "value": [
+      {
+        "name": "check-ctlog-health",
+        "image": "docker.io/curlimages/curl@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40",
+        "imagePullPolicy": "IfNotPresent",
+        "command": [
+          "sh",
+          "-c",
+          "until curl --max-time 10 http://ctlog.sigstore.svc/sigstorescaffolding/ct/v1/get-roots ; do echo waiting for ctlog; sleep 5; done;"
+        ],
+        "resources": {}
+      },
+      {
+        "command": [
+          "sh",
+          "-c",
+          "#!/bin/sh\n# P8C #327 - strict readiness gate for the internal CT log (RFC 6962 get-roots).\n#\n# WHY THIS EXISTS\n# The scaffold chart's own init container is a WAIT, not a gate:\n#   until curl --max-time 10 <url>/ct/v1/get-roots ; do echo waiting; sleep 5; done\n# `curl` without --fail exits 0 for HTTP 404/503 as long as any response arrives,\n# so that loop is satisfied by an error page, by an empty body, or by a proxy that\n# answers 503. The rollout then proceeds with a non-working CT log.\n#\n# CONTRACT - exit 0 ONLY when ALL of the following hold:\n#   1. GET <CT_ROOTS_URL> returns HTTP status exactly 200;\n#   2. the body is a non-empty JSON object carrying a \"certificates\" array;\n#   3. the first element of that array is a base64 string that decodes to a\n#      DER-encoded X.509 certificate (DER SEQUENCE, long-form length).\n# Anything else - 404, 5xx, redirect, empty body, HTML error page, empty\n# \"certificates\", non-base64 or non-DER payload, DNS failure, connection refused,\n# timeout - exits non-zero. The Fulcio pod therefore never starts and the\n# Deployment rollout never completes.\n#\n# WHY get-roots AND NOT add-chain\n# get-roots is a pure read. add-chain would append an entry to the log, i.e. the\n# gate itself would mutate the transparency log it is supposed to check.\n#\n# WHY A NON-EMPTY \"certificates\" IS A SAFE REQUIREMENT\n# ctfe (certificate-transparency-go, trillian/ctfe/instance.go) refuses to start a\n# non-mirror log when RootsPemFile is empty (\"need to specify RootsPemFile\"), and\n# get-roots serialises exactly those trusted roots as base64 DER\n# (trillian/ctfe/handlers.go, getRoots). A CT log that answers 200 to get-roots is\n# by construction a log with at least one trusted root, so this check cannot\n# reject a healthy log.\n#\n# ENVIRONMENT\n#   CT_ROOTS_URL     required. e.g.\n#                    http://ctlog.sigstore.svc/sigstorescaffolding/ct/v1/get-roots\n#   CT_GATE_TIMEOUT  optional, default 10 - total per-request timeout, seconds\n#\n# DEPENDENCIES\n# busybox `sh` and `curl` only: no sed/grep/od/base64/jq/openssl, so the gate\n# cannot break because of a missing applet inside the pinned image\n# (docker.io/curlimages/curl@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40).\n# The check is deliberately structural; cryptographic validation of the log's keys\n# and of an embedded SCT belongs to the sign-off window and to the verifier, not\n# to a pod-startup gate.\nset -u\n\nfail() {\n    echo \"CT-GATE: FAIL: $*\" >&2\n    exit 1\n}\n\nurl=\"${CT_ROOTS_URL:-}\"\n[ -n \"$url\" ] || fail \"CT_ROOTS_URL is empty\"\ntimeout=\"${CT_GATE_TIMEOUT:-10}\"\n\ntmp=\"${TMPDIR:-/tmp}/ct-gate.$$\"\ntrap 'rm -f \"$tmp\" \"$tmp.err\"' EXIT INT TERM\n\n# 1. HTTP status must be exactly 200. `-sS` keeps stdout clean but still reports\n#    transport errors. No --fail: an error status must be observed and reported\n#    instead of becoming a silent non-zero exit with no diagnostic.\ncode=\"$(curl -sS -o \"$tmp\" -w '%{http_code}' --max-time \"$timeout\" \"$url\" 2>\"$tmp.err\")\"\nrc=$?\nif [ \"$rc\" -ne 0 ]; then\n    fail \"transport error (curl exit $rc) for $url: $(cat \"$tmp.err\" 2>/dev/null)\"\nfi\n[ \"$code\" = \"200\" ] || fail \"unexpected HTTP status ${code:-none} (want 200) from $url\"\n\n# 2. Body must be a JSON object carrying a \"certificates\" array.\nbody=\"$(cat \"$tmp\")\"\n[ -n \"$body\" ] || fail \"empty body from $url\"\ncase \"$body\" in\n*'{'*'}'*) : ;;\n*) fail \"body is not a JSON object\" ;;\nesac\ncase \"$body\" in\n*'\"certificates\"'*) : ;;\n*) fail 'body has no \"certificates\" field' ;;\nesac\n\nrest=\"${body#*\\\"certificates\\\"}\"\ncase \"$rest\" in\n*'['*']'*) : ;;\n*) fail '\"certificates\" is not an array' ;;\nesac\ncert=\"${rest#*\\[}\"\ncert=\"${cert%%\\]*}\"\ncase \"$cert\" in\n*'\"'*) : ;;\n*) fail '\"certificates\" array is empty (a running ctfe always has trusted roots)' ;;\nesac\ncert=\"${cert#*\\\"}\"\ncert=\"${cert%%\\\"*}\"\n[ -n \"$cert\" ] || fail \"first certificate is an empty string\"\n\n# 3. Base64 alphabet, DER SEQUENCE header, plausible X.509 length.\ncase \"$cert\" in\n*[!A-Za-z0-9+/=]*) fail \"first certificate is not base64\" ;;\nesac\ncase \"$cert\" in\nMII*) : ;;\n*) fail \"first certificate does not decode to a DER SEQUENCE (missing MII header)\" ;;\nesac\n[ \"${#cert}\" -ge 400 ] || fail \"first certificate is too short (${#cert} base64 chars) to be an X.509 certificate\"\n\necho \"CT-GATE: OK http=${code} certificates=present first_cert_b64_len=${#cert} url=${url}\"\nexit 0\n"
+        ],
+        "env": [
+          {
+            "name": "CT_ROOTS_URL",
+            "value": "http://ctlog.sigstore.svc/sigstorescaffolding/ct/v1/get-roots"
+          }
+        ],
+        "image": "docker.io/curlimages/curl@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40",
+        "imagePullPolicy": "IfNotPresent",
+        "name": "verify-ctlog-get-roots",
+        "resources": {}
+      }
+    ]
+  }
+]

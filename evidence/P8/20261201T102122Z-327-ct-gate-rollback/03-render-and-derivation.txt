@@ -1,0 +1,52 @@
+# P8C #327 — render + derivation: the source gate and the applied gate, byte-compared
+# chart: sigstore/scaffold 0.6.125 (pinned); baseline fixture + 320a/320b
+# 2026-12-01T10:30:47Z on 337424.fornex.cloud
+
+PASS  gate script present in the kit  [/root/otus-327/repo/manifests/sigstore/ct-enable/ctlog-get-roots-gate.sh]
+PASS  chart is the pinned 0.6.125
+PASS  320a embeds the gate script byte-for-byte  [gate 4357 bytes, patch copy 4357 bytes]
+PASS  chart wait container still first (it cannot be dropped by values)  [['check-ctlog-health', 'verify-ctlog-get-roots']]
+PASS  strict gate rendered exactly once  [['check-ctlog-health', 'verify-ctlog-get-roots']]
+PASS  rendered gate script == ctlog-get-roots-gate.sh  [4357 vs 4357 bytes]
+PASS  gate script is the LAST init container (runs after the wait)  [['check-ctlog-health', 'verify-ctlog-get-roots']]
+PASS  gate probes the same URL Fulcio will use  [http://ctlog.sigstore.svc/sigstorescaffolding/ct/v1/get-roots]
+PASS  gate probes get-roots, not add-chain (a read, not a log write)
+PASS  all init containers use one digest-pinned image  [set()]
+PASS  gate has no continueOnError escape hatch
+PASS  gate fails closed: no shell fallback, script exits non-zero on failure
+PASS  gate checks the HTTP status explicitly
+PASS  gate validates the body content
+PASS  gate needs no applet beyond sh/curl  [sh + curl + cat only]
+PASS  gate never reads a Secret / never mounts one
+PASS  Fulcio --ct-log-url is non-empty and equals the probed prefix  [['--ct-log-url=http://ctlog.sigstore.svc/sigstorescaffolding']]
+PASS  limited patch carries args AND initContainers from the same render
+PASS  exactly one ConfigMap/fulcio-config rendered
+PASS  rendered config.json == committed fulcio-config.forgejo-subject.json (semantically)  [rendered 434 bytes, committed 435 bytes]
+PASS  12 CT objects selected  [12]
+PASS  no Secret in the CT object set
+PASS  rekor createtree excluded from the CT set
+PASS  CT objects file holds exactly the 12 rendered documents
+{
+  "limited-fulcio-patch.json": {
+    "bytes": 6103,
+    "sha256": "8433588314e24ca64b105ed8965e53e170017fed830da3e2689b5ee5c85e332e"
+  },
+  "limited-fulcio-config-merge.json": {
+    "bytes": 515,
+    "sha256": "e386bc64c002134b050c576d5221f5d56e650c0e7621396ff3fa600f7becf908"
+  },
+  "limited-ct-objects.yaml": {
+    "bytes": 9577,
+    "sha256": "92066b4bc66645584ccda02441748cbb13d237f6acb1f25a4752eb8de53d870c"
+  }
+}
+
+RESULT=PASS checks=24 failed=0
+
+## re-derivation into a scratch dir, compared byte for byte with the committed artifacts:
+PASS  committed limited-fulcio-patch.json is exactly what this render produces  [8433588314e24ca6… ]
+PASS  committed limited-fulcio-config-merge.json is exactly what this render produces  [e386bc64c002134b… ]
+PASS  committed limited-ct-objects.yaml is exactly what this render produces  [92066b4bc6664558… ]
+PASS  committed provenance matches the regenerated provenance
+
+RESULT=PASS checks=28 failed=0
