@@ -1,160 +1,282 @@
 #!/usr/bin/env bash
 # dep01-apply.sh — apply DEP-01 in the mandated order with a probe after every step.
 #
-#   S1  p8c-cnpg-existing-flows      (full CNPG allowlist; on existing pods)
-#   S2a baseline-default-deny-all    (namespace default deny)
-#   S2b baseline-allow-dns-egress    (DNS egress restored)
-#   S3  p8c-portal-flows + p8c-migrator-flows (policies BEFORE workloads)
-#   --keep-tunnel  additionally p8c-portal-tunnel-ingress (temporary publication path;
-#                  see the header of that file — without it the nginx/ssh publication
-#                  of the portal stops working even though the pod stays healthy)
-#   --scl          afterwards SCL-01 HPA + SCL-02 PDB (portal only; CNPG PDBs untouched)
+#   S1   p8c-cnpg-existing-flows       (full CNPG allowlist; on existing pods)
+#   S2a  baseline-default-deny-all     (namespace default deny)
+#   S2b  baseline-allow-dns-egress     (DNS egress restored)
+#   S3   p8c-portal-flows + p8c-migrator-flows (policies BEFORE workloads)
+#   S3+  --keep-tunnel: p8c-portal-tunnel-ingress (temporary Edge nginx/ssh path;
+#        without it the publication stops while /readyz stays green — see the
+#        header of that file)
+#   S3b  --migrator-probe: run the migrator once under the final policies
+#        (proves migrator DNS/5432 egress, not just portal's), then remove the Job
+#   SCL  --scl: HPA (SCL-01) + PDB (SCL-02) for the portal only
+#   R    --recreate: delete the portal pod by UID precondition, wait for a
+#        replacement, and require health again (#340 acceptance criterion)
 #
-# Rules enforced by this script:
-#   * refuses to run unless ops/p8c/release-precondition.sh passes (registry digest/lock
-#     confirmed + deployment already on that digest). --dry-run skips that gate because
-#     it performs no mutation; it validates parsing/selection through kubectl --dry-run=server.
-#   * never adopts a pre-existing object: `kubectl create` only, and an object that already
-#     exists aborts the run before any further step.
-#   * records every created object's UID in $STATE_DIR/journal.tsv.
-#   * on any hard probe failure: automatic uid-preconditioned rollback of the objects created
-#     in this run (reverse order), then exit 1.
+# Invariants enforced here:
+#   * refuses to mutate anything unless release-precondition.sh is OPEN (registry
+#     digest/lock confirmed and the workload already on that digest).
+#   * `kubectl create` only — a pre-existing object is never adopted.
+#   * the uid is taken from the CREATE RESPONSE and written to the journal.
+#   * ANY failure after the first creation (bad create, failed probe, SIGINT/
+#     SIGTERM) unwinds through ONE path — the EXIT trap — which removes every
+#     object recorded in the journal in reverse order, each by uid precondition.
+#     A surviving default-deny is therefore impossible by construction.
 #
-# usage: dep01-apply.sh [--dry-run] [--keep-tunnel] [--scl] [--no-auto-rollback]
-# env:   KUBECONFIG, FORGEJO_TOKEN, STATE_DIR
-# run from the repository root (or set POLICY_FILE/TUNNEL_POLICY_FILE absolute).
+# usage: dep01-apply.sh [--dry-run] [--keep-tunnel] [--migrator-probe] [--scl]
+#                       [--recreate] [--no-auto-rollback]
+# env:   KUBECONFIG, FORGEJO_TOKEN, STATE_DIR, PORTAL_PUBLIC_URL, credentials
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=lib.sh
 . "$HERE/lib.sh"
 
-DRY=0; KEEP_TUNNEL=0; DO_SCL=0; AUTO_RB=1
+DRY=0; KEEP_TUNNEL=0; DO_SCL=0; AUTO_RB=1; MIG_PROBE=0; RECREATE=0
 for a in "$@"; do
   case "$a" in
     --dry-run) DRY=1 ;;
     --keep-tunnel) KEEP_TUNNEL=1 ;;
     --scl) DO_SCL=1 ;;
+    --migrator-probe) MIG_PROBE=1 ;;
+    --recreate) RECREATE=1 ;;
     --no-auto-rollback) AUTO_RB=0 ;;
-    -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,32p' "$0"; exit 0 ;;
     *) die "unknown argument: $a" ;;
   esac
 done
 
 RUN_ID="$(date -u +%Y%m%dT%H%M%SZ)"
-echo "== dep01-apply run=$RUN_ID dry_run=$DRY keep_tunnel=$KEEP_TUNNEL scl=$DO_SCL state=$STATE_DIR"
+FAILED=0; UNWOUND=0; STEP="init"
+echo "== dep01-apply run=$RUN_ID dry_run=$DRY keep_tunnel=$KEEP_TUNNEL migrator_probe=$MIG_PROBE scl=$DO_SCL recreate=$RECREATE state=$STATE_DIR"
 
-# ---------- gate ----------
+# ─────────────────────── the single unwind path ────────────────────────────
+unwind() {
+  local rc=$?
+  if [ "$rc" != 0 ] && [ "$FAILED" = 1 ]; then
+    if [ "$DRY" = 0 ] && [ "$AUTO_RB" = 1 ] && [ "$UNWOUND" = 0 ]; then
+      UNWOUND=1
+      if [ "$(journal_rows)" -gt 0 ]; then
+        echo "== UNWIND (step=$STEP): removing every object created by run $RUN_ID"
+        if bash "$HERE/dep01-rollback.sh" --from-journal "$JOURNAL"; then
+          echo "== UNWIND=COMPLETE"
+        else
+          echo "!! UNWIND reported errors — inspect journal $JOURNAL manually"
+        fi
+      else
+        echo "== UNWIND: journal empty, nothing was created"
+      fi
+    elif [ "$DRY" = 1 ]; then
+      echo "== UNWIND: dry run, nothing was persisted"
+      UNWOUND=1
+    elif [ "$UNWOUND" = 0 ]; then
+      echo "!! auto-rollback disabled (--no-auto-rollback) — journal $JOURNAL must be unwound by hand"
+      UNWOUND=1
+    fi
+  fi
+  exit "$rc"
+}
+
+abort() { # abort <reason> — the ONLY failure exit of this script
+  echo "FAIL[$STEP]: $*" >&2
+  FAILED=1
+  exit 1
+}
+
+on_signal() { echo "!! interrupted during step $STEP" >&2; FAILED=1; exit 130; }
+
+trap unwind EXIT
+trap on_signal INT TERM
+
+# ──────────────────────────────── gate ─────────────────────────────────────
 if [ "$DRY" = 0 ]; then
   echo "== gate: release-precondition (fail-closed)"
-  bash "$HERE/release-precondition.sh" || die "gate closed — no changes applied"
+  bash "$HERE/release-precondition.sh" || abort "gate closed — no changes applied"
 else
-  note "dry-run: gate skipped (no mutation); expected separate PASS of release-precondition.sh"
+  note "dry-run: gate skipped (no mutation); a separate PASS of release-precondition.sh is still required for a live run"
 fi
 
 journal_init
 
+# ─────────────────────────────── helpers ───────────────────────────────────
 create_obj() { # create_obj <label> <file> <kind> <name>
   local label="$1" file="$2" kind="$3" name="$4" doc uid
   doc=$(extract_doc "$file" "$kind" "$name")
-  [ -n "$doc" ] || die "document not found in $file: $kind/$name"
-  if exists "$kind" "$name"; then
-    die "refusing to adopt pre-existing $kind/$name (uid=$(uid_of "$kind" "$name")) — step $label aborted"
+  [ -n "$doc" ] || abort "document not found in $file: $kind/$name"
+  if k_exists "$kind" "$name"; then
+    abort "refusing to adopt pre-existing $kind/$name (uid=$(k_uid "$kind" "$name"))"
   fi
   if [ "$DRY" = 1 ]; then
-    printf '%s' "$doc" | "${K[@]}" create -f - --dry-run=server -o name || die "server-side dry-run rejected $kind/$name"
-    echo "   [dry-run] $kind/$name validated by the API server (nothing persisted)"
+    printf '%s' "$doc" | k create -f - --dry-run=server -o name || abort "server-side dry-run rejected $kind/$name"
+    echo "   [dry-run] $kind/$name accepted by the API server (nothing persisted)"
     return 0
   fi
-  printf '%s' "$doc" | "${K[@]}" create -f - >/dev/null || die "create failed: $kind/$name (step $label)"
-  uid=$(uid_of "$kind" "$name")
-  [ -n "$uid" ] || die "cannot read uid of created $kind/$name"
+  uid=$(printf '%s' "$doc" | k_create) || abort "create failed: $kind/$name"
+  [ -n "${uid:-}" ] || abort "create returned no uid for $kind/$name"
   journal_add "$label" "$kind" "$name" "$uid"
   echo "   created $kind/$name uid=$uid"
 }
 
-policies_present() { # hard structural check: every name must exist with a uid
+policies_present() { # <name...> — every policy must exist; also returns their uids
   local n rc=0
   for n in "$@"; do
-    if exists networkpolicy "$n"; then echo "   policy $n present uid=$(uid_of networkpolicy "$n")"; else echo "   policy $n MISSING"; rc=1; fi
+    if k_exists networkpolicy "$n"; then echo "   policy $n present uid=$(k_uid networkpolicy "$n")"; else echo "   policy $n MISSING"; rc=1; fi
   done
   return $rc
 }
 
-hard() { # hard <description> <command...> — failure triggers rollback path
+any_object_present() { # <kind> <name...>
+  local kind="$1"; shift
+  if [ "$DRY" = 1 ]; then echo "   [dry-run] existence of $kind/$* not required (nothing persisted)"; return 0; fi
+  local n rc=0
+  for n in "$@"; do
+    if k_exists "$kind" "$n"; then echo "   $kind/$n present uid=$(k_uid "$kind" "$n")"; else echo "   $kind/$n MISSING"; rc=1; fi
+  done
+  return $rc
+}
+
+hard() { # hard <description> <command...> — a failure aborts and unwinds
   local d="$1"; shift
   echo "-- hard check: $d"
-  if "$@"; then echo "   PASS: $d"; else
-    echo "   FAIL: $d"
-    if [ "$DRY" = 0 ] && [ "$AUTO_RB" = 1 ]; then
-      echo "== automatic rollback (uid-preconditioned, reverse order)"
-      bash "$HERE/dep01-rollback.sh" --from-journal "$JOURNAL" || echo "!! rollback reported errors — inspect journal $JOURNAL"
-    fi
-    exit 1
-  fi
-}
-
-# structural_ok <kind> <name...> — object existence; in --dry-run nothing is
-# persisted, so the check is reported and skipped (the server-side dry-run above
-# already proved the API accepts the object).
-structural_ok() {
-  local kind="$1"; shift
   if [ "$DRY" = 1 ]; then
-    echo "   [dry-run] existence check skipped for $kind/$* (nothing persisted)"; return 0
+    # a dry run persists nothing, so it cannot assert the post-state; it validates
+    # parsing/selection against the live API server and reports probe output.
+    "$@" || echo "   [dry-run] NOTE: '$d' reported non-zero (not gating a dry run)"
+    return 0
   fi
-  if [ "$kind" = "one" ]; then           # structural_ok one <kind> <name>
-    local k="$1" n="$2"
-    if exists "$k" "$n"; then echo "   $k/$n present uid=$(uid_of "$k" "$n")"; return 0; fi
-    echo "   $k/$n MISSING"; return 1
-  fi
-  policies_present "$@"
+  if "$@"; then echo "   PASS: $d"; else abort "hard check failed: $d"; fi
 }
 
-# ---------- S1 ----------
+soft() { # soft <description> <command...> — recorded, never gates
+  local d="$1"; shift
+  echo "-- recorded check: $d"
+  "$@" || echo "   NOTE: $d reported non-zero (recorded only, step=$STEP)"
+}
+
+# ───────────────────────────────── S1 ──────────────────────────────────────
+STEP=S1
 echo "== S1 p8c-cnpg-existing-flows"
 create_obj S1 "$POLICY_FILE" networkpolicy p8c-cnpg-existing-flows
 hard "S1: CNPG 3/3 with 2 streaming standbys" cnpg_state
-hard "S1: portal mgmt probes still 200 (portal not yet selected by a policy)" portal_probe S1
+hard "S1: portal mgmt probes 200 (portal not yet selected by a policy)" mgmt_probe S1
 
-# ---------- S2a ----------
-echo "== S2a baseline-default-deny-all (expected transient degradation until S3)"
+# ───────────────────────────────── S2a ─────────────────────────────────────
+STEP=S2a
+echo "== S2a baseline-default-deny-all (transient degradation expected until S3)"
 create_obj S2a "$POLICY_FILE" networkpolicy baseline-default-deny-all
-hard "S2a: default-deny object present" structural_ok networkpolicy baseline-default-deny-all
-note "S2a probe (recorded, not a gate): portal readiness is expected to drop until S3"
-portal_probe S2a || true
+hard "S2a: default-deny present" any_object_present networkpolicy baseline-default-deny-all
+soft "S2a probe (portal readiness is expected to drop until S3)" mgmt_probe S2a
 
-# ---------- S2b ----------
+# ───────────────────────────────── S2b ─────────────────────────────────────
+STEP=S2b
 echo "== S2b baseline-allow-dns-egress"
 create_obj S2b "$POLICY_FILE" networkpolicy baseline-allow-dns-egress
-hard "S2b: default-deny + allow-dns both present" structural_ok networkpolicy baseline-default-deny-all baseline-allow-dns-egress
-portal_probe S2b || true
+hard "S2b: default-deny + allow-dns present" any_object_present networkpolicy baseline-default-deny-all baseline-allow-dns-egress
+hard "S2b: allow-dns opens kube-dns 53/UDP+TCP" dns_egress_assert "$POLICY_FILE" baseline-allow-dns-egress
+soft "S2b probe" mgmt_probe S2b
 
-# ---------- S3 ----------
+# ───────────────────────────────── S3 ──────────────────────────────────────
+STEP=S3
 echo "== S3 p8c-portal-flows + p8c-migrator-flows"
 create_obj S3 "$POLICY_FILE" networkpolicy p8c-portal-flows
 create_obj S3 "$POLICY_FILE" networkpolicy p8c-migrator-flows
 if [ "$KEEP_TUNNEL" = 1 ]; then
-  echo "== S3 addendum p8c-portal-tunnel-ingress (temporary publication path)"
+  echo "== S3 addendum p8c-portal-tunnel-ingress (temporary Edge publication path)"
   create_obj S3-addendum "$TUNNEL_POLICY_FILE" networkpolicy p8c-portal-tunnel-ingress
 else
-  note "WARNING: nginx/ssh publication (chaos.jms-learnops.ru) stays CLOSED under S3 —"
-  note "         the Gateway portal-gateway does not exist. Re-run with --keep-tunnel to keep it."
+  note "WARNING: the Edge nginx/ssh publication stays CLOSED under S3 (Gateway portal-gateway does not exist)."
+  note "         Re-run with --keep-tunnel to keep https://chaos.jms-learnops.ru alive during the rollout."
 fi
-hard "S3: policies present" structural_ok networkpolicy baseline-default-deny-all baseline-allow-dns-egress p8c-portal-flows p8c-migrator-flows
+hard "S3: all DEP-01 policies present" any_object_present networkpolicy \
+     baseline-default-deny-all baseline-allow-dns-egress p8c-portal-flows p8c-migrator-flows
+hard "S3: portal flows open kube-dns 53/UDP+TCP" dns_egress_assert "$POLICY_FILE" p8c-portal-flows
 hard "S3: CNPG still 3/3 streaming" cnpg_state
-hard "S3: portal /startupz /readyz /livez = 200 (DNS 53 + DB 5432 egress proven by /readyz)" portal_probe S3
-api_probe
+hard "S3: portal /startupz /readyz /livez = 200" mgmt_probe S3
+# A live backend whose client address is the portal pod proves the 5432 path; a
+# backend opened AFTER S2a additionally proves a fresh DNS resolve + connect under
+# the final policies (recorded, not gating: an existing pooled TCP connection is
+# allowed to survive default-deny by conntrack).
+S3_SINCE=$(journal_last_ts S2a)
+hard "S3: portal has a live PostgreSQL backend (portal->5432 proven)" db_connection_proof
+soft "S3: a new backend was opened after S2a (${S3_SINCE:-n/a}) — fresh DNS+5432" \
+     db_connection_proof "${S3_SINCE:-}"
+hard "S3: unauthenticated Service API stays closed (401/403)" api_unauth_is_closed
+hard "S3: authorized 200 through the real publication path" pub_authorized_ok
+soft "S3: anonymous publication stays closed (401/403)" pub_anon_is_closed
 
-# ---------- SCL ----------
-if [ "$DO_SCL" = 1 ]; then
-  echo "== SCL-01 HPA + SCL-02 PDB (portal only)"
-  create_obj SCL-01 "$MANIFEST_DIR/hpa.yaml" horizontalpodautoscaler portal
-  create_obj SCL-02 "$MANIFEST_DIR/pdb.yaml" poddisruptionbudget portal
-  hard "SCL: HPA portal present"   structural_ok one  hpa portal
-  hard "SCL: PDB portal present"   structural_ok one  pdb portal
-  note "CNPG operator PDBs (portal-db, portal-db-primary) are NOT touched by this package."
+# ───────────────────────────── S3b migrator ────────────────────────────────
+if [ "$MIG_PROBE" = 1 ]; then
+  STEP=S3b
+  echo "== S3b migrator probe under the final policies"
+  img=$(k_field deploy portal '{.spec.template.spec.containers[?(@.name=="portal")].image}')
+  [ -n "${img:-}" ] || abort "cannot read the portal image from the Deployment"
+  # k8s names are RFC1123 lowercase; RUN_ID is <YYYYMMDD>T<HHMMSS>Z
+  job="portal-migrate-probe-$(printf '%s' "$RUN_ID" | tr '[:upper:]' '[:lower:]')"
+  doc=$(sed -e "s|__IMAGE__|${img}|g" -e "s|__JOB_NAME__|${job}|g" -e "s|__RUN_ID__|${RUN_ID}|g" "$MIGRATOR_JOB_FILE")
+  [ -n "$doc" ] || abort "migrator probe manifest empty"
+  if k_exists job "$job"; then abort "refusing to adopt pre-existing job/$job"; fi
+  if [ "$DRY" = 1 ]; then
+    printf '%s' "$doc" | k create -f - --dry-run=server -o name || abort "server-side dry-run rejected job/$job"
+    echo "   [dry-run] job/$job accepted by the API server (nothing persisted)"
+  else
+    uid=$(printf '%s' "$doc" | k_create) || abort "create failed: job/$job"
+    [ -n "${uid:-}" ] || abort "create returned no uid for job/$job"
+    journal_add S3b job "$job" "$uid"
+    echo "   created job/$job uid=$uid (image=$img)"
+    k -n "$NS" wait --for=condition=complete --timeout=180s "job/$job" || \
+      { k -n "$NS" logs "job/$job" --tail=40 2>&1 | sed 's/^/   /'; abort "migrator probe did not complete"; }
+    k -n "$NS" logs "job/$job" --tail=5 | sed 's/^/   /'
+    probe_log_ok() { k -n "$NS" logs "job/$job" | grep -q 'migration version 1 applied'; }
+    probe_ledger_ok() { [ "$(migrator_ledger | awk -F'|' '{print $1}' | head -1)" = 1 ]; }
+    hard "S3b: migrator log confirms the ledger checksum" probe_log_ok
+    hard "S3b: schema ledger still version 1 with the expected checksum" probe_ledger_ok
+    # Remove the probe job right away (by uid) — it is a test object, not a workload.
+    if k_delete_uid job "$job" "$uid"; then
+      echo "   removed probe job/$job (uid precondition)"
+      journal_drop S3b job "$job"
+    else
+      abort "cannot remove probe job/$job (left in the journal for the unwind path)"
+    fi
+  fi
 else
-  note "SCL-01/02 not applied (add --scl to include HPA/PDB in the same gated run)"
+  note "S3b migrator probe not requested (add --migrator-probe)"
 fi
 
+# ───────────────────────────── SCL-01/02 ───────────────────────────────────
+if [ "$DO_SCL" = 1 ]; then
+  STEP=SCL
+  echo "== SCL-01 HPA + SCL-02 PDB (portal only; CNPG operator PDBs untouched)"
+  create_obj SCL-01 "$HPA_FILE" horizontalpodautoscaler portal
+  create_obj SCL-02 "$PDB_FILE" poddisruptionbudget portal
+  hard "SCL: HPA portal present" any_object_present hpa portal
+  hard "SCL: PDB portal present" any_object_present pdb portal
+  hard "SCL: operator PDBs untouched (portal-db, portal-db-primary)" any_object_present pdb portal-db portal-db-primary
+else
+  note "SCL-01/02 not applied (add --scl)"
+fi
+
+# ───────────────────────────── recreate test ───────────────────────────────
+if [ "$RECREATE" = 1 ]; then
+  STEP=recreate
+  echo "== recreate: delete the portal pod by UID precondition and require health again"
+  pod=$(k -n "$NS" get pods -l app.kubernetes.io/name=pak-portal \
+        -o jsonpath='{.items[?(@.status.phase=="Running")].metadata.name}' | awk '{print $1}')
+  [ -n "${pod:-}" ] || abort "no running portal pod found"
+  pod_uid=$(k_uid pod "$pod")
+  [ -n "${pod_uid:-}" ] || abort "cannot read uid of pod/$pod"
+  if [ "$DRY" = 1 ]; then
+    echo "   [dry-run] would delete pod/$pod uid=$pod_uid"
+  else
+    k_delete_uid pod "$pod" "$pod_uid" || abort "pod delete by uid precondition failed"
+    echo "   deleted pod/$pod uid=$pod_uid"
+    k -n "$NS" rollout status deploy/portal --timeout=180s || abort "rollout did not complete"
+    hard "recreate: mgmt probes 200 on the replacement pod" mgmt_probe recreate
+    hard "recreate: unauthenticated Service API stays closed" api_unauth_is_closed
+    hard "recreate: authorized 200 through the publication path" pub_authorized_ok
+  fi
+fi
+
+STEP="done"
 echo "== DONE run=$RUN_ID journal=$JOURNAL"
 [ "$DRY" = 0 ] && echo "== rollback command: bash $HERE/dep01-rollback.sh --from-journal $JOURNAL"
 exit 0

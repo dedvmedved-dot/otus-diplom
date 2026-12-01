@@ -2,92 +2,105 @@
 # release-precondition.sh — the gate #341 puts in front of EVERY cluster change:
 # "no change until the registry digest/lock is confirmed".
 #
-# Fail-closed: exits non-zero unless all of the following agree, verified against
-# real sources (git tree, Forgejo registry manifest bytes, live cluster objects):
-#   1. portal/versions.lock: image.registry, image.digest (not NOT_VERIFIED)
-#   2. images.lock: an entry for the same image path with verified: true and the
-#      same digest
-#   3. Forgejo registry: the manifest for registry@digest exists and its bytes hash
-#      to that digest (Docker-Content-Digest / computed sha256 of the body)
-#   4. cluster: the running Portal pod's image reference carries the same digest
-#      (unless --allow-unswitched is given, used only for a pre-switch re-check)
-# Read-only: HTTP GETs + kubectl get. No mutation.
+# Fail-closed (GATE=CLOSED, exit 1) unless all of the following agree, each
+# verified against a real source (git tree, Forgejo registry bytes, live cluster):
+#   1. portal/versions.lock: image.registry + image.digest (a real sha256, not
+#      NOT_VERIFIED)
+#   2. images.lock: an entry for the SAME image reference with verified: true and
+#      the same digest
+#   3. Forgejo registry: manifest for <ref>@<digest> exists and its bytes hash to
+#      that digest (the owner path segment is preserved, host must match)
+#   4. cluster: the Deployment references <ref>@<digest> AND every Ready portal
+#      pod's status.containerStatuses[].imageID carries that same ref@digest
+#      (spec.image alone proves nothing — the pod may run another image).
+#      --allow-unswitched downgrades only step 4 (pre-switch re-check).
+# Read-only: HTTP GET + kubectl get. No mutation.
 #
 # usage: release-precondition.sh [--allow-unswitched]
-# env:   KUBECONFIG (default /etc/kubernetes/admin.conf)
-#        FORGEJO_TOKEN (registry/API credential; never printed)
-#        FORGEJO_REGISTRY_HOST (default git.aiopslab.online)
 set -uo pipefail
 : "${KUBECONFIG:=/etc/kubernetes/admin.conf}"; export KUBECONFIG
-K=(kubectl --request-timeout=25s)
+KUBECTL_BIN="${KUBECTL_BIN:-kubectl}"
 NS="${NS:-portal}"
-REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+REPO_ROOT="${REPO_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}"
 REG_HOST="${FORGEJO_REGISTRY_HOST:-git.aiopslab.online}"
 ALLOW_UNSWITCHED=0
 [ "${1:-}" = "--allow-unswitched" ] && ALLOW_UNSWITCHED=1
+[ "$#" -gt 1 ] && { echo "unknown arguments: $*" >&2; exit 1; }
+
+# Use the shared helpers (single source of truth for ref parsing / registry /
+# imageID checks); the gate itself never applies anything.
+# shellcheck source=lib.sh
+. "$(dirname "$0")/lib.sh"
 
 fail() { echo "GATE=CLOSED reason=$*" >&2; exit 1; }
 ok()   { echo "  ok: $*"; }
 
 cd "$REPO_ROOT" || fail "repo-root-unreadable"
 
-# ---------- 1. portal/versions.lock ----------
+# ── 1. portal/versions.lock ────────────────────────────────────────────────
 VERS="$REPO_ROOT/portal/versions.lock"
 [ -f "$VERS" ] || fail "portal/versions.lock-missing"
-lock_registry=$(awk '/^image:/{f=1} f&&/^  registry:/{gsub(/[" ]/,"",$2); print $2; exit}' "$VERS")
-lock_digest=$(awk   '/^image:/{f=1} f&&/^  digest:/{sub(/#.*/,""); gsub(/[" ]/,"",$2); print $2; exit}' "$VERS")
-echo "versions.lock: registry=${lock_registry:-<none>} digest=${lock_digest:-<none>}"
-[ -n "${lock_registry:-}" ] || fail "versions.lock-image.registry-missing"
-[ -n "${lock_digest:-}" ]   || fail "versions.lock-image.digest-missing"
+lock_ref=$(awk '/^image:/{f=1} f&&/^  registry:/{gsub(/[" ]/,"",$2); print $2; exit}' "$VERS")
+lock_digest=$(awk '/^image:/{f=1} f&&/^  digest:/{sub(/#.*/,""); gsub(/[" ]/,"",$2); print $2; exit}' "$VERS")
+echo "versions.lock: registry=${lock_ref:-<none>} digest=${lock_digest:-<none>}"
+[ -n "${lock_ref:-}" ]    || fail "versions.lock-image.registry-missing"
+[ -n "${lock_digest:-}" ] || fail "versions.lock-image.digest-missing"
 [ "$lock_digest" != "NOT_VERIFIED" ] || fail "versions.lock-image.digest=NOT_VERIFIED (release not consumed)"
 case "$lock_digest" in sha256:*) : ;; *) fail "versions.lock-image.digest-not-a-sha256" ;; esac
 ok "versions.lock carries a real digest pin"
 
-# ---------- 2. images.lock ----------
+# ── 2. images.lock ─────────────────────────────────────────────────────────
 IL="$REPO_ROOT/images.lock"
 [ -f "$IL" ] || fail "images.lock-missing"
-entry=$(awk -v want="$lock_registry" '
-  /^[-[:space:]]*image:/ { gsub(/[" ]/,"",$2); cur=$2; next }
-  cur==want {
-    if ($1 ~ /^digest:/)      { sub(/#.*/,""); d=$2; gsub(/[" ]/,"",d) }
-    if ($1 ~ /^verified:/)    { v=$2; gsub(/[" ]/,"",v) }
-    if ($1 ~ /^source_registry:/ || $0 ~ /^[^[:space:]-]/) { if (d!=""||v!="") {print d"|"v; exit} }
-  }
-  END { if (d!=""||v!="") print d"|"v }' "$IL" | head -1)
+entry=$(awk -v want="$lock_ref" '
+  function flush(){ if(cur==want && (d!="" || v!="")){ print d "|" v; done=1 } d=""; v="" }
+  /^[[:space:]]*-[[:space:]]*component:/ { flush(); if(done) exit; cur=""; next }
+  /^[[:space:]]*image:[[:space:]]*/    { t=$0; sub(/^[[:space:]]*image:[[:space:]]*/,"",t); gsub(/[" ]/,"",t); cur=t; next }
+  /^[[:space:]]*digest:[[:space:]]*/   { t=$0; sub(/#.*/,"",t); sub(/^[[:space:]]*digest:[[:space:]]*/,"",t); gsub(/[" ]/,"",t); d=t; next }
+  /^[[:space:]]*verified:[[:space:]]*/ { t=$0; sub(/^[[:space:]]*verified:[[:space:]]*/,"",t); gsub(/[" ]/,"",t); v=t; next }
+  END { if(!done) flush() }' "$IL" | head -1)
 lock_il_digest="${entry%%|*}"; lock_il_verified="${entry##*|}"
 echo "images.lock: digest=${lock_il_digest:-<none>} verified=${lock_il_verified:-<none>}"
-[ "${lock_il_digest:-}" = "$lock_digest" ] || fail "images.lock-digest-mismatch (lock=${lock_digest} images.lock=${lock_il_digest:-<none>})"
+[ -n "${lock_il_digest:-}" ] || fail "images.lock-no-entry-for-${lock_ref}"
+[ "$lock_il_digest" = "$lock_digest" ] || fail "images.lock-digest-mismatch (lock=$lock_digest images.lock=$lock_il_digest)"
 [ "${lock_il_verified:-}" = "true" ] || fail "images.lock-verified!=true"
 ok "images.lock entry matches and is verified:true"
 
-# ---------- 3. registry manifest bytes ----------
-: "${FORGEJO_TOKEN:?FORGEJO_TOKEN required for the registry manifest check}"
-path="${lock_registry#*/}"; path="${path#*/}"          # strip <host>/<owner>
-url="https://${REG_HOST}/v2/${path}/manifests/${lock_digest}"
-hdr=$(mktemp); body=$(mktemp)
-code=$(curl -sS -o "$body" -D "$hdr" -w '%{http_code}' --max-time 30 \
-        -u "oauth2:${FORGEJO_TOKEN}" \
-        -H 'Accept: application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json' \
-        "$url")
-[ "$code" = "200" ] || { rm -f "$hdr" "$body"; fail "registry-manifest-http-${code} (${REG_HOST}/${path})"; }
-computed="sha256:$(sha256sum "$body" | awk '{print $1}')"
-reported=$(awk 'BEGIN{IGNORECASE=1} /^docker-content-digest:/{gsub(/\r/,""); print $2}' "$hdr" | tail -1)
-rm -f "$hdr" "$body"
-echo "registry: computed=$computed reported=${reported:-<none>}"
-[ "$computed" = "$lock_digest" ] || fail "registry-manifest-bytes-do-not-hash-to-locked-digest (computed=${computed})"
-[ -z "${reported:-}" ] || [ "$reported" = "$lock_digest" ] || fail "registry-Docker-Content-Digest-mismatch (${reported})"
-ok "registry serves the locked digest and the bytes hash to it"
+# ── 3. registry manifest bytes ─────────────────────────────────────────────
+registry_manifest_probe "$lock_ref" "$lock_digest"
+case $? in
+  0) ok "registry serves the locked digest and the bytes hash to it" ;;
+  2) fail "registry-manifest-not-found (${lock_ref}@${lock_digest} on ${REG_HOST})" ;;
+  *) fail "registry-manifest-not-verified (${lock_ref}@${lock_digest})" ;;
+esac
+split_registry_ref "$lock_ref"
+ref_path="$REG_REF_PATH"
 
-# ---------- 4. cluster reference ----------
-ref=$("${K[@]}" -n "$NS" get deploy portal -o jsonpath='{.spec.template.spec.containers[?(@.name=="portal")].image}' 2>/dev/null)
-podref=$("${K[@]}" -n "$NS" get pods -l app.kubernetes.io/name=pak-portal -o jsonpath='{.items[0].spec.containers[?(@.name=="portal")].image}' 2>/dev/null)
-echo "cluster: deployment-image=${ref:-<none>} pod-image=${podref:-<none>}"
-if [ "$ALLOW_UNSWITCHED" = "1" ]; then
-  ok "cluster reference not required (--allow-unswitched)"
+# ── 4. cluster reference ───────────────────────────────────────────────────
+dep_image=$(k_field deploy portal '{.spec.template.spec.containers[?(@.name=="portal")].image}')
+echo "cluster: deployment-image=${dep_image:-<none>}"
+if [ "$ALLOW_UNSWITCHED" = 1 ]; then
+  ok "cluster reference not required (--allow-unswitched; pre-switch check only)"
 else
-  case "${ref:-}" in *"@$lock_digest"*) : ;; *) fail "deployment-not-on-locked-digest (${ref:-<none>})" ;; esac
-  case "${podref:-}" in *"@$lock_digest"*) : ;; *) fail "running-pod-not-on-locked-digest (${podref:-<none>})" ;; esac
-  ok "deployment and running pod reference the locked digest"
+  case "${dep_image:-}" in *"${ref_path}@${lock_digest}"*) : ;;
+    *) fail "deployment-not-on-locked-digest (${dep_image:-<none>} != ${ref_path}@${lock_digest})" ;; esac
+  pods_ok=0; pods_bad=0; ready_seen=0
+  while IFS=$'\t' read -r pod ready cstats; do
+    [ -n "${pod:-}" ] || continue
+    [ "${ready:-}" = "True" ] || continue
+    ready_seen=$((ready_seen + 1))
+    # only the portal container counts; the migrator sidecar (if any) is not the release artifact
+    iid=$(printf '%s' "$cstats" | tr ' ' '\n' | awk -F= '$1=="portal"{sub(/^portal=/,""); print}' | tail -1)
+    echo "cluster: ready-pod $pod imageID=${iid:-<none>}"
+    case "${iid:-}" in
+      *"${ref_path}@${lock_digest}"*) pods_ok=$((pods_ok + 1)) ;;
+      *) pods_bad=$((pods_bad + 1)) ;;
+    esac
+  done <<<"$(ready_pod_imageids)"
+  [ "$ready_seen" -ge 1 ] || fail "no-ready-portal-pod (cannot verify imageID)"
+  [ "$pods_bad" = 0 ] || fail "ready-pod-runs-other-image (ok=$pods_ok bad=$pods_bad; expected ${ref_path}@${lock_digest})"
+  ok "deployment and all $pods_ok ready pod(s) reference the locked digest"
 fi
 
-echo "GATE=OPEN registry=${lock_registry} digest=${lock_digest}"
+echo "GATE=OPEN ref=${lock_ref} digest=${lock_digest}"
+exit 0

@@ -1,0 +1,9 @@
+NAME        AGE   INSTANCES   READY   STATUS                     PRIMARY
+portal-db   43d   3           3       Cluster in healthy state   portal-db-2
+---
+bash: строка 1: jq: команда не найдена
+--- pods ---
+NAME          READY   STATUS    RESTARTS   AGE   IP               NODE      NOMINATED NODE   READINESS GATES
+portal-db-1   2/2     Running   0          42d   10.244.254.108   node-03   <none>           <none>
+portal-db-2   2/2     Running   0          42d   10.244.190.50    node-01   <none>           <none>
+portal-db-3   2/2     Running   0          42d   10.244.184.22    node-02   <none>           <none>

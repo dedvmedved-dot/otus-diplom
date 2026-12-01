@@ -1,0 +1,2 @@
+portal-db	uid=8b9a3b19-4baa-4ad3-ad37-c12a61d30bb2	minAvailable=1	disruptionsAllowed=1
+portal-db-primary	uid=30c03b11-9638-46c7-a970-d0a5cbc31776	minAvailable=1	disruptionsAllowed=0

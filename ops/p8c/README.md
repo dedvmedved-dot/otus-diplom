@@ -1,72 +1,75 @@
-# P8C cluster execution package — DEP-01 (netpol) + SCL-01/02 (HPA/PDB)
+# ops/p8c — DEP-01 / SCL execution package (#341, cluster part of #340)
 
-Подготовлено инженером по #341 (кластерный участок #340). **Ни один объект этим
-пакетом пока не применён** — применение закрыто гейтом `release-precondition.sh`
-(в `portal/versions.lock` до сих пор `image.digest=NOT_VERIFIED`, в registry
-`git.aiopslab.online` нет пакета `aiopslab/otus-diplom-portal`).
+Everything here is **prepared, tested offline, and NOT applied**. Applying any of it
+requires the gate below to be OPEN; today it is CLOSED (see "current gate state").
 
-## Состав
-
-| файл | назначение |
-|---|---|
-| `docs/…/evidence/P8/20261201T231538Z-p8c-cluster-inventory/` | read-only инвентаризация 2026-12-01T23:16Z и результат проверки гейта |
-| `portal/manifests/networkpolicy.yaml` | существующий кандидат DEP-01 (S1/S2a/S2b/S3/S4), не менялся |
-| `portal/manifests/networkpolicy-tunnel-ingress.yaml` | **аддендум** для временного пути публикации (nginx→ssh -L→ClusterIP), по умолчанию НЕ применяется |
-| `portal/manifests/hpa.yaml` | SCL-01: HPA min 2 / max 3 / CPU 70 % |
-| `portal/manifests/pdb.yaml` | SCL-02: PDB `portal` minAvailable 1 (CNPG PDB не трогаются) |
-| `ops/p8c/lib.sh` | общие функции: извлечение документа из мультидока, пробы, CNPG-статус |
-| `ops/p8c/release-precondition.sh` | fail-closed гейт «digest/lock подтверждён» |
-| `ops/p8c/dep01-apply.sh` | S1→S2a→S2b→S3 (+`--scl`) с пробой после каждого шага и автоматическим откатом |
-| `ops/p8c/dep01-rollback.sh` | удаление только созданных объектов, по UID-precondition, в обратном порядке |
-| `ops/p8c/postcheck.sh` | read-only приёмочный прогон (критерии #340 по кластеру) |
-
-## Где запускать
-
-На узле с kubectl и доступом к кластеру (в pak-portal — `node-01`), из корня репозитория:
+## Order of the live run (after the release is verified)
 
 ```bash
 export KUBECONFIG=/etc/kubernetes/admin.conf
-export FORGEJO_TOKEN=...            # нужен только гейту (registry manifest)
-export STATE_DIR=/var/tmp/p8c-dep01-state   # журнал UID переживает перезапуск сессии
+export FORGEJO_TOKEN=...            # registry read token, never echoed
+export PORTAL_BASIC_USER=...        # portal-operator basic auth (owner-held)
+export PORTAL_BASIC_PASS=...
+# or: export PORTAL_BASIC_AUTH_FILE=/root/.portal-basic-auth  ("user:pass")
+
+# 0. gate — prints GATE=OPEN|CLOSED and the exact reason
+bash ops/p8c/release-precondition.sh
+
+# 1. move the Deployment onto the verified digest, recreate the pod, re-probe
+bash ops/p8c/switch-image.sh --pull-secret portal-registry-pull
+
+# 2. DEP-01 S1 -> S2a -> S2b -> S3 (+tunnel addendum) -> S3b migrator -> SCL, then
+#    the recreate test; every step has a probe, any failure unwinds by itself
+bash ops/p8c/dep01-apply.sh --keep-tunnel --migrator-probe --scl --recreate
+
+# 3. acceptance, read-only
+bash ops/p8c/postcheck.sh --since "$(date -u -d '-30 min' +%Y-%m-%dT%H:%M:%SZ)"
 ```
 
-## Порядок (единственный разрешённый)
+Dry run (no mutation; validates parsing + API acceptance of every object):
+`bash ops/p8c/dep01-apply.sh --dry-run --keep-tunnel --migrator-probe --scl`
+
+Rollback of a live run (UID-preconditioned, reverse order):
+`bash ops/p8c/dep01-rollback.sh --from-journal /var/tmp/p8c-dep01-state/journal.tsv`
+Plan only, sends no request: add `--dry-run`.
+
+## Current gate state (2026-12-01T23:41Z)
+
+`GATE=CLOSED reason=versions.lock-image.digest=NOT_VERIFIED (release not consumed)`
+— `portal/versions.lock` on `main` still points at `ghcr.io/...` with
+`digest: NOT_VERIFIED`, `images.lock` has no portal entry, the Forgejo registry only
+serves `aiopslab/fulcio`, and release PR #342 is unmerged. Nothing in this directory
+may be applied before that changes.
+
+## What each script guarantees
+
+| script | guarantee |
+|---|---|
+| `release-precondition.sh` | read-only; refuses with a reason unless lock + `images.lock` + registry bytes + every Ready pod's `imageID` agree. `--allow-unswitched` waives only the last check (used by the switch itself). |
+| `switch-image.sh` | saves the pre-state, pins `image@digest` by container name, drops `nodeSelector`/`Never`, optionally sets `imagePullSecrets` (verified to exist), recreates the pod by UID precondition, requires probes + authorized 200. `--revert` restores the pre-state. |
+| `dep01-apply.sh` | `kubectl create` only (never adopts), uid taken from the create response, journal row per object, ONE unwind path in an `EXIT` trap for every failure after the first creation — including the create error that used to leave `default-deny` behind. |
+| `dep01-rollback.sh` | deletes only objects recorded in the journal, in reverse order, each as `DeleteOptions.preconditions.uid` evaluated by the API server (a replaced object yields 409 and survives). `--dry-run` sends no request at all. |
+| `postcheck.sh` | every printed criterion is hard (rc=1 on failure): digest-pinned image **and** pod `imageID`, probes, closed API, authorized 200 through the real publication path, five policies, DNS shape, a live PostgreSQL backend from the portal pod, migrator Job + ledger, CNPG 3/3 + operator PDBs, HPA/PDB, nothing outside ns `portal`. |
+| `migrator-probe.yaml` | one migrator run under the final policies (S3b) — proves migrator DNS/5432, then removed by uid. Idempotent no-op by contract (ledger checksum compare). |
+
+## Credentials policy
+
+No credential is stored, printed or written to evidence. `FORGEJO_TOKEN` is only used
+for registry GETs; the publication credentials are read from the environment (or a
+file) and passed to curl through stdin (`-K -`), so they never appear in `argv`.
+Absent credentials make `pub_authorized_ok` report `NO CREDENTIALS` and fail —
+fail-closed, never a silent pass.
+
+## Tests
 
 ```bash
-# 0) гейт: без него ни одного изменения
-bash ops/p8c/release-precondition.sh            # ожидается GATE=OPEN
-# 0a) проверка без мутации (server-side dry-run всех объектов)
-bash ops/p8c/dep01-apply.sh --dry-run --keep-tunnel --scl
-# 1) netpol S1→S3 (+ HPA/PDB в том же прогоне)
-bash ops/p8c/dep01-apply.sh --scl
-# 2) приёмка
-bash ops/p8c/postcheck.sh                       # ожидается POSTCHECK=PASS
-# 3) откат при необходимости (только созданные объекты, по UID)
-bash ops/p8c/dep01-rollback.sh --from-journal "$STATE_DIR/journal.tsv"
+bash ops/p8c/tests/run-tests.sh        # 23 checks, offline, no cluster
+bash ops/p8c/tests/run-tests.sh -v     # with each script's full output
 ```
 
-Флаг `--keep-tunnel` добавляет `p8c-portal-tunnel-ingress`: без него после S3 внешний
-путь `https://chaos.jms-learnops.ru` закрывается (Gateway `portal-gateway` из S4 в
-кластере отсутствует), при этом под остаётся здоровым — то есть отказ был бы тихим.
-Аддендум удаляется тем же откатом, когда появится S4.
-
-## Что гарантирует пакет
-
-* `kubectl create` вместо `apply`: существующий объект никогда не «усыновляется» —
-  прогон падает до следующего шага.
-* каждый созданный объект пишется в журнал с UID; удаление сверяет UID и молча
-  оставляет чужой/подменённый объект.
-* порядок удаления обратный (S3→S2b→S2a→S1), то есть default-deny снимается раньше
-  existing-flows.
-* никаких изменений workload'ов, CNPG Cluster, Velero, LINSTOR, S3, чужих ns;
-  `portal-db`/`portal-db-primary` PDB (UID `8b9a3b19…`, `30c03b11…`) не затрагиваются.
-* секреты не читаются и не печатаются: пробы используют только HTTP-коды.
-
-## Ожидаемое поведение проб по шагам
-
-| шаг | жёсткая проба | почему |
-|---|---|---|
-| S1 | CNPG 3/3 + 2 streaming; portal `/startupz|/readyz|/livez`=200 | CNPG уже изолирован, портал ещё не выбран политикой |
-| S2a | объект default-deny присутствует; проба портала — **записывается, не гейтится** | egress к БД закрыт до S3, деградация ожидаема и коротка |
-| S2b | оба baseline-объекта присутствуют; проба портала — записывается | DNS восстановлен, БД ещё нет |
-| S3 | политики присутствуют; CNPG 3/3; `/startupz|/readyz|/livez`=200 (`/readyz` доказывает DNS 53 + 5432) | полный набор flow'ов |
+The harness mocks only the transport (`tests/mock-lib.sh` via `P8C_TEST_LIB`), so the
+real journal, trap, ordering and rc logic run. Covered negatives: object replaced
+under us (uid mismatch), `--dry-run` sends no DELETE, create error after `default-deny`
+unwinds everything, missing policy fails postcheck, unauthorized publication fails,
+API answering 200 without credentials fails, wrong pod `imageID` closes the gate,
+absent credentials fail closed, switch refuses while the gate is closed.

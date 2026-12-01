@@ -1,0 +1,13 @@
+NAME     TYPE        CLUSTER-IP       EXTERNAL-IP   PORT(S)   AGE   SELECTOR
+portal   ClusterIP   10.111.251.179   <none>        80/TCP    51m   app.kubernetes.io/name=pak-portal
+---
+Warning: v1 Endpoints is deprecated in v1.33+; use discovery.k8s.io/v1 EndpointSlice
+NAME     ENDPOINTS            AGE
+portal   10.244.190.41:8080   51m
+--- endpointslices ---
+NAME                      ADDRESSTYPE   PORTS   ENDPOINTS                                    AGE
+portal-db-metrics-zp9jc   IPv4          9187    10.244.254.108,10.244.184.22,10.244.190.50   51m
+portal-db-r-j4pg7         IPv4          5432    10.244.184.22,10.244.254.108,10.244.190.50   43d
+portal-db-ro-bkgvc        IPv4          5432    10.244.184.22,10.244.254.108                 43d
+portal-db-rw-hvzch        IPv4          5432    10.244.190.50                                43d
+portal-zptk7              IPv4          8080    10.244.190.41                                51m

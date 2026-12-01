@@ -1,20 +1,24 @@
 #!/usr/bin/env bash
-# dep01-rollback.sh — remove ONLY the objects this package created, by UID precondition.
+# dep01-rollback.sh — remove ONLY the objects this package created, by UID.
 #
-# Semantics (DEP-01 "rollback: только вновь созданные объекты по UID-precondition, no-overwrite"):
-#   * journal order is the creation order; deletion runs in reverse (S3 -> S2b -> S2a -> S1),
-#     so default-deny / allow-dns disappear BEFORE the existing-flows policy.
-#   * for every journal row the CURRENT uid is compared with the recorded uid:
-#       equal   -> delete
-#       mismatch-> SKIP with an explicit warning (someone replaced the object; it is not ours)
-#       missing -> SKIP (already gone)
-#   * workloads are never deleted or patched. CNPG Cluster is never touched.
-#   * after deletion the script re-probes: portal probes + CNPG 3/3. A non-zero exit means
-#     the rollback itself left the service degraded and needs a human look.
+# DEP-01 rollback semantics: "только вновь созданные объекты по UID-precondition".
+# Two independent layers, because a GET-then-DELETE-by-name is NOT a precondition:
+#   1. informational: the journal uid is compared with the live uid so the report
+#      says why an object is skipped;
+#   2. authoritative: the DELETE itself carries DeleteOptions.preconditions.uid,
+#      evaluated by the API server inside the same request. If the object was
+#      deleted and re-created in between, the server answers 409 Conflict and the
+#      object survives — no window exists between check and act.
+# Deletion order is the reverse of creation (S3 → S2b → S2a → S1), so default-deny
+# and allow-dns disappear BEFORE the existing-flows policy.
+#
+# --dry-run sends no DELETE at all: it prints the plan from the journal and the
+# live uid comparison (a "would delete" line is never a performed action).
 #
 # usage: dep01-rollback.sh [--from-journal <file>] [--dry-run] [--no-probe]
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=lib.sh
 . "$HERE/lib.sh"
 
 JOURNAL_OVERRIDE=""; DRY=0; PROBE=1
@@ -31,27 +35,28 @@ done
 [ -f "$JOURNAL" ] || die "journal not found: $JOURNAL"
 
 echo "== dep01-rollback journal=$JOURNAL dry_run=$DRY"
-echo "== journal contents (creation order)"
-cat "$JOURNAL" | sed 's/^/   /'
+echo "== journal (creation order)"
+sed 's/^/   /' "$JOURNAL"
 
 deleted=0; skipped=0; failed=0
 while IFS=$'\t' read -r label kind name uid _; do
   [ -n "${name:-}" ] || continue
-  cur=$(uid_of "$kind" "$name")
-  if [ -z "$cur" ]; then
-    echo "SKIP(missing)  $label $kind/$name uid=$uid"; skipped=$((skipped+1)); continue
+  cur=$(k_uid "$kind" "$name")
+  if [ -z "${cur:-}" ]; then
+    echo "SKIP(gone)          $label $kind/$name recorded=$uid"; skipped=$((skipped + 1)); continue
   fi
-  if [ "$cur" != "$uid" ]; then
-    echo "SKIP(uid-mismatch) $label $kind/$name recorded=$uid current=$cur — not ours, left in place"
-    skipped=$((skipped+1)); continue
+  if [ "${cur}" != "${uid}" ]; then
+    echo "SKIP(uid-mismatch)  $label $kind/$name recorded=$uid current=$cur — replaced, not ours, left in place"
+    skipped=$((skipped + 1)); continue
   fi
   if [ "$DRY" = 1 ]; then
-    echo "[dry-run] would delete $kind/$name uid=$cur"; continue
+    echo "PLAN                $label $kind/$name uid=$cur (no request sent)"
+    continue
   fi
-  if "${K[@]}" -n "$NS" delete "$kind" "$name" --wait=true --timeout=60s >/dev/null; then
-    echo "DELETED        $label $kind/$name uid=$uid"; deleted=$((deleted+1))
+  if k_delete_uid "$kind" "$name" "$uid"; then
+    echo "DELETED             $label $kind/$name uid=$uid"; deleted=$((deleted + 1))
   else
-    echo "DELETE-FAILED  $label $kind/$name uid=$uid"; failed=$((failed+1))
+    echo "DELETE-FAILED       $label $kind/$name uid=$uid"; failed=$((failed + 1))
   fi
 done < <(tac "$JOURNAL")
 
@@ -59,15 +64,16 @@ echo "== rollback summary deleted=$deleted skipped=$skipped failed=$failed"
 
 if [ "$DRY" = 0 ]; then
   echo "== post-rollback object check (workloads must be untouched)"
-  "${K[@]}" -n "$NS" get pods -o wide 2>&1 | sed 's/^/   /'
-  "${K[@]}" -n "$NS" get netpol 2>&1 | sed 's/^/   /'
+  k -n "$NS" get pods -o wide 2>&1 | sed 's/^/   /'
+  k -n "$NS" get netpol 2>&1 | sed 's/^/   /'
 fi
 
 if [ "$PROBE" = 1 ] && [ "$DRY" = 0 ]; then
   echo "== post-rollback health"
-  if cnpg_state; then echo "   PASS: CNPG healthy after rollback"; else echo "   FAIL: CNPG not healthy after rollback"; failed=$((failed+1)); fi
-  if portal_probe rollback; then echo "   PASS: portal probes 200 after rollback"; else echo "   FAIL: portal probes after rollback"; failed=$((failed+1)); fi
+  if cnpg_state; then echo "   PASS: CNPG healthy after rollback"; else echo "   FAIL: CNPG not healthy after rollback"; failed=$((failed + 1)); fi
+  if mgmt_probe rollback; then echo "   PASS: portal probes 200 after rollback"; else echo "   FAIL: portal probes after rollback"; failed=$((failed + 1)); fi
 fi
 
 [ "$failed" = 0 ] || exit 1
 echo "== ROLLBACK=COMPLETE"
+exit 0

@@ -1,0 +1,11 @@
+--- captured 2026-12-01T23:41:08Z on node-01 ---
+### gate: release-precondition (real locks + real registry + live cluster)
+versions.lock: registry=ghcr.io/dedvmedved-dot/otus-diplom-portal digest=NOT_VERIFIED
+GATE=CLOSED reason=versions.lock-image.digest=NOT_VERIFIED (release not consumed)
+GATE_RC=1
+
+### offline harness (21 checks) on the node
+PASS  T21    migrator probe keeps image/job placeholders the apply step substitutes
+
+== summary PASS=21 FAIL=0
+== RESULT=ALL_PASS

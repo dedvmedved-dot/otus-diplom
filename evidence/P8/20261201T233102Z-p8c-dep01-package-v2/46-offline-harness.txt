@@ -1,0 +1,692 @@
+--- 2026-12-01T23:47:13Z ---
+### bash ops/p8c/tests/run-tests.sh -v
+== offline harness: real scripts, mocked transport
+    | versions.lock: registry=ghcr.io/dedvmedved-dot/otus-diplom-portal digest=NOT_VERIFIED
+    | GATE=CLOSED reason=versions.lock-image.digest=NOT_VERIFIED (release not consumed)
+PASS  T01    gate closed on the real main locks (digest NOT_VERIFIED)
+    | versions.lock: registry=git.aiopslab.online/aiopslab/otus-diplom-portal digest=sha256:1111111111111111111111111111111111111111111111111111111111111111
+    |   ok: versions.lock carries a real digest pin
+    | images.lock: digest=sha256:1111111111111111111111111111111111111111111111111111111111111111 verified=true
+    |   ok: images.lock entry matches and is verified:true
+    | registry: path=aiopslab/otus-diplom-portal digest=sha256:1111111111111111111111111111111111111111111111111111111111111111 mock=ok
+    |   ok: registry serves the locked digest and the bytes hash to it
+    | cluster: deployment-image=git.aiopslab.online/aiopslab/otus-diplom-portal@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    | cluster: ready-pod portal-abc123 imageID=git.aiopslab.online/aiopslab/otus-diplom-portal@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    |   ok: deployment and all 1 ready pod(s) reference the locked digest
+    | GATE=OPEN ref=git.aiopslab.online/aiopslab/otus-diplom-portal digest=sha256:1111111111111111111111111111111111111111111111111111111111111111
+PASS  T02    gate opens only when lock+images.lock+registry+pod agree
+    | versions.lock: registry=git.aiopslab.online/aiopslab/otus-diplom-portal digest=sha256:1111111111111111111111111111111111111111111111111111111111111111
+    |   ok: versions.lock carries a real digest pin
+    | images.lock: digest=sha256:1111111111111111111111111111111111111111111111111111111111111111 verified=true
+    |   ok: images.lock entry matches and is verified:true
+    | registry: path=aiopslab/otus-diplom-portal digest=sha256:1111111111111111111111111111111111111111111111111111111111111111 mock=404
+    | GATE=CLOSED reason=registry-manifest-not-found (git.aiopslab.online/aiopslab/otus-diplom-portal@sha256:1111111111111111111111111111111111111111111111111111111111111111 on git.aiopslab.online)
+PASS  T03    gate closed when the registry has no such manifest (404)
+    | versions.lock: registry=git.aiopslab.online/aiopslab/otus-diplom-portal digest=sha256:1111111111111111111111111111111111111111111111111111111111111111
+    |   ok: versions.lock carries a real digest pin
+    | images.lock: digest=sha256:1111111111111111111111111111111111111111111111111111111111111111 verified=true
+    |   ok: images.lock entry matches and is verified:true
+    | registry: path=aiopslab/otus-diplom-portal digest=sha256:1111111111111111111111111111111111111111111111111111111111111111 mock=mismatch
+    | GATE=CLOSED reason=registry-manifest-not-verified (git.aiopslab.online/aiopslab/otus-diplom-portal@sha256:1111111111111111111111111111111111111111111111111111111111111111)
+PASS  T04    gate closed when manifest bytes do not hash to the locked digest
+    | versions.lock: registry=git.aiopslab.online/aiopslab/otus-diplom-portal digest=sha256:1111111111111111111111111111111111111111111111111111111111111111
+    |   ok: versions.lock carries a real digest pin
+    | images.lock: digest=sha256:1111111111111111111111111111111111111111111111111111111111111111 verified=true
+    |   ok: images.lock entry matches and is verified:true
+    | registry: path=aiopslab/otus-diplom-portal digest=sha256:1111111111111111111111111111111111111111111111111111111111111111 mock=ok
+    |   ok: registry serves the locked digest and the bytes hash to it
+    | cluster: deployment-image=git.aiopslab.online/aiopslab/otus-diplom-portal@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    | cluster: ready-pod portal-abc123 imageID=docker.io/library/import@sha256:114e0e70
+    | GATE=CLOSED reason=ready-pod-runs-other-image (ok=0 bad=1; expected aiopslab/otus-diplom-portal@sha256:1111111111111111111111111111111111111111111111111111111111111111)
+PASS  T05    gate closed when a Ready pod runs a different imageID than spec.image
+    | versions.lock: registry=git.aiopslab.online/aiopslab/otus-diplom-portal digest=sha256:1111111111111111111111111111111111111111111111111111111111111111
+    |   ok: versions.lock carries a real digest pin
+    | images.lock: digest=sha256:1111111111111111111111111111111111111111111111111111111111111111 verified=true
+    |   ok: images.lock entry matches and is verified:true
+    | registry: path=aiopslab/otus-diplom-portal digest=sha256:1111111111111111111111111111111111111111111111111111111111111111 mock=ok
+    |   ok: registry serves the locked digest and the bytes hash to it
+    | cluster: deployment-image=git.aiopslab.online/aiopslab/otus-diplom-portal@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    | cluster: ready-pod portal-abc123 imageID=git.aiopslab.online/aiopslab/otus-diplom-portal@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    |   ok: deployment and all 1 ready pod(s) reference the locked digest
+    | GATE=OPEN ref=git.aiopslab.online/aiopslab/otus-diplom-portal digest=sha256:1111111111111111111111111111111111111111111111111111111111111111
+PASS  T06    registry path keeps the owner segment (aiopslab/...) — no double strip
+    | == dep01-rollback journal=/tmp/tmp.blvmbgnyyD/state/journal.tsv dry_run=0
+    | == journal (creation order)
+    |    S1	networkpolicy	p8c-cnpg-existing-flows	uid-old-stale	2026-12-02T00:00:00Z
+    | SKIP(uid-mismatch)  S1 networkpolicy/p8c-cnpg-existing-flows recorded=uid-old-stale current=uid-new-replaced — replaced, not ours, left in place
+    | == rollback summary deleted=0 skipped=1 failed=0
+    | == post-rollback object check (workloads must be untouched)
+    | == ROLLBACK=COMPLETE
+PASS  T07    object replaced after the journal entry is left in place (no DELETE sent)
+    | == dep01-rollback journal=/tmp/tmp.NP50qgeqOT/state/journal.tsv dry_run=0
+    | == journal (creation order)
+    |    S1	networkpolicy	a	uid-a-1	2026-12-02T00:00:00Z
+    |    S2a	networkpolicy	b	uid-b-1	2026-12-02T00:00:01Z
+    |    S3	networkpolicy	c	uid-c-1	2026-12-02T00:00:02Z
+    | DELETED             S3 networkpolicy/c uid=uid-c-1
+    | DELETED             S2a networkpolicy/b uid=uid-b-1
+    | DELETED             S1 networkpolicy/a uid=uid-a-1
+    | == rollback summary deleted=3 skipped=0 failed=0
+    | == post-rollback object check (workloads must be untouched)
+    | == ROLLBACK=COMPLETE
+PASS  T08    rollback deletes in reverse creation order (S3 -> S2b -> S2a -> S1)
+    | == dep01-rollback journal=/tmp/tmp.tYTBY3YgoO/state/journal.tsv dry_run=1
+    | == journal (creation order)
+    |    S2a	networkpolicy	baseline-default-deny-all	uid-x-1	2026-12-02T00:00:00Z
+    | PLAN                S2a networkpolicy/baseline-default-deny-all uid=uid-x-1 (no request sent)
+    | == rollback summary deleted=0 skipped=0 failed=0
+    | == ROLLBACK=COMPLETE
+PASS  T09    rollback --dry-run sends no DELETE and changes nothing
+    | == dep01-apply run=20261201T234714Z dry_run=0 keep_tunnel=1 migrator_probe=0 scl=0 recreate=0 state=/tmp/tmp.VcTfowiKII/state
+    | == gate: release-precondition (fail-closed)
+    | versions.lock: registry=ghcr.io/dedvmedved-dot/otus-diplom-portal digest=NOT_VERIFIED
+    | GATE=CLOSED reason=versions.lock-image.digest=NOT_VERIFIED (release not consumed)
+    | FAIL[init]: gate closed — no changes applied
+    | == UNWIND: journal empty, nothing was created
+PASS  T10    apply mutates nothing while the registry digest/lock is unconfirmed
+    | == dep01-apply run=20261201T234714Z dry_run=0 keep_tunnel=1 migrator_probe=0 scl=0 recreate=0 state=/tmp/tmp.OaU5yUIDnb/state
+    | == gate: release-precondition (fail-closed)
+    | versions.lock: registry=git.aiopslab.online/aiopslab/otus-diplom-portal digest=sha256:1111111111111111111111111111111111111111111111111111111111111111
+    |   ok: versions.lock carries a real digest pin
+    | images.lock: digest=sha256:1111111111111111111111111111111111111111111111111111111111111111 verified=true
+    |   ok: images.lock entry matches and is verified:true
+    | registry: path=aiopslab/otus-diplom-portal digest=sha256:1111111111111111111111111111111111111111111111111111111111111111 mock=ok
+    |   ok: registry serves the locked digest and the bytes hash to it
+    | cluster: deployment-image=git.aiopslab.online/aiopslab/otus-diplom-portal@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    | cluster: ready-pod portal-abc123 imageID=git.aiopslab.online/aiopslab/otus-diplom-portal@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    |   ok: deployment and all 1 ready pod(s) reference the locked digest
+    | GATE=OPEN ref=git.aiopslab.online/aiopslab/otus-diplom-portal digest=sha256:1111111111111111111111111111111111111111111111111111111111111111
+    | == S1 p8c-cnpg-existing-flows
+    |    created networkpolicy/p8c-cnpg-existing-flows uid=uid-p8c-cnpg-existing-flows-3
+    | -- hard check: S1: CNPG 3/3 with 2 streaming standbys
+    | cnpg instances=3 readyInstances=3 primary=portal-db-2
+    | cnpg streamingStandbys=2
+    |    PASS: S1: CNPG 3/3 with 2 streaming standbys
+    | -- hard check: S1: portal mgmt probes 200 (portal not yet selected by a policy)
+    | S1 mgmt /startupz=200 /readyz=200 /livez=200 (mock)
+    |    PASS: S1: portal mgmt probes 200 (portal not yet selected by a policy)
+    | == S2a baseline-default-deny-all (transient degradation expected until S3)
+    |    created networkpolicy/baseline-default-deny-all uid=uid-baseline-default-deny-all-4
+    | -- hard check: S2a: default-deny present
+    |    networkpolicy/baseline-default-deny-all present uid=uid-baseline-default-deny-all-4
+    |    PASS: S2a: default-deny present
+    | -- recorded check: S2a probe (portal readiness is expected to drop until S3)
+    | S2a mgmt /startupz=200 /readyz=200 /livez=200 (mock)
+    | == S2b baseline-allow-dns-egress
+    | Error from server: create failed (injected) for networkpolicy/baseline-allow-dns-egress
+    | FAIL[S2b]: create failed: networkpolicy/baseline-allow-dns-egress
+    | == UNWIND (step=S2b): removing every object created by run 20261201T234714Z
+    | == dep01-rollback journal=/tmp/tmp.OaU5yUIDnb/state/journal.tsv dry_run=0
+    | == journal (creation order)
+    |    S1	networkpolicy	p8c-cnpg-existing-flows	uid-p8c-cnpg-existing-flows-3	2026-12-01T23:47:14Z
+    |    S2a	networkpolicy	baseline-default-deny-all	uid-baseline-default-deny-all-4	2026-12-01T23:47:14Z
+    | DELETED             S2a networkpolicy/baseline-default-deny-all uid=uid-baseline-default-deny-all-4
+    | DELETED             S1 networkpolicy/p8c-cnpg-existing-flows uid=uid-p8c-cnpg-existing-flows-3
+    | == rollback summary deleted=2 skipped=0 failed=0
+    | == post-rollback object check (workloads must be untouched)
+    | == post-rollback health
+    | cnpg instances=3 readyInstances=3 primary=portal-db-2
+    | cnpg streamingStandbys=2
+    |    PASS: CNPG healthy after rollback
+    | rollback mgmt /startupz=200 /readyz=200 /livez=200 (mock)
+    |    PASS: portal probes 200 after rollback
+    | == ROLLBACK=COMPLETE
+    | == UNWIND=COMPLETE
+PASS  T11    create error after default-deny unwinds every created object (deny removed)
+    | == dep01-apply run=20261201T234714Z dry_run=0 keep_tunnel=1 migrator_probe=1 scl=1 recreate=1 state=/tmp/tmp.7Rc6NUQZmm/state
+    | == gate: release-precondition (fail-closed)
+    | versions.lock: registry=git.aiopslab.online/aiopslab/otus-diplom-portal digest=sha256:1111111111111111111111111111111111111111111111111111111111111111
+    |   ok: versions.lock carries a real digest pin
+    | images.lock: digest=sha256:1111111111111111111111111111111111111111111111111111111111111111 verified=true
+    |   ok: images.lock entry matches and is verified:true
+    | registry: path=aiopslab/otus-diplom-portal digest=sha256:1111111111111111111111111111111111111111111111111111111111111111 mock=ok
+    |   ok: registry serves the locked digest and the bytes hash to it
+    | cluster: deployment-image=git.aiopslab.online/aiopslab/otus-diplom-portal@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    | cluster: ready-pod portal-abc123 imageID=git.aiopslab.online/aiopslab/otus-diplom-portal@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    |   ok: deployment and all 1 ready pod(s) reference the locked digest
+    | GATE=OPEN ref=git.aiopslab.online/aiopslab/otus-diplom-portal digest=sha256:1111111111111111111111111111111111111111111111111111111111111111
+    | == S1 p8c-cnpg-existing-flows
+    |    created networkpolicy/p8c-cnpg-existing-flows uid=uid-p8c-cnpg-existing-flows-3
+    | -- hard check: S1: CNPG 3/3 with 2 streaming standbys
+    | cnpg instances=3 readyInstances=3 primary=portal-db-2
+    | cnpg streamingStandbys=2
+    |    PASS: S1: CNPG 3/3 with 2 streaming standbys
+    | -- hard check: S1: portal mgmt probes 200 (portal not yet selected by a policy)
+    | S1 mgmt /startupz=200 /readyz=200 /livez=200 (mock)
+    |    PASS: S1: portal mgmt probes 200 (portal not yet selected by a policy)
+    | == S2a baseline-default-deny-all (transient degradation expected until S3)
+    |    created networkpolicy/baseline-default-deny-all uid=uid-baseline-default-deny-all-4
+    | -- hard check: S2a: default-deny present
+    |    networkpolicy/baseline-default-deny-all present uid=uid-baseline-default-deny-all-4
+    |    PASS: S2a: default-deny present
+    | -- recorded check: S2a probe (portal readiness is expected to drop until S3)
+    | S2a mgmt /startupz=200 /readyz=200 /livez=200 (mock)
+    | == S2b baseline-allow-dns-egress
+    |    created networkpolicy/baseline-allow-dns-egress uid=uid-baseline-allow-dns-egress-5
+    | -- hard check: S2b: default-deny + allow-dns present
+    |    networkpolicy/baseline-default-deny-all present uid=uid-baseline-default-deny-all-4
+    |    networkpolicy/baseline-allow-dns-egress present uid=uid-baseline-allow-dns-egress-5
+    |    PASS: S2b: default-deny + allow-dns present
+    | -- hard check: S2b: allow-dns opens kube-dns 53/UDP+TCP
+    | dns_assert: baseline-allow-dns-egress selects kube-dns:53 UDP+TCP
+    |    PASS: S2b: allow-dns opens kube-dns 53/UDP+TCP
+    | -- recorded check: S2b probe
+    | S2b mgmt /startupz=200 /readyz=200 /livez=200 (mock)
+    | == S3 p8c-portal-flows + p8c-migrator-flows
+    |    created networkpolicy/p8c-portal-flows uid=uid-p8c-portal-flows-6
+    |    created networkpolicy/p8c-migrator-flows uid=uid-p8c-migrator-flows-7
+    | == S3 addendum p8c-portal-tunnel-ingress (temporary Edge publication path)
+    |    created networkpolicy/p8c-portal-tunnel-ingress uid=uid-p8c-portal-tunnel-ingress-8
+    | -- hard check: S3: all DEP-01 policies present
+    |    networkpolicy/baseline-default-deny-all present uid=uid-baseline-default-deny-all-4
+    |    networkpolicy/baseline-allow-dns-egress present uid=uid-baseline-allow-dns-egress-5
+    |    networkpolicy/p8c-portal-flows present uid=uid-p8c-portal-flows-6
+    |    networkpolicy/p8c-migrator-flows present uid=uid-p8c-migrator-flows-7
+    |    PASS: S3: all DEP-01 policies present
+    | -- hard check: S3: portal flows open kube-dns 53/UDP+TCP
+    | dns_assert: p8c-portal-flows selects kube-dns:53 UDP+TCP
+    |    PASS: S3: portal flows open kube-dns 53/UDP+TCP
+    | -- hard check: S3: CNPG still 3/3 streaming
+    | cnpg instances=3 readyInstances=3 primary=portal-db-2
+    | cnpg streamingStandbys=2
+    |    PASS: S3: CNPG still 3/3 streaming
+    | -- hard check: S3: portal /startupz /readyz /livez = 200
+    | S3 mgmt /startupz=200 /readyz=200 /livez=200 (mock)
+    |    PASS: S3: portal /startupz /readyz /livez = 200
+    | -- hard check: S3: portal has a live PostgreSQL backend (portal->5432 proven)
+    | db_proof: portal pod IPs=10.244.190.41
+    | db_proof: backend client=10.244.190.41 state=idle backend_start=2026-12-02T00:10:00Z
+    | db_proof: portal backends=1
+    |    PASS: S3: portal has a live PostgreSQL backend (portal->5432 proven)
+    | -- recorded check: S3: a new backend was opened after S2a (2026-12-01T23:47:14Z) — fresh DNS+5432
+    | db_proof: portal pod IPs=10.244.190.41
+    | db_proof: backend client=10.244.190.41 state=idle backend_start=2026-12-02T00:10:00Z
+    | db_proof: portal backends=1 newest=2026-12-02T00:10:00Z since=2026-12-01T23:47:14Z
+    | -- hard check: S3: unauthenticated Service API stays closed (401/403)
+    | api unauth /api/v1/health=401
+    |    PASS: S3: unauthenticated Service API stays closed (401/403)
+    | -- hard check: S3: authorized 200 through the real publication path
+    | publication authorized GET (mock)=200
+    |    PASS: S3: authorized 200 through the real publication path
+    | -- recorded check: S3: anonymous publication stays closed (401/403)
+    | publication anonymous GET (mock)=401
+    | == S3b migrator probe under the final policies
+    |    created job/portal-migrate-probe-20261201t234714z uid=uid-portal-migrate-probe-20261201t234714z-9 (image=git.aiopslab.online/aiopslab/otus-diplom-portal@sha256:1111111111111111111111111111111111111111111111111111111111111111)
+    |    2026/12/01 00:00:00 migration version 1 applied (checksum 53e37c762d9e)
+    | -- hard check: S3b: migrator log confirms the ledger checksum
+    |    PASS: S3b: migrator log confirms the ledger checksum
+    | -- hard check: S3b: schema ledger still version 1 with the expected checksum
+    |    PASS: S3b: schema ledger still version 1 with the expected checksum
+    |    removed probe job/portal-migrate-probe-20261201t234714z (uid precondition)
+    | == SCL-01 HPA + SCL-02 PDB (portal only; CNPG operator PDBs untouched)
+    |    created horizontalpodautoscaler/portal uid=uid-portal-9
+    |    created poddisruptionbudget/portal uid=uid-portal-10
+    | -- hard check: SCL: HPA portal present
+    |    hpa/portal present uid=uid-portal-9
+    |    PASS: SCL: HPA portal present
+    | -- hard check: SCL: PDB portal present
+    |    pdb/portal present uid=uid-portal-10
+    |    PASS: SCL: PDB portal present
+    | -- hard check: SCL: operator PDBs untouched (portal-db, portal-db-primary)
+    |    pdb/portal-db present uid=opdb-1
+    |    pdb/portal-db-primary present uid=opdb-2
+    |    PASS: SCL: operator PDBs untouched (portal-db, portal-db-primary)
+    | == recreate: delete the portal pod by UID precondition and require health again
+    |    deleted pod/portal-abc123 uid=pod-1
+    | -- hard check: recreate: mgmt probes 200 on the replacement pod
+    | recreate mgmt /startupz=200 /readyz=200 /livez=200 (mock)
+    |    PASS: recreate: mgmt probes 200 on the replacement pod
+    | -- hard check: recreate: unauthenticated Service API stays closed
+    | api unauth /api/v1/health=401
+    |    PASS: recreate: unauthenticated Service API stays closed
+    | -- hard check: recreate: authorized 200 through the publication path
+    | publication authorized GET (mock)=200
+    |    PASS: recreate: authorized 200 through the publication path
+    | == DONE run=20261201T234714Z journal=/tmp/tmp.7Rc6NUQZmm/state/journal.tsv
+    | == rollback command: bash /root/otus-diplom/ops/p8c/dep01-rollback.sh --from-journal /tmp/tmp.7Rc6NUQZmm/state/journal.tsv
+PASS  T12    full gated run applies S1..S3+addendum+SCL and removes the migrator probe
+    | 
+    | ## 1 inventory: namespace portal
+    |    
+    | 
+    | ## 2 image identity (registry digest, not a local import)
+    |    image=git.aiopslab.online/aiopslab/otus-diplom-portal@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    |    pullPolicy=IfNotPresent nodeSelector=<none>
+    |    digest pinned: yes
+    | PASS  Deployment image pinned by digest
+    | PASS  image is not a local-only build
+    | PASS  imagePullPolicy is not Never
+    | PASS  no single-node pin
+    |    versions.lock: ref=git.aiopslab.online/aiopslab/otus-diplom-portal path=aiopslab/otus-diplom-portal digest=sha256:1111111111111111111111111111111111111111111111111111111111111111
+    |    ready-pod portal-abc123 imageID=git.aiopslab.online/aiopslab/otus-diplom-portal@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    | PASS  all 1 ready pod(s) run aiopslab/otus-diplom-portal@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    | 
+    | ## 3 portal health (mgmt 8081)
+    | postcheck mgmt /startupz=200 /readyz=200 /livez=200 (mock)
+    | PASS  mgmt /startupz /readyz /livez = 200
+    | 
+    | ## 4 API surface
+    | api unauth /api/v1/health=401
+    | PASS  unauthenticated API through the Service is refused
+    | publication authorized GET (mock)=200
+    | PASS  authorized 200 through the publication path
+    | publication anonymous GET (mock)=401
+    | PASS  anonymous access through the publication path is refused
+    | 
+    | ## 5 NetworkPolicy baseline (DEP-01 S1..S3 + optional addendum)
+    |    present: p8c-cnpg-existing-flows uid=u1
+    |    present: baseline-default-deny-all uid=u2
+    |    present: baseline-allow-dns-egress uid=u3
+    |    present: p8c-portal-flows uid=u4
+    |    present: p8c-migrator-flows uid=u5
+    | PASS  all five DEP-01 policies present (missing=0)
+    | 
+    | ## 6 DNS egress (structural)
+    | dns_assert: baseline-allow-dns-egress selects kube-dns:53 UDP+TCP
+    | dns_assert: p8c-portal-flows selects kube-dns:53 UDP+TCP
+    | PASS  kube-dns:53 UDP+TCP allowed for portal and namespace baseline
+    | 
+    | ## 7 portal -> PostgreSQL (server-side)
+    | db_proof: portal pod IPs=10.244.190.41
+    | db_proof: backend client=10.244.190.41 state=idle backend_start=2026-12-02T00:10:00Z
+    | db_proof: portal backends=1
+    | PASS  live backend from a portal pod (portal->5432 proven)
+    | 
+    | ## 8 migrator (Job + ledger)
+    |    job portal-migrate-0001 succeeded=1
+    |    2026/12/01 00:00:00 migration version 1 applied (checksum 53e37c762d9e)
+    |    ledger version|checksum|source_revision = 1|53e37c762d9efd4f8985ad848d33a6a3604c4554e65accb39429d14d62dfdbe7|4c09d6b4a85e2d021516244988f48b92eade7acf
+    | PASS  migrator Job complete and ledger version 1 present
+    | 
+    | ## 9 CNPG (Cluster is never modified by this package)
+    | cnpg instances=3 readyInstances=3 primary=portal-db-2
+    | cnpg streamingStandbys=2
+    | PASS  CNPG 3/3 healthy with 2 streaming standbys
+    |    operator PDBs:
+    |      
+    | PASS  operator PDBs portal-db and portal-db-primary still present
+    | 
+    | ## 10 SCL-01 HPA / SCL-02 PDB
+    | PASS  HPA portal present
+    | PASS  PDB portal present
+    | PASS  no DEP-01 object outside ns portal
+    | 
+    | POSTCHECK=PASS
+PASS  T13    postcheck PASS when every criterion holds
+    | 
+    | ## 1 inventory: namespace portal
+    |    
+    | 
+    | ## 2 image identity (registry digest, not a local import)
+    |    image=git.aiopslab.online/aiopslab/otus-diplom-portal@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    |    pullPolicy=IfNotPresent nodeSelector=<none>
+    |    digest pinned: yes
+    | PASS  Deployment image pinned by digest
+    | PASS  image is not a local-only build
+    | PASS  imagePullPolicy is not Never
+    | PASS  no single-node pin
+    |    versions.lock: ref=git.aiopslab.online/aiopslab/otus-diplom-portal path=aiopslab/otus-diplom-portal digest=sha256:1111111111111111111111111111111111111111111111111111111111111111
+    |    ready-pod portal-abc123 imageID=git.aiopslab.online/aiopslab/otus-diplom-portal@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    | PASS  all 1 ready pod(s) run aiopslab/otus-diplom-portal@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    | 
+    | ## 3 portal health (mgmt 8081)
+    | postcheck mgmt /startupz=200 /readyz=200 /livez=200 (mock)
+    | PASS  mgmt /startupz /readyz /livez = 200
+    | 
+    | ## 4 API surface
+    | api unauth /api/v1/health=401
+    | PASS  unauthenticated API through the Service is refused
+    | publication authorized GET (mock)=200
+    | PASS  authorized 200 through the publication path
+    | publication anonymous GET (mock)=401
+    | PASS  anonymous access through the publication path is refused
+    | 
+    | ## 5 NetworkPolicy baseline (DEP-01 S1..S3 + optional addendum)
+    |    present: p8c-cnpg-existing-flows uid=u1
+    |    present: baseline-default-deny-all uid=u2
+    |    present: baseline-allow-dns-egress uid=u3
+    |    ABSENT : p8c-portal-flows
+    |    present: p8c-migrator-flows uid=u5
+    | FAIL  all five DEP-01 policies present (missing=1)
+    | 
+    | ## 6 DNS egress (structural)
+    | dns_assert: baseline-allow-dns-egress selects kube-dns:53 UDP+TCP
+    | dns_assert: p8c-portal-flows selects kube-dns:53 UDP+TCP
+    | PASS  kube-dns:53 UDP+TCP allowed for portal and namespace baseline
+    | 
+    | ## 7 portal -> PostgreSQL (server-side)
+    | db_proof: portal pod IPs=10.244.190.41
+    | db_proof: backend client=10.244.190.41 state=idle backend_start=2026-12-02T00:10:00Z
+    | db_proof: portal backends=1
+    | PASS  live backend from a portal pod (portal->5432 proven)
+    | 
+    | ## 8 migrator (Job + ledger)
+    |    job portal-migrate-0001 succeeded=1
+    |    2026/12/01 00:00:00 migration version 1 applied (checksum 53e37c762d9e)
+    |    ledger version|checksum|source_revision = 1|53e37c762d9efd4f8985ad848d33a6a3604c4554e65accb39429d14d62dfdbe7|4c09d6b4a85e2d021516244988f48b92eade7acf
+    | PASS  migrator Job complete and ledger version 1 present
+    | 
+    | ## 9 CNPG (Cluster is never modified by this package)
+    | cnpg instances=3 readyInstances=3 primary=portal-db-2
+    | cnpg streamingStandbys=2
+    | PASS  CNPG 3/3 healthy with 2 streaming standbys
+    |    operator PDBs:
+    |      
+    | PASS  operator PDBs portal-db and portal-db-primary still present
+    | 
+    | ## 10 SCL-01 HPA / SCL-02 PDB
+    | PASS  HPA portal present
+    | PASS  PDB portal present
+    | PASS  no DEP-01 object outside ns portal
+    | 
+    | POSTCHECK=FAIL
+PASS  T14    a missing DEP-01 policy makes postcheck fail (rc=1), not a printed note
+    | 
+    | ## 1 inventory: namespace portal
+    |    
+    | 
+    | ## 2 image identity (registry digest, not a local import)
+    |    image=git.aiopslab.online/aiopslab/otus-diplom-portal@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    |    pullPolicy=IfNotPresent nodeSelector=<none>
+    |    digest pinned: yes
+    | PASS  Deployment image pinned by digest
+    | PASS  image is not a local-only build
+    | PASS  imagePullPolicy is not Never
+    | PASS  no single-node pin
+    |    versions.lock: ref=git.aiopslab.online/aiopslab/otus-diplom-portal path=aiopslab/otus-diplom-portal digest=sha256:1111111111111111111111111111111111111111111111111111111111111111
+    |    ready-pod portal-abc123 imageID=git.aiopslab.online/aiopslab/otus-diplom-portal@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    | PASS  all 1 ready pod(s) run aiopslab/otus-diplom-portal@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    | 
+    | ## 3 portal health (mgmt 8081)
+    | postcheck mgmt /startupz=200 /readyz=200 /livez=200 (mock)
+    | PASS  mgmt /startupz /readyz /livez = 200
+    | 
+    | ## 4 API surface
+    | api unauth /api/v1/health=401
+    | PASS  unauthenticated API through the Service is refused
+    | publication authorized GET (mock)=401
+    | FAIL  authorized 200 through the publication path
+    | publication anonymous GET (mock)=401
+    | PASS  anonymous access through the publication path is refused
+    | 
+    | ## 5 NetworkPolicy baseline (DEP-01 S1..S3 + optional addendum)
+    |    present: p8c-cnpg-existing-flows uid=u1
+    |    present: baseline-default-deny-all uid=u2
+    |    present: baseline-allow-dns-egress uid=u3
+    |    present: p8c-portal-flows uid=u4
+    |    present: p8c-migrator-flows uid=u5
+    | PASS  all five DEP-01 policies present (missing=0)
+    | 
+    | ## 6 DNS egress (structural)
+    | dns_assert: baseline-allow-dns-egress selects kube-dns:53 UDP+TCP
+    | dns_assert: p8c-portal-flows selects kube-dns:53 UDP+TCP
+    | PASS  kube-dns:53 UDP+TCP allowed for portal and namespace baseline
+    | 
+    | ## 7 portal -> PostgreSQL (server-side)
+    | db_proof: portal pod IPs=10.244.190.41
+    | db_proof: backend client=10.244.190.41 state=idle backend_start=2026-12-02T00:10:00Z
+    | db_proof: portal backends=1
+    | PASS  live backend from a portal pod (portal->5432 proven)
+    | 
+    | ## 8 migrator (Job + ledger)
+    |    job portal-migrate-0001 succeeded=1
+    |    2026/12/01 00:00:00 migration version 1 applied (checksum 53e37c762d9e)
+    |    ledger version|checksum|source_revision = 1|53e37c762d9efd4f8985ad848d33a6a3604c4554e65accb39429d14d62dfdbe7|4c09d6b4a85e2d021516244988f48b92eade7acf
+    | PASS  migrator Job complete and ledger version 1 present
+    | 
+    | ## 9 CNPG (Cluster is never modified by this package)
+    | cnpg instances=3 readyInstances=3 primary=portal-db-2
+    | cnpg streamingStandbys=2
+    | PASS  CNPG 3/3 healthy with 2 streaming standbys
+    |    operator PDBs:
+    |      
+    | PASS  operator PDBs portal-db and portal-db-primary still present
+    | 
+    | ## 10 SCL-01 HPA / SCL-02 PDB
+    | PASS  HPA portal present
+    | PASS  PDB portal present
+    | PASS  no DEP-01 object outside ns portal
+    | 
+    | POSTCHECK=FAIL
+PASS  T15    publication answering 401 fails the authorized-200 criterion
+    | 
+    | ## 1 inventory: namespace portal
+    |    
+    | 
+    | ## 2 image identity (registry digest, not a local import)
+    |    image=git.aiopslab.online/aiopslab/otus-diplom-portal@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    |    pullPolicy=IfNotPresent nodeSelector=<none>
+    |    digest pinned: yes
+    | PASS  Deployment image pinned by digest
+    | PASS  image is not a local-only build
+    | PASS  imagePullPolicy is not Never
+    | PASS  no single-node pin
+    |    versions.lock: ref=git.aiopslab.online/aiopslab/otus-diplom-portal path=aiopslab/otus-diplom-portal digest=sha256:1111111111111111111111111111111111111111111111111111111111111111
+    |    ready-pod portal-abc123 imageID=git.aiopslab.online/aiopslab/otus-diplom-portal@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    | PASS  all 1 ready pod(s) run aiopslab/otus-diplom-portal@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    | 
+    | ## 3 portal health (mgmt 8081)
+    | postcheck mgmt /startupz=200 /readyz=200 /livez=200 (mock)
+    | PASS  mgmt /startupz /readyz /livez = 200
+    | 
+    | ## 4 API surface
+    | api unauth /api/v1/health=200
+    | FAIL  unauthenticated API through the Service is refused
+    | publication authorized GET (mock)=200
+    | PASS  authorized 200 through the publication path
+    | publication anonymous GET (mock)=401
+    | PASS  anonymous access through the publication path is refused
+    | 
+    | ## 5 NetworkPolicy baseline (DEP-01 S1..S3 + optional addendum)
+    |    present: p8c-cnpg-existing-flows uid=u1
+    |    present: baseline-default-deny-all uid=u2
+    |    present: baseline-allow-dns-egress uid=u3
+    |    present: p8c-portal-flows uid=u4
+    |    present: p8c-migrator-flows uid=u5
+    | PASS  all five DEP-01 policies present (missing=0)
+    | 
+    | ## 6 DNS egress (structural)
+    | dns_assert: baseline-allow-dns-egress selects kube-dns:53 UDP+TCP
+    | dns_assert: p8c-portal-flows selects kube-dns:53 UDP+TCP
+    | PASS  kube-dns:53 UDP+TCP allowed for portal and namespace baseline
+    | 
+    | ## 7 portal -> PostgreSQL (server-side)
+    | db_proof: portal pod IPs=10.244.190.41
+    | db_proof: backend client=10.244.190.41 state=idle backend_start=2026-12-02T00:10:00Z
+    | db_proof: portal backends=1
+    | PASS  live backend from a portal pod (portal->5432 proven)
+    | 
+    | ## 8 migrator (Job + ledger)
+    |    job portal-migrate-0001 succeeded=1
+    |    2026/12/01 00:00:00 migration version 1 applied (checksum 53e37c762d9e)
+    |    ledger version|checksum|source_revision = 1|53e37c762d9efd4f8985ad848d33a6a3604c4554e65accb39429d14d62dfdbe7|4c09d6b4a85e2d021516244988f48b92eade7acf
+    | PASS  migrator Job complete and ledger version 1 present
+    | 
+    | ## 9 CNPG (Cluster is never modified by this package)
+    | cnpg instances=3 readyInstances=3 primary=portal-db-2
+    | cnpg streamingStandbys=2
+    | PASS  CNPG 3/3 healthy with 2 streaming standbys
+    |    operator PDBs:
+    |      
+    | PASS  operator PDBs portal-db and portal-db-primary still present
+    | 
+    | ## 10 SCL-01 HPA / SCL-02 PDB
+    | PASS  HPA portal present
+    | PASS  PDB portal present
+    | PASS  no DEP-01 object outside ns portal
+    | 
+    | POSTCHECK=FAIL
+PASS  T16    API answering 200 without credentials fails the closed-API criterion
+    | 
+    | ## 1 inventory: namespace portal
+    |    
+    | 
+    | ## 2 image identity (registry digest, not a local import)
+    |    image=git.aiopslab.online/aiopslab/otus-diplom-portal@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    |    pullPolicy=IfNotPresent nodeSelector=<none>
+    |    digest pinned: yes
+    | PASS  Deployment image pinned by digest
+    | PASS  image is not a local-only build
+    | PASS  imagePullPolicy is not Never
+    | PASS  no single-node pin
+    |    versions.lock: ref=git.aiopslab.online/aiopslab/otus-diplom-portal path=aiopslab/otus-diplom-portal digest=sha256:1111111111111111111111111111111111111111111111111111111111111111
+    |    ready-pod portal-abc123 imageID=docker.io/library/import@sha256:114e0e70
+    | FAIL  ready pod imageID matches the locked digest (ok=0 bad=1 seen=1)
+    | 
+    | ## 3 portal health (mgmt 8081)
+    | postcheck mgmt /startupz=200 /readyz=200 /livez=200 (mock)
+    | PASS  mgmt /startupz /readyz /livez = 200
+    | 
+    | ## 4 API surface
+    | api unauth /api/v1/health=401
+    | PASS  unauthenticated API through the Service is refused
+    | publication authorized GET (mock)=200
+    | PASS  authorized 200 through the publication path
+    | publication anonymous GET (mock)=401
+    | PASS  anonymous access through the publication path is refused
+    | 
+    | ## 5 NetworkPolicy baseline (DEP-01 S1..S3 + optional addendum)
+    |    present: p8c-cnpg-existing-flows uid=u1
+    |    present: baseline-default-deny-all uid=u2
+    |    present: baseline-allow-dns-egress uid=u3
+    |    present: p8c-portal-flows uid=u4
+    |    present: p8c-migrator-flows uid=u5
+    | PASS  all five DEP-01 policies present (missing=0)
+    | 
+    | ## 6 DNS egress (structural)
+    | dns_assert: baseline-allow-dns-egress selects kube-dns:53 UDP+TCP
+    | dns_assert: p8c-portal-flows selects kube-dns:53 UDP+TCP
+    | PASS  kube-dns:53 UDP+TCP allowed for portal and namespace baseline
+    | 
+    | ## 7 portal -> PostgreSQL (server-side)
+    | db_proof: portal pod IPs=10.244.190.41
+    | db_proof: backend client=10.244.190.41 state=idle backend_start=2026-12-02T00:10:00Z
+    | db_proof: portal backends=1
+    | PASS  live backend from a portal pod (portal->5432 proven)
+    | 
+    | ## 8 migrator (Job + ledger)
+    |    job portal-migrate-0001 succeeded=1
+    |    2026/12/01 00:00:00 migration version 1 applied (checksum 53e37c762d9e)
+    |    ledger version|checksum|source_revision = 1|53e37c762d9efd4f8985ad848d33a6a3604c4554e65accb39429d14d62dfdbe7|4c09d6b4a85e2d021516244988f48b92eade7acf
+    | PASS  migrator Job complete and ledger version 1 present
+    | 
+    | ## 9 CNPG (Cluster is never modified by this package)
+    | cnpg instances=3 readyInstances=3 primary=portal-db-2
+    | cnpg streamingStandbys=2
+    | PASS  CNPG 3/3 healthy with 2 streaming standbys
+    |    operator PDBs:
+    |      
+    | PASS  operator PDBs portal-db and portal-db-primary still present
+    | 
+    | ## 10 SCL-01 HPA / SCL-02 PDB
+    | PASS  HPA portal present
+    | PASS  PDB portal present
+    | PASS  no DEP-01 object outside ns portal
+    | 
+    | POSTCHECK=FAIL
+PASS  T17    postcheck fails when the ready pod imageID is not the locked digest
+    | 
+    | ## 1 inventory: namespace portal
+    |    
+    | 
+    | ## 2 image identity (registry digest, not a local import)
+    |    image=git.aiopslab.online/aiopslab/otus-diplom-portal@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    |    pullPolicy=IfNotPresent nodeSelector=<none>
+    |    digest pinned: yes
+    | PASS  Deployment image pinned by digest
+    | PASS  image is not a local-only build
+    | PASS  imagePullPolicy is not Never
+    | PASS  no single-node pin
+    |    versions.lock: ref=git.aiopslab.online/aiopslab/otus-diplom-portal path=aiopslab/otus-diplom-portal digest=sha256:1111111111111111111111111111111111111111111111111111111111111111
+    |    ready-pod portal-abc123 imageID=git.aiopslab.online/aiopslab/otus-diplom-portal@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    | PASS  all 1 ready pod(s) run aiopslab/otus-diplom-portal@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    | 
+    | ## 3 portal health (mgmt 8081)
+    | postcheck mgmt /startupz=200 /readyz=200 /livez=200 (mock)
+    | PASS  mgmt /startupz /readyz /livez = 200
+    | 
+    | ## 4 API surface
+    | api unauth /api/v1/health=401
+    | PASS  unauthenticated API through the Service is refused
+    | publication: NO CREDENTIALS (PORTAL_BASIC_USER/PORTAL_BASIC_PASS or PORTAL_BASIC_AUTH_FILE) — criterion cannot be evaluated
+    | FAIL  authorized 200 through the publication path
+    | publication anonymous GET (mock)=401
+    | PASS  anonymous access through the publication path is refused
+    | 
+    | ## 5 NetworkPolicy baseline (DEP-01 S1..S3 + optional addendum)
+    |    present: p8c-cnpg-existing-flows uid=u1
+    |    present: baseline-default-deny-all uid=u2
+    |    present: baseline-allow-dns-egress uid=u3
+    |    present: p8c-portal-flows uid=u4
+    |    present: p8c-migrator-flows uid=u5
+    | PASS  all five DEP-01 policies present (missing=0)
+    | 
+    | ## 6 DNS egress (structural)
+    | dns_assert: baseline-allow-dns-egress selects kube-dns:53 UDP+TCP
+    | dns_assert: p8c-portal-flows selects kube-dns:53 UDP+TCP
+    | PASS  kube-dns:53 UDP+TCP allowed for portal and namespace baseline
+    | 
+    | ## 7 portal -> PostgreSQL (server-side)
+    | db_proof: portal pod IPs=10.244.190.41
+    | db_proof: backend client=10.244.190.41 state=idle backend_start=2026-12-02T00:10:00Z
+    | db_proof: portal backends=1
+    | PASS  live backend from a portal pod (portal->5432 proven)
+    | 
+    | ## 8 migrator (Job + ledger)
+    |    job portal-migrate-0001 succeeded=1
+    |    2026/12/01 00:00:00 migration version 1 applied (checksum 53e37c762d9e)
+    |    ledger version|checksum|source_revision = 1|53e37c762d9efd4f8985ad848d33a6a3604c4554e65accb39429d14d62dfdbe7|4c09d6b4a85e2d021516244988f48b92eade7acf
+    | PASS  migrator Job complete and ledger version 1 present
+    | 
+    | ## 9 CNPG (Cluster is never modified by this package)
+    | cnpg instances=3 readyInstances=3 primary=portal-db-2
+    | cnpg streamingStandbys=2
+    | PASS  CNPG 3/3 healthy with 2 streaming standbys
+    |    operator PDBs:
+    |      
+    | PASS  operator PDBs portal-db and portal-db-primary still present
+    | 
+    | ## 10 SCL-01 HPA / SCL-02 PDB
+    | PASS  HPA portal present
+    | PASS  PDB portal present
+    | PASS  no DEP-01 object outside ns portal
+    | 
+    | POSTCHECK=FAIL
+PASS  T18    absent publication credentials fail closed instead of waiving the criterion
+PASS  T19    DNS assertion rejects a policy that opens only UDP/53
+PASS  T20    manifests parse and every object is namespaced to portal
+PASS  T21    migrator probe keeps image/job placeholders the apply step substitutes
+    | == switch-image: gate (registry bytes verified, switch not yet done)
+    | versions.lock: registry=ghcr.io/dedvmedved-dot/otus-diplom-portal digest=NOT_VERIFIED
+    | GATE=CLOSED reason=versions.lock-image.digest=NOT_VERIFIED (release not consumed)
+    | FAIL: gate closed — Deployment untouched
+PASS  T22    switch-image refuses (and patches nothing) while the release is unverified
+    | == switch-image: gate (registry bytes verified, switch not yet done)
+    | versions.lock: registry=git.aiopslab.online/aiopslab/otus-diplom-portal digest=sha256:1111111111111111111111111111111111111111111111111111111111111111
+    |   ok: versions.lock carries a real digest pin
+    | images.lock: digest=sha256:1111111111111111111111111111111111111111111111111111111111111111 verified=true
+    |   ok: images.lock entry matches and is verified:true
+    | registry: path=aiopslab/otus-diplom-portal digest=sha256:1111111111111111111111111111111111111111111111111111111111111111 mock=ok
+    |   ok: registry serves the locked digest and the bytes hash to it
+    | cluster: deployment-image=git.aiopslab.online/aiopslab/otus-diplom-portal@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    |   ok: cluster reference not required (--allow-unswitched; pre-switch check only)
+    | GATE=OPEN ref=git.aiopslab.online/aiopslab/otus-diplom-portal digest=sha256:1111111111111111111111111111111111111111111111111111111111111111
+    | == target image: aiopslab/otus-diplom-portal@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    |    current image: git.aiopslab.online/aiopslab/otus-diplom-portal@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    |    pre-state saved: /tmp/tmp.F2prZzXZNG/state/pre-switch-deploy.json
+    | == patch
+    | == rollout
+    | == recreate: delete the pod by uid precondition, require a healthy replacement
+    | == evidence: imageID of every ready pod
+    |    portal-abc123 imageID=git.aiopslab.online/aiopslab/otus-diplom-portal@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    | == health
+    | switch mgmt /startupz=200 /readyz=200 /livez=200 (mock)
+    | api unauth /api/v1/health=401
+    | publication authorized GET (mock)=200
+    | == SWITCH=COMPLETE image=aiopslab/otus-diplom-portal@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    | == revert: bash /root/otus-diplom/ops/p8c/switch-image.sh --revert
+PASS  T23    switch pins the locked digest, drops the node pin and recreates the pod
+
+== summary PASS=23 FAIL=0
+== RESULT=ALL_PASS
+HARNESS_RC=0

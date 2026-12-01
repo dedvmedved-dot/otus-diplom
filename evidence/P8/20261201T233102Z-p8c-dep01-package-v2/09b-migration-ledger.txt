@@ -1,0 +1,6 @@
+1|53e37c762d9efd4f8985ad848d33a6a3604c4554e65accb39429d14d62dfdbe7|4c09d6b4a85e2d021516244988f48b92eade7acf|2026-12-01 22:38:48.281984+00
+--- settings ---
+ERROR:  column "archive_mode" does not exist
+LINE 1: ...lect name,setting from pg_settings where name in ("archive_m...
+                                                             ^
+command terminated with exit code 1

@@ -1,0 +1,17 @@
+--- captured 2026-12-01T23:42:54Z on 337424.fornex.cloud ---
+### /v2/_catalog
+{"repositories":["aiopslab/fulcio"]}
+
+### intended release path aiopslab/otus-diplom-portal (tags)
+http=404
+{"errors":[{"code":"NAME_UNKNOWN","message":""}]}
+
+### control path aiopslab/fulcio
+http=200
+### release PR #342 state
+state open merged False head ce5001cc35c6 mergeable True
+### main lock digest line
+image:
+  registry: "ghcr.io/dedvmedved-dot/otus-diplom-portal"
+  digest: "NOT_VERIFIED"   # final digest only after reproducible build (G2)
+  base: "scratch"

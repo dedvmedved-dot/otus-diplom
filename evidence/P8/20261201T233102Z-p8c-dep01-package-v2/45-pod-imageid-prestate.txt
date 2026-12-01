@@ -1,0 +1,4 @@
+--- captured 2026-12-01T23:46:08Z on node-01 ---
+### pre-release imageID of the running portal pod (local import, not a registry digest)
+portal-845fdc9949-6wrr4 imageID=docker.io/library/import-2026-12-02@sha256:114e0e7057e04e1edc7b8e6172647ab8ad417af2707ad436c4d661cb3c945147
+### node-level crictl inventory was captured read-only at 2026-12-01T23:16Z in evidence/P8/20261201T231538Z-p8c-cluster-inventory/{16,17}-node-images*.txt

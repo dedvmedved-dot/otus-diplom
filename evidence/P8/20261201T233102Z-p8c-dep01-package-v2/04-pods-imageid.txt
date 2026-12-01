@@ -1,0 +1,9 @@
+--- captured 2026-12-01T23:47:36Z ---
+### pods in ns portal with the image each container actually runs (imageID = runtime truth)
+portal-845fdc9949-6wrr4	Running	node-01	portal=docker.io/local/otus-diplom-portal:r1 imageID=docker.io/library/import-2026-12-02@sha256:114e0e7057e04e1edc7b8e6172647ab8ad417af2707ad436c4d661cb3c945147 ready=true; 
+portal-db-1	Running	node-03	postgres=sha256:1dac5f23d5bda29d247fb8f3698cdeb083acb1e328a0701f5af13d0b15b671d2 imageID=ghcr.io/cloudnative-pg/postgresql@sha256:ba9e496920d2baeffa6e383a72e66b90af336e2d67990a68e6216f34e25e4515 ready=true; 
+portal-db-2	Running	node-01	postgres=sha256:1dac5f23d5bda29d247fb8f3698cdeb083acb1e328a0701f5af13d0b15b671d2 imageID=ghcr.io/cloudnative-pg/postgresql@sha256:ba9e496920d2baeffa6e383a72e66b90af336e2d67990a68e6216f34e25e4515 ready=true; 
+portal-db-3	Running	node-02	postgres=sha256:1dac5f23d5bda29d247fb8f3698cdeb083acb1e328a0701f5af13d0b15b671d2 imageID=ghcr.io/cloudnative-pg/postgresql@sha256:ba9e496920d2baeffa6e383a72e66b90af336e2d67990a68e6216f34e25e4515 ready=true; 
+portal-migrate-0001-jzm8p	Succeeded	node-01	migrate=docker.io/local/otus-diplom-portal:r1 imageID=docker.io/library/import-2026-12-02@sha256:114e0e7057e04e1edc7b8e6172647ab8ad417af2707ad436c4d661cb3c945147 ready=false; 
+### nodeSelector / imagePullPolicy of the live Deployment
+Never nodeSelector={"kubernetes.io/hostname":"node-01"}

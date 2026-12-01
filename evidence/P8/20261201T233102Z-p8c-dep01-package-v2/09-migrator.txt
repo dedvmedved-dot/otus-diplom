@@ -1,0 +1,10 @@
+--- captured 2026-12-01T23:47:29Z ---
+### migrator Job
+NAME                  STATUS     COMPLETIONS   DURATION   AGE   CONTAINERS   IMAGES                                  SELECTOR
+portal-migrate-0001   Complete   1/1           4s         68m   migrate      docker.io/local/otus-diplom-portal:r1   batch.kubernetes.io/controller-uid=09c7f178-8ca7-469b-830f-0d57bb860b44
+### job status
+1 succeeded, complete=True
+### job logs
+2026/12/01 22:38:49 migration version 1 applied (checksum 53e37c762d9e)
+### ledger (portal.schema_migrations)
+1|53e37c762d9efd4f8985ad848d33a6a3604c4554e65accb39429d14d62dfdbe7|4c09d6b4a85e2d021516244988f48b92eade7acf|2026-12-01 22:38:48.281984+00

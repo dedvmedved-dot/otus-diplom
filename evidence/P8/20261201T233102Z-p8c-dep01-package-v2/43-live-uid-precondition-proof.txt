@@ -1,0 +1,17 @@
+--- captured 2026-12-01T23:42:47Z on node-01 ---
+### the DELETE path of dep01-rollback.sh is a server-side precondition, not a name delete.
+### Target: an EXISTING object we must not remove. wrong uid => expect 409 Conflict, object intact.
+api_path=/api/v1/namespaces/portal/services/portal
+real uid=a2c7ed63-4d84-4402-bda9-5913d1784278
+### A) DELETE with a superseded/foreign uid
+Error from server (Conflict): Operation cannot be fulfilled on Service "portal": the UID in the precondition (00000000-0000-0000-0000-000000000000) does not match the UID in record (a2c7ed63-4d84-4402-bda9-5913d1784278). The object might have been deleted and then recreated
+rc=1
+### B) object still present, uid unchanged
+portal uid=a2c7ed63-4d84-4402-bda9-5913d1784278
+### C) same request without preconditions would delete by name — that path does not exist in the package
+10:#      deleted and re-created in between, the server answers 409 Conflict and the
+16:# live uid comparison (a "would delete" line is never a performed action).
+41:deleted=0; skipped=0; failed=0
+56:  if k_delete_uid "$kind" "$name" "$uid"; then
+57:    echo "DELETED             $label $kind/$name uid=$uid"; deleted=$((deleted + 1))
+63:echo "== rollback summary deleted=$deleted skipped=$skipped failed=$failed"

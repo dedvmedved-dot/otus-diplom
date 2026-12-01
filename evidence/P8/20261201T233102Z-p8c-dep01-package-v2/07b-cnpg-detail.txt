@@ -1,0 +1,4 @@
+3	3	portal-db-2	portal-db-2
+--- pg_stat_replication ---
+10.244.184.22|streaming|async
+10.244.254.108|streaming|async

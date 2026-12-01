@@ -1,0 +1,7 @@
+external https chaos root: 401
+external https /api/v1/health: 401
+--- tls ---
+issuer=C=US, O=Let's Encrypt, CN=YE1
+notBefore=Dec  1 21:43:46 2026 GMT
+notAfter=Mar  1 21:43:45 2027 GMT
+subject=CN=chaos.jms-learnops.ru

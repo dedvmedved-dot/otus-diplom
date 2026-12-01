@@ -1,0 +1,14 @@
+--- 2026-12-01T23:47:17Z ---
+$ bash -n ops/p8c/*.sh ops/p8c/tests/*.sh
+rc=0
+$ shellcheck -S warning ops/p8c/*.sh ops/p8c/tests/*.sh
+rc=0
+$ python3 yaml.safe_load_all on every manifest + the probe
+portal/manifests/deployment.yaml 4 doc(s) ['Deployment/portal', 'Service/portal', 'Service/portal-db-metrics', 'Job/portal-migrate-0001']
+portal/manifests/gateway.yaml 6 doc(s) ['Gateway/portal-gateway', 'HTTPRoute/portal', 'Issuer/portal-ui-bootstrap', 'Certificate/portal-ui-root', 'Issuer/portal-ui-ca', 'Certificate/portal-ui-server']
+portal/manifests/hpa.yaml 1 doc(s) ['HorizontalPodAutoscaler/portal']
+portal/manifests/networkpolicy-tunnel-ingress.yaml 1 doc(s) ['NetworkPolicy/p8c-portal-tunnel-ingress']
+portal/manifests/networkpolicy.yaml 6 doc(s) ['NetworkPolicy/p8c-cnpg-existing-flows', 'NetworkPolicy/baseline-default-deny-all', 'NetworkPolicy/baseline-allow-dns-egress', 'NetworkPolicy/p8c-portal-flows', 'NetworkPolicy/p8c-migrator-flows', 'NetworkPolicy/p8c-portal-dataplane-flows']
+portal/manifests/pdb.yaml 1 doc(s) ['PodDisruptionBudget/portal']
+portal/manifests/rbac.yaml 10 doc(s) ['ServiceAccount/portal-reader', 'ServiceAccount/portal-migrator', 'ClusterRole/portal-platform-reader', 'ClusterRoleBinding/portal-platform-reader', 'Role/portal-db-reader', 'RoleBinding/portal-db-reader', 'Role/portal-ingress-reader', 'RoleBinding/portal-ingress-reader', 'Role/portal-velero-reader', 'RoleBinding/portal-velero-reader']
+ops/p8c/migrator-probe.yaml 1 doc(s) ['Job/__JOB_NAME__']

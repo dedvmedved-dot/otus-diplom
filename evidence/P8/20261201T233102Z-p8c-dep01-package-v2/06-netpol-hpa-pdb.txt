@@ -1,0 +1,9 @@
+--- captured 2026-12-01T23:47:27Z ---
+### netpol count in ns portal: 0
+No resources found in portal namespace.
+### HPA (all namespaces)
+No resources found
+### PDB ns portal (operator-managed only)
+NAME                MIN AVAILABLE   MAX UNAVAILABLE   ALLOWED DISRUPTIONS   AGE
+portal-db           1               N/A               1                     43d
+portal-db-primary   1               N/A               0                     43d

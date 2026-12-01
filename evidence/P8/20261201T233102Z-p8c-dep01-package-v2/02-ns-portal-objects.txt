@@ -1,0 +1,32 @@
+NAME                            READY   STATUS      RESTARTS   AGE   IP               NODE      NOMINATED NODE   READINESS GATES
+pod/portal-845fdc9949-6wrr4     1/1     Running     0          51m   10.244.190.41    node-01   <none>           <none>
+pod/portal-db-1                 2/2     Running     0          42d   10.244.254.108   node-03   <none>           <none>
+pod/portal-db-2                 2/2     Running     0          42d   10.244.190.50    node-01   <none>           <none>
+pod/portal-db-3                 2/2     Running     0          42d   10.244.184.22    node-02   <none>           <none>
+pod/portal-migrate-0001-jzm8p   0/1     Completed   0          52m   10.244.190.37    node-01   <none>           <none>
+
+NAME                        TYPE        CLUSTER-IP       EXTERNAL-IP   PORT(S)    AGE   SELECTOR
+service/portal              ClusterIP   10.111.251.179   <none>        80/TCP     51m   app.kubernetes.io/name=pak-portal
+service/portal-db-metrics   ClusterIP   10.108.36.129    <none>        9187/TCP   51m   cnpg.io/cluster=portal-db
+service/portal-db-r         ClusterIP   10.108.123.23    <none>        5432/TCP   43d   cnpg.io/cluster=portal-db,cnpg.io/podRole=instance
+service/portal-db-ro        ClusterIP   10.96.132.53     <none>        5432/TCP   43d   cnpg.io/cluster=portal-db,cnpg.io/instanceRole=replica
+service/portal-db-rw        ClusterIP   10.97.204.143    <none>        5432/TCP   43d   cnpg.io/cluster=portal-db,cnpg.io/instanceRole=primary
+
+NAME                     READY   UP-TO-DATE   AVAILABLE   AGE   CONTAINERS   IMAGES                                  SELECTOR
+deployment.apps/portal   1/1     1            1           51m   portal       docker.io/local/otus-diplom-portal:r1   app.kubernetes.io/name=pak-portal
+
+NAME                                DESIRED   CURRENT   READY   AGE   CONTAINERS   IMAGES                                  SELECTOR
+replicaset.apps/portal-845fdc9949   1         1         1       51m   portal       docker.io/local/otus-diplom-portal:r1   app.kubernetes.io/name=pak-portal,pod-template-hash=845fdc9949
+
+NAME                            STATUS     COMPLETIONS   DURATION   AGE   CONTAINERS   IMAGES                                  SELECTOR
+job.batch/portal-migrate-0001   Complete   1/1           4s         52m   migrate      docker.io/local/otus-diplom-portal:r1   batch.kubernetes.io/controller-uid=09c7f178-8ca7-469b-830f-0d57bb860b44
+
+NAME                                           MIN AVAILABLE   MAX UNAVAILABLE   ALLOWED DISRUPTIONS   AGE
+poddisruptionbudget.policy/portal-db           1               N/A               1                     43d
+poddisruptionbudget.policy/portal-db-primary   1               N/A               0                     43d
+
+NAME                             AGE
+serviceaccount/default           43d
+serviceaccount/portal-db         43d
+serviceaccount/portal-migrator   55m
+serviceaccount/portal-reader     55m
