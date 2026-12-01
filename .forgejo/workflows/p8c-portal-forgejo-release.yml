@@ -73,8 +73,12 @@ env:
   # runtime context (github.repository / github.ref) must all agree.
   POLICY_REPOSITORY: "aiopslab/otus-diplom"
   POLICY_REF: "refs/heads/main"
-  GO_VERSION: "1.27.3"
-  GO_SHA256: "65efbc80fdc1fa2cd2631cad5b481777a68e8725f34e89f50fc6ac714e379b40"
+  # Go toolchain = the ACCEPTED #236 build toolchain, taken from the pinned
+  # source tree itself (src@PINNED_SOURCE_SHA portal/tools/pins.lock.json and
+  # portal/versions.lock): 1.27.4 / 7226736c…  Task #295 aligns this env with
+  # that reference; the two values must stay a matched (version, sha256) pair.
+  GO_VERSION: "1.27.4"
+  GO_SHA256: "7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840"
   BUILDKIT_VERSION: "v0.34.0"
   ROOTLESSKIT_VERSION: "v2.3.1"
   SYFT_VERSION: "v1.55.0"

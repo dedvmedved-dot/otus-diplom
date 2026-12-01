@@ -1,0 +1,39 @@
+==============================================================================
+workflow under test: /tmp/wf-base.yml
+reference: #236 source 18d15a28ee3d9102e3611a6b540953059d2363d5 (go 1.27.4, sha256 7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840)
+==============================================================================
+[PASS] reference source commit exists (#236 accepted source)
+        18d15a28ee3d… type=commit subject='P8C #234: bump Go 1.27.3->1.27.4, x/net v0.49->v0.62, x/text v0.33->v0.43 (minimal pins; no client-go mass-update)'
+[PASS] reference pins.lock.json defines a go toolchain
+        pins.lock go=1.27.4 sha256=7226736c2339…
+[PASS] reference pins.lock.json go version == 1.27.4 (as reviewed in #236)
+        pins.lock=1.27.4
+[PASS] reference versions.lock agrees with pins.lock.json
+        versions.lock go=1.27.4 sha256=7226736c2339…
+[PASS] reference URL is https://go.dev/dl/go<version>.linux-amd64.tar.gz
+        https://go.dev/dl/go1.27.4.linux-amd64.tar.gz
+[PASS] workflow declares exactly ONE effective GO_VERSION
+        count=1 values=['1.27.3']
+[PASS] workflow declares exactly ONE effective GO_SHA256
+        count=1 values=['65efbc80fdc1fa2cd2631cad5b481777a68e8725f34e89f50fc6ac714e379b40']
+[FAIL] effective GO_VERSION == reference (#236) version
+        workflow=1.27.3 reference=1.27.4
+[FAIL] effective GO_SHA256 == reference (#236) sha256
+        workflow=65efbc80fdc1fa2cd2631cad5b481777a68e8725f34e89f50fc6ac714e379b40 reference=7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840
+[FAIL] workflow has 0 references to the superseded Go 1.27.3
+        version_hits=1 sha_hits=1
+[PASS] workflow has no second/hardcoded Go version source
+        hits=[]
+[PASS] install-verified-go.sh@reference consumes GO_VERSION/GO_SHA256 (env is the effective source) + GOTOOLCHAIN=local
+        uses_env=True gotoolchain_local=True
+[PASS] workflow YAML well-formed; env carries the matched pair
+        name='p8c-portal-forgejo-release' GO_VERSION=1.27.3 GO_SHA256=65efbc80fdc1…
+[PASS] workflow ${{ }} expressions still balanced
+        open=66 close=66
+[PASS] both Go install steps unchanged (2x install-verified-go.sh)
+        steps=2
+[FAIL] NEGATIVE controls executed (only on the aligned workflow)
+        workflow under test is not aligned; negatives skipped
+==============================================================================
+CHECKS_TOTAL=16 CHECKS_PASS=12 CHECKS_FAIL=4
+EXIT_BASE=1
