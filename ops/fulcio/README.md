@@ -159,7 +159,8 @@ skipped. All of these tests were confirmed to FAIL against the pre-fix tree
 
 Evidence of the last offline run: `evidence/P8/20261201T0500Z-307-fulcio-rollback-safe-r3/`
 (`10-test-run.txt`, `11-baseline-vs-fixed.txt`, `12-review-counterexamples.txt`,
-`13-repo-state.txt`, `harness/repro_307_r3.py`, `result.md`).
+`13-repo-state.txt`, `14-fresh-clone.txt`, `harness/repro_307_r3.py`,
+`result.md`).
 
 ## Known limitations
 

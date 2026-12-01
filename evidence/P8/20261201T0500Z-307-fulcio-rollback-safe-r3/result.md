@@ -29,6 +29,10 @@ tests run than declared, so a silently shrinking suite is red.
 blocker test (`11-baseline-vs-fixed.txt`). Every new assertion therefore fails
 on the old code, i.e. they are regressions, not restatements.
 
+**Fresh clone** of the pushed branch: `51/51 GREEN, exit 0`; with PyYAML made
+unimportable the same run is `RED, exit 1` (0 of 51 tests ran) instead of a
+silently green zero-test run (`14-fresh-clone.txt`).
+
 ## The four reviewer counterexamples, old vs new (`12-review-counterexamples.txt`)
 
 | Item | Baseline `79da038` | This branch |
