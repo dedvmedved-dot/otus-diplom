@@ -1,0 +1,22 @@
+# 18 — live half re-verified read-only (kubectl get only; no Secret data, no mutation)
+# $ bash evidence/.../scripts/verify_live.sh root@192.168.194.38
+# date: 2026-12-01T10:22:13Z
+
+# live read-only re-verification — 2026-12-01T10:22:13Z via root@192.168.194.38
+PASS  live_snapshot (exit 0, 138 lines)
+PASS  live_snapshot2 (exit 0, 99 lines)
+PASS  live_prestate (exit 0, 93 lines)
+PASS  live_rekor_trust (exit 0, 34 lines)
+PASS  live_rollback_anchors (exit 0, 47 lines)
+PASS  no ctlog/ctfe object exists in any namespace
+PASS  fulcio Deployment is Ready 1/1
+PASS  fulcio revision is still 2
+PASS  pod imagePullSecrets still fulcio-registry-pull
+PASS  pod-template sha256 unchanged (rollback target a8bbe652…)
+PASS  fulcio-config config.json sha256 unchanged (e39bece1…)
+PASS  trust-anchors carries no ctlog role/slot (no SCT anchor)
+PASS  rekor entry 0 carries no certificate (no leaf to test SCT on)
+PASS  rekor treeSize=1
+PASS  no ctlog-secret exists (journal key absent) — names only, no Secret data read
+LIVE VERIFY RESULT=PASS
+exit=0

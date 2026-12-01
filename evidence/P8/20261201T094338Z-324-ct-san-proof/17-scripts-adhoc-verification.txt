@@ -1,8 +1,8 @@
 # 17 — ad-hoc verification of the committed #324 scripts (not a project test suite: the repo has none)
 # $ bash evidence/.../scripts/verify_scripts.sh engineer/324-ct-san-evidence
-# date: 2026-12-01T10:15:58Z
+# date: 2026-12-01T10:24:53Z
 
-# HEAD e88ab8f546313d0679563deb5dc0cd29b2ff0252
+# HEAD 4ee3c59298c2d8ce8b22df98b78718867aed6d4a
 
 == 1. syntax ==
 PASS  8 shell scripts parse

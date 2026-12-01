@@ -29,6 +29,7 @@ Secret не читались (перечислялись только имена
 | `14-limited-ct-objects.yaml` | 8339 | `e0aedcfda6546c68f3331c89e46f0633707b66245a831417a4e403becfa58b7c` |
 | `15-limited-fulcio-patch.json` | 1032 | `3508b76628397fc1428d235d671f8edfe07f3593f3405c9bbe0ced084383a197` |
 | `16-clean-clone-reproduction.txt` | 1318 | `0e397fb93ce87b28140d913036144d82e00be594987df28824df0b6d12549d61` |
+| `18-live-reverify.txt` | 1049 | `6727876e25f305cd8bbabd58024a0cce522cb0318a607f03f4b5e6b052f8df12` |
 | `scripts/analyse_certs.py` | 4164 | `3615ae4ddabd11a0082a5625439689284a0c07d76ec867fbdfa3ec2bee29a4fb` |
 | `scripts/apply_in_worktree.sh` | 5527 | `dcfba995820140e9a9d77f4dc77b7bfcd76b0ccda252c9b20429d2e51256aa1a` |
 | `scripts/assert_render.py` | 7602 | `09bc728ae9d57ee9a3feed3df0d85b791eb1df9e5a593dfc54133886cbf129d2` |
@@ -40,9 +41,10 @@ Secret не читались (перечислялись только имена
 | `scripts/live_snapshot2.sh` | 3169 | `f1473d82bba4cb0bffc4345535caef89976319896708d292b90245ade392c7ec` |
 | `scripts/redact_render.py` | 1281 | `df992e5c2cf0686274d3e6cb5d20a77c688b0bd8abfffe4b352a977026db5694` |
 | `scripts/rehearse_reverse.sh` | 2691 | `68e7add9100be7065a762a99acf062724c8e317581ea242602e1502a562f8469` |
+| `scripts/verify_live.sh` | 3002 | `dcd06328709ee2f83325709ade139e1415cde0987b7b8f586e84157e83bdd059` |
 
 Намеренно **не** пинуются (self-referential — манифест не может пиновать транскрипт проверки,
-который его же и читает, и сам себя): `INDEX.md`, `17-scripts-adhoc-verification.txt`,
+который его же читает, и сам себя): `INDEX.md`, `17-scripts-adhoc-verification.txt`,
 `scripts/verify_scripts.sh`. Их целостность проверяется запуском `verify_scripts.sh` (раздел 4).
 
 ## Что чем воспроизводится
@@ -53,7 +55,7 @@ Secret не читались (перечислялись только имена
 | `02-reverse-order-rehearsal.txt` | `bash scripts/rehearse_reverse.sh manifests/sigstore/ct-enable` |
 | `03-*`, `04-render-assertions.txt` | `bash scripts/apply_in_worktree.sh $PWD <evidence> /tmp/chart324/scaffold` |
 | `05-fresh-clone-verify.txt` | тот же verifier в свежем `--depth 1 --single-branch` клоне `08d632e` |
-| `06`–`10` | `scripts/live_*.sh` (read-only `kubectl get` + apiserver proxy) на node-01 |
+| `06`–`10`, `18-live-reverify.txt` | `bash scripts/verify_live.sh root@192.168.194.38` (read-only `get` + apiserver proxy) |
 | `11-cert-sct-san-analysis.txt` | `python3 scripts/analyse_certs.py` по стендовому leaf и опубликованным CA |
 | `13-render-vs-live-divergence.txt` | `python3 scripts/divergence.py 12-live-fulcio-deployment.json 03-render-after.yaml …` |
 | `14`, `15` | производные от `03-render-after.yaml` (объекты CT и JSON-patch Fulcio), **не применены** |
