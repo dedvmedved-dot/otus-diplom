@@ -49,6 +49,10 @@ ba6a4b84206c719081338c1993015ff1962208dbf1ff30ad36e458bc6233ce3c  fulcio-config-
 Все команды выполняются на `node-01` (`ssh root@192.168.194.38`), транскрипт каждого этапа —
 в `/root/p8c339/out/<NN>-<stage>.txt` через `{ … } 2>&1 | tee …` с фиксацией `rc`.
 
+Ожидающие команды (этапы 3 и 7) запускаются с предельным временем инструмента около 540 с, а
+`kubectl --timeout=8m` подобран так, чтобы команда завершалась раньше этого предела: таймаут
+инструмента не должен обрывать ожидание, иначе исход Jobs/rollout останется неизмеренным.
+
 ## 2. Этапы
 
 Общие переменные на узле:
@@ -106,8 +110,8 @@ sha256sum "$OUT/preflight-pre.json"
 ### Этап 3 — дождаться Complete обоих Jobs
 
 ```bash
-{ kubectl -n sigstore wait --for=condition=complete job/sigstore-ctlog-createctconfig --timeout=10m; echo "RC_JOB1=$?"
-  kubectl -n sigstore wait --for=condition=complete job/ctlog-createtree --timeout=10m; echo "RC_JOB2=$?" ; } 2>&1 | tee "$OUT/03-jobs-complete.txt"
+{ kubectl -n sigstore wait --for=condition=complete job/sigstore-ctlog-createctconfig --timeout=8m; echo "RC_JOB1=$?"
+  kubectl -n sigstore wait --for=condition=complete job/ctlog-createtree --timeout=8m; echo "RC_JOB2=$?" ; } 2>&1 | tee "$OUT/03-jobs-complete.txt"
 ```
 
 Условие входа в этап 4: оба `rc 0` **и** `kubectl -n sigstore get job … -o jsonpath='{.status.conditions[?(@.type=="Complete")].status}'`
@@ -143,7 +147,7 @@ Fulcio остаётся в PRE-состоянии, откат не требуе�
 ### Этап 7 — rollout, Ready, post-check
 
 ```bash
-{ kubectl -n sigstore rollout status deployment/fulcio --timeout=10m; echo "RC_ROLLOUT=$?"
+{ kubectl -n sigstore rollout status deployment/fulcio --timeout=8m; echo "RC_ROLLOUT=$?"
   kubectl -n sigstore get pods -l app.kubernetes.io/name=fulcio -o wide
   kubectl -n sigstore get deployment fulcio -o jsonpath='{.metadata.annotations.deployment\.kubernetes\.io/revision}{"\n"}'
   ( cd "$EV" && python3 scripts/preflight_prestate.py --pre-dir "$EV" --package-dir "$EV" \
