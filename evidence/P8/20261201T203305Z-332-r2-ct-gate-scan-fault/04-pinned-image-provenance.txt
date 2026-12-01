@@ -1,0 +1,39 @@
+# transcript: 04 - pinned image provenance and the applet inventory (#332 r2)
+# utc       : 2026-12-01T20:42:20Z
+# repo      : https://git.aiopslab.online/aiopslab/otus-diplom.git engineer/327-ct-initgate-rollback @ e1be4108c8084d678b8bef1880560d0abe0fef76
+# host      : Linux 6.8.0-142-generic / Python 3.12.3 (main, Aug 31 2026, 10:18:26) [GCC 13.3.0]
+# offline   : no cluster call, no apply/patch/delete, no Secret read, no issue/sign/publish
+
+image (index) : docker.io/curlimages/curl@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40
+OCI archive   : /root/img-work/curl-pinned.tar
+
+$ sha256sum /root/img-work/curl-pinned.tar
+fecfdad45160dce6a3e872ccd732275fbc806607a3eab5e502d101c467c217b9  /root/img-work/curl-pinned.tar
+
+the archive is byte-identical to the one #327 verified (its 04 recorded fecfdad45160dce6...), so the digests recorded there - index 935d9100..., amd64 manifest 43ebaa53..., config 8b6d9746..., three layers 2d35ebdb/f2f82549/bd9ddc54 - still describe this rootfs. Re-derived here:
+
+manifest.json: 1 image(s)
+  blobs/sha256/8b6d9746a2db43a95695c08b5c455407364660ea21d58745c3d3085873542ee3      1464 bytes  sha256(blob) matches its name: True
+  blobs/sha256/2d35ebdb57d9971fea0cac1582aa78935adf8058b2cc32db163c98822e5dfa1b   3802452 bytes  sha256(blob) matches its name: True
+  blobs/sha256/f2f82549a04b4ad440b49f269f448d6f2238c2f1c94217de0a12bdb1001cd321   6076337 bytes  sha256(blob) matches its name: True
+  blobs/sha256/bd9ddc54bea929a22b334e73e026d4136e5b73f5cc29942896c72e4ece69b13d        34 bytes  sha256(blob) matches its name: True
+
+$ chroot /root/pinned-curlimages-curl-935d9100/rootfs /bin/busybox --list | wc -l
+304
+
+=== committed inventory vs the list derived from this rootfs ===
+derived 305 words / committed 305 words
+IDENTICAL: the committed applet list is exactly the busybox of the pinned image plus curl
+
+=== the commands the gate invokes, and whether the image has them ===
+gate commands : awk base64 cat curl head od rm sed tr wc
+  awk      in image: yes
+  base64   in image: yes
+  cat      in image: yes
+  curl     in image: yes
+  head     in image: yes
+  od       in image: yes
+  rm       in image: yes
+  sed      in image: yes
+  tr       in image: yes
+  wc       in image: yes
