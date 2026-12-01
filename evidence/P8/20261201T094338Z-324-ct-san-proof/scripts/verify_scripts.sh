@@ -66,5 +66,31 @@ python3 "$EV"/scripts/assert_render.py "$T/ev/03-render-before.yaml" "$T/ev/03-r
 [ $e -ne 0 ] && grep -q "RENDER RESULT=FAIL" "$T/x.txt" && pass "assert_render rejects the unpatched render (exit $e)" \
   || fail "assert_render cannot fail — assertions are vacuous"
 
+echo; echo "== 4. evidence integrity: every INDEX.md artifact exists AND is tracked by git =="
+python3 - "$EV/INDEX.md" "$EV" <<'PYX' && pass "all INDEX.md artifacts present and tracked" || fail "INDEX.md lists untracked/missing artifacts"
+import sys, re, hashlib, os, subprocess
+idx, base = sys.argv[1], sys.argv[2]
+bad, n = [], 0
+for line in open(idx):
+    m = re.match(r"\|\s*`([^`]+)`\s*\|\s*(\d+)\s*\|\s*`([0-9a-f]{64})`\s*\|", line)
+    if not m:
+        continue
+    rel, size, sha = m.group(1), int(m.group(2)), m.group(3)
+    p = os.path.join(base, rel); n += 1
+    if not os.path.exists(p):
+        bad.append((rel, "missing")); continue
+    if hashlib.sha256(open(p, "rb").read()).hexdigest() != sha or os.path.getsize(p) != size:
+        bad.append((rel, "sha/size mismatch"))
+    # the failure mode this guards: a repo-wide ignore rule (*.pem, *.log) silently
+    # drops the artifact from the commit while INDEX.md keeps advertising it
+    if subprocess.run(["git", "ls-files", "--error-unmatch", p],
+                      capture_output=True).returncode != 0:
+        bad.append((rel, "UNTRACKED by git"))
+print(f"   checked {n} artifacts, {len(bad)} problems")
+if bad:
+    print("  ", bad[:6])
+sys.exit(1 if bad or n < 30 else 0)
+PYX
+
 echo; echo "AD-HOC VERIFY RESULT=$([ $RC -eq 0 ] && echo PASS || echo FAIL)"
 exit $RC

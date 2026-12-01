@@ -1,11 +1,11 @@
 # 17 — ad-hoc verification of the committed #324 scripts (not a project test suite: the repo has none)
 # $ bash evidence/.../scripts/verify_scripts.sh engineer/324-ct-san-evidence
-# date: 2026-12-01T10:05:53Z
+# date: 2026-12-01T10:11:46Z
 
-# HEAD 73994f66d6c2c037d4a9ba9e6c6f6474750a5d6a
+# HEAD ebb4c12250fb90c037f96c235d2edb6e0e3ed7c1
 
 == 1. syntax ==
-PASS  7 shell scripts parse
+PASS  8 shell scripts parse
 PASS  4 python scripts compile
 
 == 2. positive runs ==
@@ -24,5 +24,10 @@ PASS  rehearsal aborts on broken patch (exit 1, no PASS)
 PASS  rehearsal rejects missing kit (exit 2)
 PASS  assert_render rejects the unpatched render (exit 1)
 
-AD-HOC VERIFY RESULT=PASS
-exit=0
+== 4. evidence integrity: every INDEX.md artifact exists AND is tracked by git ==
+   checked 37 artifacts, 1 problems
+   [('11-stand-issued-leaf.pem', 'missing')]
+FAIL  INDEX.md lists untracked/missing artifacts
+
+AD-HOC VERIFY RESULT=FAIL
+exit=1
