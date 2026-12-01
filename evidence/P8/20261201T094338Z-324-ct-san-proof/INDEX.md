@@ -28,7 +28,7 @@ Secret не читались (перечислялись только имена
 | `13-render-vs-live-divergence.txt` | 2841 | `6e47762bd792e23a9560a442e3370594b929e2c7a50cd04497fe5333d98f49be` |
 | `14-limited-ct-objects.yaml` | 8339 | `e0aedcfda6546c68f3331c89e46f0633707b66245a831417a4e403becfa58b7c` |
 | `15-limited-fulcio-patch.json` | 1032 | `3508b76628397fc1428d235d671f8edfe07f3593f3405c9bbe0ced084383a197` |
-| `16-clean-clone-reproduction.txt` | 1721 | `9345926c306445b7f139aae0dc6c31a9ae775ddcf3e4b484d0c1366ed717c6c4` |
+| `16-clean-clone-reproduction.txt` | 1318 | `0e397fb93ce87b28140d913036144d82e00be594987df28824df0b6d12549d61` |
 | `scripts/analyse_certs.py` | 4164 | `3615ae4ddabd11a0082a5625439689284a0c07d76ec867fbdfa3ec2bee29a4fb` |
 | `scripts/apply_in_worktree.sh` | 5527 | `dcfba995820140e9a9d77f4dc77b7bfcd76b0ccda252c9b20429d2e51256aa1a` |
 | `scripts/assert_render.py` | 7602 | `09bc728ae9d57ee9a3feed3df0d85b791eb1df9e5a593dfc54133886cbf129d2` |
@@ -53,7 +53,7 @@ Secret не читались (перечислялись только имена
 | `11-cert-sct-san-analysis.txt` | `python3 scripts/analyse_certs.py` по стендовому leaf и опубликованным CA |
 | `13-render-vs-live-divergence.txt` | `python3 scripts/divergence.py 12-live-fulcio-deployment.json 03-render-after.yaml …` |
 | `14`, `15` | производные от `03-render-after.yaml` (объекты CT и JSON-patch Fulcio), **не применены** |
-| `16-clean-clone-reproduction.txt` | все три прогона в свежем клоне ветки |
+| `16-clean-clone-reproduction.txt` | все три прогона в свежем клоне ветки: verifier 32/32, репетиция PASS, apply+render PASS 42/42 |
 
 Chart: `sigstore/scaffold` 0.6.125, tree-sha256 `032783af9ea0cd88997149a3281d7344a2bfda549d895e9211a3d2d2c0d3e2a0`.
 
