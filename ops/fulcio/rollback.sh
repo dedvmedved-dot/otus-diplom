@@ -14,9 +14,11 @@
 # This procedure:
 #   * refuses to act on contradictory inputs: when --pre-manifest is given, all
 #     three expectations (image+digest, pod template, imagePullSecrets) are
-#     always derived from it, explicit --expected-* values must agree with it,
-#     and the ONE normalised pull-secret list is used both for the ownership
-#     precondition and for verification (code 17, no kubectl call);
+#     always derived from it, every explicitly provided expectation must agree
+#     with it, and the ONE normalised pull-secret list is used both for the
+#     ownership precondition and for verification (code 17, no kubectl call).
+#     "Explicitly provided" covers the environment variables as well as the
+#     flags, including an explicitly empty pull-secret list;
 #   * removes the Secret ONLY after the restored state has been verified
 #     against the pre-mutation manifest: exact image string AND a present,
 #     equal digest, canonical pod-template sha256, and the pull-secret list.
@@ -58,8 +60,9 @@
 # No cluster is required to exercise this script: point KUBECTL/--kubectl at a
 # stub (see tests/fulcio/test_rollback_safe.py).
 #
-# Requirements: bash 4+, coreutils (date +%s%N, timeout), python3. PyYAML is
-# additionally required whenever --pre-manifest is used, because the manifest
+# Requirements: bash 4+, coreutils (`date` for log timestamps only, `timeout`),
+# python3 (source of the monotonic deadline clock and the state helper). PyYAML
+# is additionally required whenever --pre-manifest is used, because the manifest
 # is both the apply fallback and the source of truth for cross-checking the
 # expectations; without it the procedure fails closed before any kubectl call.
 # ---------------------------------------------------------------------------
@@ -75,13 +78,32 @@ KUBECTL=${KUBECTL:-kubectl}
 NS=${NS:-sigstore}
 DEPLOY=${DEPLOY:-fulcio}
 SECRET=${SECRET:-fulcio-registry-pull}
+
+# ------------------------------------------------------- 0. what was explicit
+# "Explicitly provided" means the CLI flag OR the environment variable, and it
+# includes an explicitly empty value: an operator who exports
+# EXPECTED_PULL_SECRETS="" has stated "the pre-mutation state had no pull
+# secrets", so a saved manifest that lists one is a CONTRADICTION to be refused,
+# not a value to be silently overwritten (review #16086, item 1). Presence has
+# to be captured before the defaults below are applied, hence the ${VAR+set}
+# probes against the raw environment.
+ENV_IMAGE_SET=0
+ENV_SHA_SET=0
+ENV_PULL_SET=0
+[ "${EXPECTED_IMAGE+set}" = set ]           && ENV_IMAGE_SET=1
+[ "${EXPECTED_TEMPLATE_SHA256+set}" = set ] && ENV_SHA_SET=1
+[ "${EXPECTED_PULL_SECRETS+set}" = set ]    && ENV_PULL_SET=1
+
 BUDGET=${WAIT_BUDGET_SECONDS:-90}
 EXPECTED_IMAGE=${EXPECTED_IMAGE:-}
 EXPECTED_TEMPLATE_SHA256=${EXPECTED_TEMPLATE_SHA256:-}
 EXPECTED_PULL_SECRETS=${EXPECTED_PULL_SECRETS:-}
 PRE_MANIFEST=${PRE_MANIFEST:-}
 KEEP_SECRET=0
-PULL_SECRETS_SET=0
+
+IMAGE_SET=$ENV_IMAGE_SET
+SHA_SET=$ENV_SHA_SET
+PULL_SECRETS_SET=$ENV_PULL_SET
 
 HARD_CAP_SECONDS=119        # contract: total wait budget must stay below 2 minutes
 GRACE_SECONDS=2             # SIGKILL grace of the outer `timeout`, inside the deadline
@@ -114,6 +136,9 @@ Usage: rollback.sh [options]
 
 Environment equivalents: KUBECTL NS DEPLOY SECRET WAIT_BUDGET_SECONDS
 EXPECTED_IMAGE EXPECTED_TEMPLATE_SHA256 EXPECTED_PULL_SECRETS PRE_MANIFEST.
+A variable that is SET — including EXPECTED_PULL_SECRETS="" — counts as an
+explicit claim and is cross-checked against --pre-manifest; a contradiction is
+code 17 with no kubectl call.
 
 Exit codes: 0 ok, 10 restore failed, 11 rollout not complete, 12 budget
 exceeded, 13 image/digest mismatch, 14 template mismatch, 15 state unreadable,
@@ -152,6 +177,15 @@ while [ "$#" -gt 0 ]; do
         die 17 usage-error kept "option $OPT requires a value; nothing executed"
       fi
       VAL=$2
+      # A missing value must not swallow the next flag: `--expected-pull-secrets
+      # --keep-secret` is an arity error, not an empty list plus a dropped flag
+      # (review #16086, item 4). An explicit empty argument ("") stays legal for
+      # --expected-pull-secrets, because it is a statement of fact.
+      case "$VAL" in
+        --*)
+          die 17 usage-error kept \
+            "option $OPT requires a value but the next argument is the flag '$VAL'; nothing executed" ;;
+      esac
       if [ "$OPT" != "--expected-pull-secrets" ] && [ -z "$VAL" ]; then
         die 17 usage-error kept "option $OPT requires a non-empty value; nothing executed"
       fi
@@ -161,8 +195,8 @@ while [ "$#" -gt 0 ]; do
         --deployment)               DEPLOY=$VAL ;;
         --secret)                   SECRET=$VAL ;;
         --budget)                   BUDGET=$VAL ;;
-        --expected-image)           EXPECTED_IMAGE=$VAL ;;
-        --expected-template-sha256) EXPECTED_TEMPLATE_SHA256=$VAL ;;
+        --expected-image)           EXPECTED_IMAGE=$VAL; IMAGE_SET=1 ;;
+        --expected-template-sha256) EXPECTED_TEMPLATE_SHA256=$VAL; SHA_SET=1 ;;
         --expected-pull-secrets)    EXPECTED_PULL_SECRETS=$VAL; PULL_SECRETS_SET=1 ;;
         --pre-manifest)             PRE_MANIFEST=$VAL ;;
       esac
@@ -189,6 +223,16 @@ esac
 # invalid octal literal by the shell.
 BUDGET=$(printf '%s' "$BUDGET" | sed 's/^0*//')
 [ -n "$BUDGET" ] || BUDGET=0
+# Length gate BEFORE the numeric comparison: a 20-digit value overflows bash's
+# signed 64-bit arithmetic ("integer expression expected" on stderr, then the
+# comparison silently succeeds and the run continues) — review #16086, item 4.
+# Anything longer than the hard cap's own digit count cannot be in range, so it
+# is refused here without ever being used in $((...)).
+HARD_CAP_DIGITS=${#HARD_CAP_SECONDS}
+if [ "${#BUDGET}" -gt "$HARD_CAP_DIGITS" ]; then
+  die 17 usage-error kept \
+    "budget has ${#BUDGET} digits after removing leading zeros, which cannot be inside 1..${HARD_CAP_SECONDS}s (the wait budget must stay below 2 minutes); nothing executed"
+fi
 if [ "$BUDGET" -lt 1 ] || [ "$BUDGET" -gt "$HARD_CAP_SECONDS" ]; then
   die 17 usage-error kept \
     "budget=${BUDGET}s is outside 1..${HARD_CAP_SECONDS}s (the wait budget must stay below 2 minutes); nothing executed"
@@ -217,21 +261,21 @@ if [ -n "$PRE_MANIFEST" ]; then
   [ -n "$M_IMAGE" ] && [ -n "$M_SHA" ] || die 17 expected-state-unavailable kept \
     "manifest '$PRE_MANIFEST' does not describe an image/pod template"
   M_PULL=$(norm_pull "$M_PULL")
-  if [ -n "$EXPECTED_IMAGE" ] && [ "$EXPECTED_IMAGE" != "$M_IMAGE" ]; then
+  if [ "$IMAGE_SET" -eq 1 ] && [ "$EXPECTED_IMAGE" != "$M_IMAGE" ]; then
     die 17 expected-state-conflict kept \
-      "--expected-image '${EXPECTED_IMAGE}' contradicts the saved manifest '${M_IMAGE}'; nothing executed"
+      "explicitly provided image '${EXPECTED_IMAGE}' contradicts the saved manifest '${M_IMAGE}'; nothing executed"
   fi
-  if [ -n "$EXPECTED_TEMPLATE_SHA256" ] && [ "$EXPECTED_TEMPLATE_SHA256" != "$M_SHA" ]; then
+  if [ "$SHA_SET" -eq 1 ] && [ "$EXPECTED_TEMPLATE_SHA256" != "$M_SHA" ]; then
     die 17 expected-state-conflict kept \
-      "--expected-template-sha256 '${EXPECTED_TEMPLATE_SHA256}' contradicts the saved manifest '${M_SHA}'; nothing executed"
+      "explicitly provided template sha256 '${EXPECTED_TEMPLATE_SHA256}' contradicts the saved manifest '${M_SHA}'; nothing executed"
   fi
   if [ "$PULL_SECRETS_SET" -eq 1 ] && [ "$(norm_pull "$EXPECTED_PULL_SECRETS")" != "$M_PULL" ]; then
     die 17 expected-state-conflict kept \
-      "--expected-pull-secrets '$(norm_pull "$EXPECTED_PULL_SECRETS")' contradicts the saved manifest '${M_PULL}'; nothing executed"
+      "explicitly provided imagePullSecrets '$(norm_pull "$EXPECTED_PULL_SECRETS")' contradict the saved manifest '${M_PULL}'; nothing executed"
   fi
-  [ -n "$EXPECTED_IMAGE" ]           || EXPECTED_IMAGE=$M_IMAGE
-  [ -n "$EXPECTED_TEMPLATE_SHA256" ] || EXPECTED_TEMPLATE_SHA256=$M_SHA
-  [ "$PULL_SECRETS_SET" -eq 1 ]      || EXPECTED_PULL_SECRETS=$M_PULL
+  [ "$IMAGE_SET" -eq 1 ]           || EXPECTED_IMAGE=$M_IMAGE
+  [ "$SHA_SET" -eq 1 ]             || EXPECTED_TEMPLATE_SHA256=$M_SHA
+  [ "$PULL_SECRETS_SET" -eq 1 ]    || EXPECTED_PULL_SECRETS=$M_PULL
   log "expectations derived from $PRE_MANIFEST and cross-checked"
 fi
 
@@ -261,11 +305,33 @@ log "expected image=$EXPECTED_IMAGE"
 log "expected template_sha256=$EXPECTED_TEMPLATE_SHA256 pull_secrets='${EXPECTED_PULL_SECRETS}'"
 
 # ------------------------------------------------------- 4. one monotonic budget
-now_ns() { date +%s%N; }
+# The deadline is measured on CLOCK_MONOTONIC, not on the wall clock: `date
+# +%s%N` follows the (steppable, NTP-adjustable) realtime clock, so a backward
+# step could extend the wait past the budget and a forward step could abort a
+# healthy run (review #16086, item 3). `time.monotonic_ns()` is system-wide, so
+# separate invocations agree, and it cannot go backwards.
+# NOW_NS_CMD is a test hook: the offline suite substitutes a stub clock to drive
+# the deadline boundary deterministically.
+now_ns() {
+  if [ -n "${NOW_NS_CMD:-}" ]; then
+    "$NOW_NS_CMD"
+  else
+    python3 -c 'import time; print(time.monotonic_ns())'
+  fi
+}
 T0_NS=$(now_ns)
-DEADLINE_NS=$((T0_NS + BUDGET * NS_PER_S))
+case "$T0_NS" in
+  ''|*[!0-9]*) die 17 clock-unavailable kept \
+    "cannot read a monotonic nanosecond clock (got '$T0_NS'); nothing executed" ;;
+esac
+DEADLINE_NS=$(( T0_NS + BUDGET * NS_PER_S ))
+elapsed_ms() { echo $(( ($(now_ns) - T0_NS) / 1000000 )); }
 elapsed_s() { echo $(( ($(now_ns) - T0_NS) / NS_PER_S )); }
 remaining_ns() { echo $(( DEADLINE_NS - $(now_ns) )); }
+# Sub-second-precise deadline verdict: no rounding to whole seconds, because a
+# 0.5 s overrun rounded down to `BUDGET` would let a late run print PASS
+# (review #16086, item 3).
+overrun_ms() { echo $(( ($(now_ns) - DEADLINE_NS) / 1000000 )); }
 
 # Every call: charged against the single deadline, bounded by a real outer
 # `timeout` whose SIGKILL grace is RESERVED INSIDE the deadline (so a 119 s
@@ -380,10 +446,14 @@ case "$VERIFY_RC" in
   *) die 15 state-unreadable kept "verification failed with rc=$VERIFY_RC" ;;
 esac
 
-TOTAL=$(elapsed_s)
-if [ "$TOTAL" -gt "$BUDGET" ]; then
+# Deadline verdict in nanoseconds, compared without rounding: reaching the
+# deadline at all is an overrun, and a 0.5 s overrun must not be reported as
+# `elapsed=30s`-and-therefore-fine (review #16086, item 3).
+NOW_NS=$(now_ns)
+if [ "$NOW_NS" -ge "$DEADLINE_NS" ]; then
+  OVER_MS=$(( (NOW_NS - DEADLINE_NS) / 1000000 ))
   die 12 budget-exceeded kept \
-    "total procedure time ${TOTAL}s exceeds the selected ${BUDGET}s budget (state was restored and verified; Secret intentionally kept)"
+    "state was restored and verified, but the run reached the ${BUDGET}s deadline (${OVER_MS}ms over; sub-second overruns are not rounded away) — Secret/$SECRET intentionally kept"
 fi
 
 # ------------------------------------------------------- 8. remove only own Secret
@@ -410,5 +480,5 @@ else
   esac
 fi
 
-log "RESULT=PASS code=0 secret=${SECRET_STATE} restored=verified image=${EXPECTED_IMAGE} template_sha256=${EXPECTED_TEMPLATE_SHA256} elapsed=$(elapsed_s)s"
+log "RESULT=PASS code=0 secret=${SECRET_STATE} restored=verified image=${EXPECTED_IMAGE} template_sha256=${EXPECTED_TEMPLATE_SHA256} elapsed_ms=$(elapsed_ms)"
 exit 0

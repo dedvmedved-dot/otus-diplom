@@ -21,17 +21,23 @@ defects, both reported in #306/#307:
 
 1. **The pre-mutation manifest is the source of truth.** With `--pre-manifest`
    all three expectations — image incl. digest, canonical pod-template sha256,
-   `imagePullSecrets` — are always derived from it; explicit `--expected-*`
-   values must agree with it, and any contradiction is refused with code 17
+   `imagePullSecrets` — are always derived from it, every explicitly provided
+   expectation must agree with it, and any contradiction is refused with code 17
    *before the first `kubectl` call*. One normalised (sorted, de-duplicated)
    pull-secret list is used both for the ownership precondition and for
    verification.
+   "Explicitly provided" means the CLI flag **or the environment variable**, and
+   it includes an explicitly empty value: `EXPECTED_PULL_SECRETS=""` states "the
+   pre-state had no pull secrets", so a manifest that lists one is a
+   contradiction, not a default to be overwritten (`reason=expected-state-conflict`).
 2. **Secret is removed only after a verified success.** Verification compares
    the read-back Deployment against those expectations: exact image string
-   **and** a digest that is present on both sides and equal, canonical
-   pod-template sha256, and the pull-secret list. A matching *tag-only*
-   reference carries no digest and therefore never authorises cleanup
-   (`code=13 reason=image-digest-missing`).
+   **and** a digest that is present on both sides, equal, and in the documented
+   `sha256:<64 lowercase hex>` form, canonical pod-template sha256, and the
+   pull-secret list. A matching *tag-only* reference carries no digest, and two
+   matching *malformed* references prove just as little, so neither ever
+   authorises cleanup (`code=13 reason=image-digest-missing` /
+   `reason=image-digest-invalid`).
 3. **Ownership is checked before anything runs.** If the pre-mutation
    `imagePullSecrets` reference the Secret, the procedure refuses (code 17):
    that Secret was not created by order #304 and removing it would break pulls.
@@ -40,12 +46,14 @@ defects, both reported in #306/#307:
    template mismatch, `imagePullSecrets` drift, budget exceeded.
 5. **One wait budget, hard-capped below 2 minutes.** Default `--budget 90`,
    accepted decimal range `1..119`; `120` is rejected before any `kubectl`
-   call. The budget is a monotonic nanosecond deadline: every call is charged
-   against it, the outer `timeout`'s SIGKILL grace is reserved *inside* the
-   deadline (so the choice of `119` cannot stretch to ~121 s), and exhaustion
-   is signalled as `RESULT=FAIL code=12 reason=budget-exceeded`. A budget so
-   small that the grace cannot be paid for (2 s) fails closed without calling
-   `kubectl` at all.
+   call. The deadline runs on `CLOCK_MONOTONIC` in nanoseconds (never on
+   `date +%s%N`, which NTP can step): every call is charged against it, the
+   outer `timeout`'s SIGKILL grace is reserved *inside* the deadline (so the
+   choice of `119` cannot stretch to ~121 s), the final verdict is compared in
+   nanoseconds so a sub-second overrun cannot round down to `PASS`, and
+   exhaustion is signalled as `RESULT=FAIL code=12 reason=budget-exceeded`. A
+   budget so small that the grace cannot be paid for (2 s) fails closed without
+   calling `kubectl` at all.
 6. **The DELETE is never issued unaffordable and never reported falsely.** If
    fewer than 4 s of the budget remain after verification, the Secret is kept
    and the run ends with code 12. If the DELETE was actually sent but its
@@ -57,10 +65,14 @@ defects, both reported in #306/#307:
    *is* the outcome. `RESULT=FAIL code=N reason=<slug> secret=<state>` is the
    machine-readable last line on every failure; `RESULT=PASS code=0
    secret=<state> …` on success.
-8. **argv is validated before any computation.** Missing option values,
-   non-decimal or out-of-range budgets (including `090`, which is normalised as
-   decimal rather than read as an invalid octal), unknown arguments and empty
-   values all fail with code 17, a `RESULT` line and zero `kubectl` calls.
+8. **argv is validated before any computation.** Missing option values (a
+   missing value never swallows the following flag: `--expected-pull-secrets
+   --keep-secret` is an arity error), non-decimal budgets, budgets whose
+   leading-zero-stripped digit count cannot fit `1..119` (checked *before* any
+   arithmetic, so a 20-digit value cannot overflow `$((...))`), out-of-range
+   budgets (including `090`, normalised as decimal rather than read as an
+   invalid octal), unknown arguments and empty values all fail with code 17, a
+   `RESULT` line and zero `kubectl` calls.
 
 ## Usage
 
@@ -104,7 +116,7 @@ budget is still enforced.
 | 10 | restore failed (`rollout undo` and pre-manifest apply both failed) | kept |
 | 11 | rollout did not complete (`rollout status` rc≠0) | kept |
 | 12 | wait budget exceeded (< 120 s hard cap) | kept, or `unknown` if a DELETE had already been sent |
-| 13 | image string/digest differs from pre-state, or no digest to prove it | kept |
+| 13 | image string/digest differs from pre-state, or no digest in the documented `sha256:<64 hex>` form to prove it | kept |
 | 14 | pod template differs from pre-state | kept |
 | 15 | state unreadable/unparsable (outcome unknown) | kept |
 | 16 | `imagePullSecrets` differ from pre-state | kept |
@@ -117,10 +129,15 @@ Secret states in `RESULT`: `kept`, `kept-by-flag`, `absent`, `unknown`
 
 ## Requirements
 
-`bash` 4+, coreutils (`date +%s%N`, `timeout`), `python3`, and — whenever
-`--pre-manifest` is used — `PyYAML`, because the manifest is both the apply
-fallback and the source of truth for the expectation cross-check. Without
+`bash` 4+, coreutils (`date` only for log timestamps, `timeout`), `python3`
+(source of the monotonic deadline clock and of the state helper), and —
+whenever `--pre-manifest` is used — `PyYAML`, because the manifest is both the
+apply fallback and the source of truth for the expectation cross-check. Without
 PyYAML the procedure fails closed with code 17 before any `kubectl` call.
+
+`NOW_NS_CMD` is a test hook, not an operational knob: it replaces the
+`time.monotonic_ns()` reader so the offline suite can drive the deadline
+boundary deterministically. Leaving it unset is the normal case.
 
 ## Offline verification
 
@@ -129,17 +146,20 @@ python3 tests/fulcio/test_rollback_safe.py -v
 ```
 
 The suite drives `rollback.sh` with a stub `kubectl` (no cluster, no
-mutations): success, every error code above, budget/grace accounting,
-delete-state reporting, argv validation, manifest/expectation contradictions,
-ordering (delete strictly after verification), `--timeout` slicing, and the
-guarantee that the #304 evidence file is untouched. It is deliberately not
-*vacuously* green: a missing PyYAML is an error rather than a skip, and the
+mutations) and — for the deadline boundary — a stub `NOW_NS_CMD` clock: success,
+every error code above, budget/grace accounting, delete-state reporting, argv
+validation, manifest/expectation contradictions (CLI *and* environment
+presence), digest-format rejection, monotonic-clock/sub-second deadline
+precision, ordering (delete strictly after verification), `--timeout` slicing,
+and the guarantee that the #304 evidence file is untouched. It is deliberately
+not *vacuously* green: a missing PyYAML is an error rather than a skip, and the
 runner fails when fewer tests than declared actually ran or when any test was
-skipped.
+skipped. All of these tests were confirmed to FAIL against the pre-fix tree
+(`79da0387`), so they are regressions rather than restatements.
 
-Evidence of the last offline run: `evidence/P8/20261201T0430Z-307-fulcio-rollback-safe-r2/`
-(`10-test-run.txt`, `11-blocker-repro.txt`, `12-scenario-matrix.txt`,
-`result.md`).
+Evidence of the last offline run: `evidence/P8/20261201T0500Z-307-fulcio-rollback-safe-r3/`
+(`10-test-run.txt`, `11-baseline-vs-fixed.txt`, `12-review-counterexamples.txt`,
+`13-repo-state.txt`, `harness/repro_307_r3.py`, `result.md`).
 
 ## Known limitations
 

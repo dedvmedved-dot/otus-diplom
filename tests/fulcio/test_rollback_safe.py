@@ -24,7 +24,18 @@ PR #308 (issue #307, comment 16014):
       (code 12, `secret=kept`); the final guard uses the SELECTED budget;
   R4  argv arity and the decimal budget range are validated before any
       computation or kubectl call, and every usage refusal is code 17 with a
-      RESULT line.
+      RESULT line;
+  R5  an expectation counts as explicit when it comes from the environment too
+      — including an explicitly empty EXPECTED_PULL_SECRETS — and a
+      contradiction with the saved manifest is code 17 with zero calls;
+  R6  a digest only authorises cleanup in the documented `sha256:<64 hex>`
+      form, so two identical malformed references are refused;
+  R7  the deadline runs on a monotonic clock and its boundary is compared in
+      nanoseconds, so a sub-second overrun cannot print PASS (driven by a stub
+      clock — no wall-clock sleeping);
+  R8  an over-long budget is refused by digit count before any arithmetic
+      (no "integer expression expected"), and a missing option value never
+      swallows the following flag.
 
 The suite refuses to be vacuously green: a missing PyYAML (needed for the
 manifest path) is an ERROR, not a skip, and `main()` fails when fewer tests ran
@@ -50,7 +61,30 @@ HISTORICAL_EVIDENCE = "evidence/P8/20261201T0300Z-304-fulcio-image-mutation"
 HISTORICAL_SHA = "e7d7a14b74c5c59924bcc000ca14abe5d6ec760d"
 NEW_IMAGE_FROM_304 = ("git.aiopslab.online/aiopslab/fulcio:v1.10.2@"
                       "sha256:f268bfac475259d2fcfc120eca9b0c775522c139e39a623ba8eda1856bd45168")
-EXPECTED_MIN_TESTS = 36   # main() fails if fewer tests than this actually run
+EXPECTED_MIN_TESTS = 51   # main() fails if fewer tests than this actually run
+
+STUB_CLOCK = r'''#!/usr/bin/env python3
+"""Stub monotonic clock for the deadline tests (NOW_NS_CMD).
+
+Consumes one value per invocation from the file in $CLOCK_SEQ; the last
+remaining value repeats forever. Appends every returned value to $CLOCK_LOG
+when that is set, so a test can count how many times the procedure read the
+clock.
+"""
+import os
+
+path = os.environ["CLOCK_SEQ"]
+with open(path, encoding="utf-8") as fh:
+    values = [line.strip() for line in fh if line.strip()]
+value = values.pop(0) if len(values) > 1 else values[0]
+with open(path, "w", encoding="utf-8") as fh:
+    fh.write("".join(item + "\n" for item in values))
+log = os.environ.get("CLOCK_LOG")
+if log:
+    with open(log, "a", encoding="utf-8") as fh:
+        fh.write(value + "\n")
+print(value)
+'''
 
 STUB_KUBECTL = r'''#!/usr/bin/env python3
 """Stub kubectl: replays the scenario in $STUB_CONFIG, records every call."""
@@ -119,6 +153,7 @@ class _RollbackResult:
         self.stderr = proc.stderr
         self.duration = duration
         self.calls = calls
+        self.clock_reads = []
 
 
 def _helper(*argv):
@@ -142,6 +177,9 @@ class FulcioRollbackSafeTest(unittest.TestCase):
         cls.stub = cls.tmp / "kubectl"
         cls.stub.write_text(STUB_KUBECTL, encoding="utf-8")
         cls.stub.chmod(0o755)
+        cls.clock = cls.tmp / "monotonic-clock"
+        cls.clock.write_text(STUB_CLOCK, encoding="utf-8")
+        cls.clock.chmod(0o755)
 
         derived = _helper("expected", "--manifest", str(FIXTURE))
         if derived.returncode != 0:
@@ -200,7 +238,8 @@ class FulcioRollbackSafeTest(unittest.TestCase):
         return cfg
 
     def run_rollback(self, cfg=None, budget=30, argv=(), env_extra=None,
-                     with_manifest=True, explicit_expectations=True, manifest=None):
+                     with_manifest=True, explicit_expectations=True, manifest=None,
+                     clock_seq=None, clock_log=False):
         cfg = cfg if cfg is not None else self.scenario()
         cfg_path = self.tmp / "stub-config.json"
         log_path = self.tmp / "stub-log.jsonl"
@@ -224,12 +263,26 @@ class FulcioRollbackSafeTest(unittest.TestCase):
             env["PRE_MANIFEST"] = str(manifest or FIXTURE)
         if env_extra:
             env.update(env_extra)
+        clock_log_path = self.tmp / "clock-log.txt"
+        clock_log_path.unlink(missing_ok=True)
+        if clock_seq is not None:
+            seq_path = self.tmp / "clock-seq.txt"
+            seq_path.write_text(
+                "".join("%d\n" % value for value in clock_seq), encoding="utf-8")
+            env["NOW_NS_CMD"] = str(self.clock)
+            env["CLOCK_SEQ"] = str(seq_path)
+            if clock_log:
+                env["CLOCK_LOG"] = str(clock_log_path)
         started = time.monotonic()
         proc = _run(["bash", str(SCRIPT), *argv], env=env)
         duration = time.monotonic() - started
         calls = [json.loads(line)["argv"] for line in
                  log_path.read_text(encoding="utf-8").splitlines() if line.strip()]
-        return _RollbackResult(proc, duration, calls)
+        result = _RollbackResult(proc, duration, calls)
+        result.clock_reads = ([line for line in
+                               clock_log_path.read_text(encoding="utf-8").splitlines()
+                               if line.strip()] if clock_log else [])
+        return result
 
     @staticmethod
     def labels(calls):
@@ -436,12 +489,29 @@ class FulcioRollbackSafeTest(unittest.TestCase):
 
     # ---------------------------------------- manifest / explicit contradictions
     def test_manifest_reference_to_secret_is_detected_before_any_call(self):
-        """Review blocker: explicit image+sha hid a manifest-owned Secret ref."""
+        """Review blocker (R1/R5): an explicit pull-secret claim hid the Secret.
+
+        Since R5 the environment's `EXPECTED_PULL_SECRETS=""` is itself an
+        explicit claim ("the pre-state had no pull secrets"); against a manifest
+        that references one it is a *conflict*, reported as `17
+        expected-state-conflict`. Either way nothing may run.
+        """
         proc = self.run_rollback(manifest=self.manifest_with_secret)
+        self.assert_failure(proc, 17, "expected-state-conflict")
+        self.assert_secret_kept(proc)
+        self.assert_no_calls(proc)
+        self.assertIn("contradict the saved manifest", proc.stdout)
+
+    def test_manifest_owned_secret_detected_when_pull_env_is_unset(self):
+        """R5 counterpart: no explicit claim -> the ownership check must fire."""
+        proc = self.run_rollback(explicit_expectations=False,
+                                 manifest=self.manifest_with_secret,
+                                 env_extra={"EXPECTED_IMAGE": self.image,
+                                            "EXPECTED_TEMPLATE_SHA256": self.template_sha})
         self.assert_failure(proc, 17, "precondition-error")
         self.assert_secret_kept(proc)
         self.assert_no_calls(proc)
-        self.assertIn("expectations derived from", proc.stdout)
+        self.assertIn("was not created by this order", proc.stdout)
 
     def test_manifest_conflicting_pull_secrets_rejected(self):
         # `--expected-pull-secrets ""` is an explicit claim of "no pull secrets";
@@ -498,6 +568,159 @@ class FulcioRollbackSafeTest(unittest.TestCase):
         proc = self.run_rollback(argv=["--expected-image", ""])
         self.assert_failure(proc, 17, "usage-error")
         self.assert_no_calls(proc)
+
+    # ------------------------------------- R5: the environment is an explicit claim
+    def test_env_empty_pull_secrets_conflicts_with_manifest(self):
+        """R5: EXPECTED_PULL_SECRETS="" is a claim, not an absent value."""
+        proc = self.run_rollback(explicit_expectations=False,
+                                 env_extra={"EXPECTED_IMAGE": self.image,
+                                            "EXPECTED_TEMPLATE_SHA256": self.template_sha,
+                                            "EXPECTED_PULL_SECRETS": ""},
+                                 manifest=self.manifest_with_secret)
+        self.assert_failure(proc, 17, "expected-state-conflict")
+        self.assert_no_calls(proc)
+        self.assertIn("fulcio-registry-pull", proc.stdout)
+
+    def test_env_pull_secrets_conflict_with_manifest(self):
+        proc = self.run_rollback(explicit_expectations=False,
+                                 env_extra={"EXPECTED_IMAGE": self.image,
+                                            "EXPECTED_TEMPLATE_SHA256": self.template_sha,
+                                            "EXPECTED_PULL_SECRETS": "some-other"},
+                                 manifest=self.manifest_with_secret)
+        self.assert_failure(proc, 17, "expected-state-conflict")
+        self.assert_no_calls(proc)
+
+    def test_env_pull_secrets_equal_to_manifest_still_hits_ownership_check(self):
+        """R5: agreement must not short-circuit the ownership precondition."""
+        proc = self.run_rollback(explicit_expectations=False,
+                                 env_extra={"EXPECTED_IMAGE": self.image,
+                                            "EXPECTED_TEMPLATE_SHA256": self.template_sha,
+                                            "EXPECTED_PULL_SECRETS": "fulcio-registry-pull"},
+                                 manifest=self.manifest_with_secret)
+        self.assert_failure(proc, 17, "precondition-error")
+        self.assert_no_calls(proc)
+
+    def test_env_empty_image_conflicts_with_manifest(self):
+        proc = self.run_rollback(env_extra={"EXPECTED_IMAGE": ""})
+        self.assert_failure(proc, 17, "expected-state-conflict")
+        self.assert_no_calls(proc)
+
+    def test_env_expectation_equal_to_manifest_is_not_a_conflict(self):
+        """Non-vacuity: presence detection must not flag plain agreement."""
+        proc = self.run_rollback(env_extra={"EXPECTED_PULL_SECRETS": "   "})
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("secret=absent", proc.stdout)
+
+    # ------------------------------------------- R6: documented digest format
+    def test_matching_malformed_digest_blocks_cleanup(self):
+        """R6: equal-but-malformed references prove nothing -> code 13, kept."""
+        bad = "git.aiopslab.online/aiopslab/fulcio:v1.10.2@sha256:deadbeef"
+        proc = self.run_rollback(self.scenario(deployment=self.deployment(image=bad)),
+                                 with_manifest=False,
+                                 env_extra={"EXPECTED_IMAGE": bad,
+                                            "EXPECTED_TEMPLATE_SHA256": self.template_sha,
+                                            "EXPECTED_PULL_SECRETS": ""})
+        self.assert_failure(proc, 13, "image-digest-invalid")
+        self.assert_secret_kept(proc)
+        self.assertIn("CHECK image status=ok", proc.stdout)
+        self.assertIn("CHECK image-digest status=mismatch", proc.stdout)
+        self.assertIn("documented sha256:<64 hex>", proc.stdout)
+
+    def test_helper_rejects_malformed_digest_values(self):
+        cases = {
+            "img:v1@sha256:deadbeef": "image-digest-invalid",       # too short
+            "img:v1@sha256:" + "A" * 64: "image-digest-invalid",    # uppercase
+            "img:v1@sha256:" + "z" * 64: "image-digest-invalid",    # not hex
+            "img:v1@sha256:" + "a" * 63: "image-digest-invalid",    # 63 nibbles
+            "img:v1@tag": "image-digest-invalid",                   # tag, not digest
+            "img:v1@": "image-digest-missing",                       # empty suffix
+        }
+        for image, reason in cases.items():
+            live = json.dumps(self.deployment(image=image))
+            proc = _run([sys.executable, str(HELPER), "verify",
+                         "--deployment-json", "-",
+                         "--expected-image", image,
+                         "--expected-template-sha256", self.template_sha,
+                         "--expected-pull-secrets", ""], input=live)
+            self.assertEqual(proc.returncode, 3, "%s -> %s" % (image, proc.stdout))
+            self.assertIn("VERDICT=FAIL reason=%s" % reason, proc.stdout)
+
+    def test_helper_accepts_a_well_formed_digest(self):
+        proc = _run([sys.executable, str(HELPER), "verify",
+                     "--deployment-json", "-",
+                     "--expected-image", self.image,
+                     "--expected-template-sha256", self.template_sha,
+                     "--expected-pull-secrets", ""],
+                    input=json.dumps(self.deployment()))
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("CHECK image-digest status=ok", proc.stdout)
+
+    # ------------------------------------- R7: monotonic clock, ns-precise cut-off
+    BASE_NS = 5_000_000_000_000
+
+    def _frozen_clock_reads(self, argv=("--keep-secret",), budget=30):
+        """Run with a frozen stub clock; return how many times it was read."""
+        proc = self.run_rollback(argv=list(argv), budget=budget,
+                                 clock_seq=[self.BASE_NS], clock_log=True)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertGreaterEqual(len(proc.clock_reads), 4,
+                                "the deadline must be read at least once per call")
+        # A frozen clock means the injected source really drives the budget.
+        self.assertIn("elapsed_ms=0", proc.stdout)
+        return len(proc.clock_reads)
+
+    def test_deadline_boundary_is_nanosecond_precise(self):
+        """R7: 30.5 s on a 30 s budget must not be rounded down to a PASS."""
+        reads = self._frozen_clock_reads()
+        late = self.BASE_NS + 30 * 10**9 + 500_000_000     # 30.5 s after start
+        proc = self.run_rollback(argv=["--keep-secret"], budget=30,
+                                 clock_seq=[self.BASE_NS] * (reads - 2) + [late])
+        self.assert_failure(proc, 12, "budget-exceeded")
+        self.assertNotIn("RESULT=PASS", proc.stdout)
+        self.assert_secret_kept(proc)
+        self.assertNotIn("delete", self.labels(proc.calls))
+        self.assertIn("500ms over", proc.stdout)
+
+    def test_deadline_clock_is_monotonic_not_wall_clock(self):
+        """R7: the deadline source is CLOCK_MONOTONIC, not `date +%s%N`."""
+        import re as _re
+        text = SCRIPT.read_text(encoding="utf-8")
+        match = _re.search(r"now_ns\(\) \{(.*?)\n\}", text, _re.S)
+        self.assertIsNotNone(match, "now_ns() is gone: cannot audit the clock source")
+        body = match.group(1) if match else ""
+        self.assertIn("time.monotonic_ns", body)
+        self.assertNotIn("date", body)
+        self.assertNotIn("EPOCHREALTIME", text)
+        # And the deadline arithmetic is compared without rounding.
+        self.assertIn('if [ "$NOW_NS" -ge "$DEADLINE_NS" ]', text)
+
+    # ------------------------------------------- R8: budget digits, argv arity
+    def test_overlong_budget_rejected_before_arithmetic(self):
+        """R8: the reviewer's 20-digit value must be 17, without shell noise."""
+        proc = self.run_rollback(argv=["--budget", "18446744073709551706"])
+        self.assert_failure(proc, 17, "usage-error")
+        self.assert_no_calls(proc)
+        self.assertNotIn("integer expression expected", proc.stderr)
+        self.assertNotIn("integer expression expected", proc.stdout)
+
+    def test_zero_padded_overlong_budget_rejected(self):
+        proc = self.run_rollback(argv=["--budget", "0" * 18 + "120"])
+        self.assert_failure(proc, 17, "usage-error")
+        self.assert_no_calls(proc)
+
+    def test_overlong_budget_never_reaches_the_kubectl_binary(self):
+        """R8 counterexample: /bin/false as kubectl must stay unreached."""
+        proc = self.run_rollback(argv=["--budget", "18446744073709551706"],
+                                 env_extra={"KUBECTL": "/bin/false"})
+        self.assert_failure(proc, 17, "usage-error")
+        self.assertNotIn("kubectl rollout-undo", proc.stdout)
+        self.assertNotIn("reason=restore-failed", proc.stdout)
+
+    def test_missing_value_does_not_swallow_the_next_flag(self):
+        proc = self.run_rollback(argv=["--expected-pull-secrets", "--keep-secret"])
+        self.assert_failure(proc, 17, "usage-error")
+        self.assert_no_calls(proc)
+        self.assertIn("next argument is the flag", proc.stdout)
 
     # ------------------------------------------------- budget accounting details
     def test_rollout_status_timeout_is_sliced_from_the_budget(self):

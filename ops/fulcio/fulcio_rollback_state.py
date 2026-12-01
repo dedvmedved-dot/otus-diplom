@@ -17,14 +17,16 @@ Subcommands
          --expected-template-sha256 SHA [--expected-pull-secrets "a b"]
       Compare a read-back deployment against the pre-mutation expectations.
       Prints CHECK/ACTUAL/VERDICT lines. A PASS requires the exact image
-      reference AND a digest that is present on both sides and equal: a
-      matching tag-only reference is rejected, because it cannot prove which
-      bytes will be pulled. Exit codes:
+      reference AND a digest that is present on both sides, equal, and in the
+      documented `sha256:<64 lowercase hex>` form: a matching tag-only or
+      malformed reference is rejected, because it cannot prove which bytes will
+      be pulled. Exit codes:
         0 verified, 3 image/digest mismatch, 4 template mismatch,
         5 imagePullSecrets mismatch, 6 unparsable input.
       The FAIL line carries a machine-readable slug
-      (reason=image-mismatch | image-digest-missing | template-mismatch |
-      pull-secrets-mismatch) which the caller republishes as its own reason.
+      (reason=image-mismatch | image-digest-missing | image-digest-invalid |
+      template-mismatch | pull-secrets-drift) which the caller republishes as
+      its own reason.
 
   template-sha256 (--manifest FILE | --deployment-json FILE|-)
       Print the canonical template sha256 only (debugging aid).
@@ -42,6 +44,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import sys
 
 EXIT_VERIFIED = 0
@@ -99,8 +102,28 @@ def container_image(template: dict) -> str:
 
 
 def image_digest(image: str) -> str:
+    """Raw text after `@`, or "" when the reference carries no `@`.
+
+    Deliberately NOT validated here: the caller needs to distinguish "no digest
+    at all" from "a digest-shaped string that is not in the documented form",
+    so validation is a separate predicate (digest_is_valid).
+    """
     _, sep, digest = image.partition("@")
     return digest if sep else ""
+
+
+DIGEST_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
+
+
+def digest_is_valid(digest: str) -> bool:
+    """A digest only proves identity in the documented `sha256:<64 hex>` form.
+
+    Accepting any non-empty suffix after `@` made "matching" malformed
+    references pass, e.g. `img@sha256:12ab` or `img@tag`: the two strings were
+    equal, so cleanup was authorised although nothing about the pulled bytes was
+    proven (review #16086, item 2).
+    """
+    return bool(digest) and DIGEST_RE.match(digest) is not None
 
 
 def _load_yaml(path: str) -> dict:
@@ -165,12 +188,15 @@ def cmd_verify(args) -> int:
     actual_pull = pull_secret_names(template)
     expected_pull = sorted(x for x in args.expected_pull_secrets.split() if x)
 
-    expected_digest = image_digest(args.expected_image)
-    actual_digest = image_digest(actual_image)
+    expected_raw = image_digest(args.expected_image)
+    actual_raw = image_digest(actual_image)
+    expected_digest = expected_raw if digest_is_valid(expected_raw) else ""
+    actual_digest = actual_raw if digest_is_valid(actual_raw) else ""
 
     image_ok = actual_image == args.expected_image
-    # A digest is mandatory: two identical tag-only references prove nothing
-    # about which bytes will be pulled, so they never authorise Secret removal.
+    # A digest is mandatory and must match the documented form: two identical
+    # tag-only (or malformed) references prove nothing about which bytes will be
+    # pulled, so they never authorise Secret removal.
     digest_ok = bool(expected_digest) and expected_digest == actual_digest
     template_ok = actual_sha == args.expected_template_sha256
     pull_ok = actual_pull == expected_pull
@@ -197,16 +223,28 @@ def cmd_verify(args) -> int:
         print("VERDICT=FAIL reason=image-mismatch")
         return EXIT_IMAGE
     if not digest_ok:
-        if not expected_digest and not actual_digest:
+        if not expected_raw and not actual_raw:
             print("NOTE both image references are tag-only, so the restored image "
                   "carries no digest and cannot be proven identical to the "
                   "pre-mutation bytes")
+        elif expected_raw and not digest_is_valid(expected_raw):
+            print("NOTE the pre-mutation image reference carries no digest in the "
+                  "documented sha256:<64 hex> form ('%s'), so equality proves "
+                  "nothing about the pulled bytes" % expected_raw)
+        elif actual_raw and not digest_is_valid(actual_raw):
+            print("NOTE the restored image reference carries no digest in the "
+                  "documented sha256:<64 hex> form ('%s'), so equality proves "
+                  "nothing about the pulled bytes" % actual_raw)
         elif not actual_digest:
             print("NOTE the restored image carries no digest; the pre-mutation "
                   "reference has one")
         else:
             print("NOTE the restored digest differs from the pre-mutation digest")
-        print("VERDICT=FAIL reason=image-digest-missing")
+        malformed = bool((expected_raw and not digest_is_valid(expected_raw))
+                         or (actual_raw and not digest_is_valid(actual_raw)))
+        print("VERDICT=FAIL reason=%s"
+              % ("image-digest-invalid" if malformed and image_ok
+                 else "image-digest-missing"))
         return EXIT_IMAGE
     if not template_ok:
         print("VERDICT=FAIL reason=template-mismatch")
