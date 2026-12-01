@@ -1,0 +1,39 @@
+=== Fulcio candidate archive re-verification (fresh, offline, stdlib) ===
+timestamp: 2026-12-01T01:11:58Z
+command: python3 verify_fulcio_candidate.py /tmp/fulcio-257/build-1.tar /tmp/fulcio-257/build-2.tar
+
+PASS: archive sha256 == c43b543d7a7e… (build-1.tar) got c43b543d7a7eb26ee02a60fda214f1c88a255f4a94c0bec7877dc3933da722c6
+PASS: archive sha256 == c43b543d7a7e… (build-2.tar) got c43b543d7a7eb26ee02a60fda214f1c88a255f4a94c0bec7877dc3933da722c6
+PASS: all archives byte-identical
+PASS: oci-layout version
+PASS: index.json present
+PASS: index has 1 manifest count=1
+PASS: index manifest digest == f268bfac got sha256:f268bfac475259d2fcfc120eca9b0c775522c139e39a623ba8eda1856bd45168
+PASS: index manifest size == 4130 size=4130
+PASS: platform linux/amd64
+PASS: manifest blob present
+PASS: manifest blob size == 4130 size=4130
+PASS: manifest blob sha256 == f268bfac
+PASS: manifest config digest == 2db217da got 2db217daab5c16b926ef389b0bdad1ded813008f66e3a6624fca81a94c3260b3
+PASS: manifest config size == 3023 size=3023
+PASS: config blob present
+PASS: config blob sha256 == 2db217da
+PASS: manifest layers count == 14 count=14
+PASS: layer[0] digest+size closure digest=185077e7ac79… size=124171
+PASS: layer[1] digest+size closure digest=d692be7c9024… size=12742
+PASS: layer[2] digest+size closure digest=212b1f7d3e10… size=298446
+PASS: layer[3] digest+size closure digest=b1213256d516… size=266492
+PASS: layer[4] digest+size closure digest=c22a0f641739… size=31891
+PASS: layer[5] digest+size closure digest=ee996d17e8fb… size=77
+PASS: layer[6] digest+size closure digest=998242e1fcf2… size=195
+PASS: layer[7] digest+size closure digest=07776a16f0dc… size=130
+PASS: layer[8] digest+size closure digest=a3a1e4d7f35d… size=168
+PASS: layer[9] digest+size closure digest=e5d29e20b158… size=87
+PASS: layer[10] digest+size closure digest=1faef3177528… size=360
+PASS: layer[11] digest+size closure digest=4b4facb2dae0… size=318
+PASS: layer[12] digest+size closure digest=50e713eae801… size=141211
+PASS: layer[13] digest+size closure digest=81e4fc5797f9… size=24494895
+PASS: config.rootfs.diff_ids count == 14 count=14
+
+TOTAL=32 PASS=32 FAIL=0
+EXIT=0

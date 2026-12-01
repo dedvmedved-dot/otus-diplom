@@ -1,0 +1,20 @@
+=== Forgejo registry read-only probe (git.aiopslab.online) ===
+timestamp: 2026-12-01T01:11:58Z
+
+v2/ root (no auth):
+  HTTP 401
+
+token for aiopslab/fulcio:pull (engineer bot token, UserID 11):
+  decoded payload: {'exp': 1796173918, 'nbf': 1796087518, 'UserID': 11, 'Scope': 'all'}
+
+tags/list aiopslab/fulcio:
+{"errors":[{"code":"NAME_UNKNOWN","message":""}]}
+
+  HTTP 404
+
+manifest aiopslab/fulcio:v1.10.2 (HEAD):
+  HTTP 404
+
+CONCLUSION: package aiopslab/fulcio ABSENT (NAME_UNKNOWN); tag v1.10.2 ABSENT (no conflict).
+Engineer bot token (UserID 11) issues Scope=all JWT but has NO proven write:package on aiopslab/fulcio.
+Separate publisher/pull credentials (issue #290) NOT delivered (0 comments).

@@ -1,0 +1,74 @@
+diff --git a/.forgejo/workflows/p8c-portal-forgejo-release.yml b/.forgejo/workflows/p8c-portal-forgejo-release.yml
+index 1805c93..0faa750 100644
+--- a/.forgejo/workflows/p8c-portal-forgejo-release.yml
++++ b/.forgejo/workflows/p8c-portal-forgejo-release.yml
+@@ -2,7 +2,7 @@
+ #
+ # Published for manual dispatch only (#89); publication is not run authorization.
+ # Owner decision (issue #29#1680): trusted build channel = Forgejo
+-# aiopslab/otus-diplom, branch main, pinned commit 4c09d6b4a85e2d021516244988f48b92eade7acf,
++# aiopslab/otus-diplom, branch main, pinned commit 18d15a28ee3d9102e3611a6b540953059d2363d5,
+ # CI = Forgejo Actions on a self-hosted runner. Verified application digest +
+ # SLSA provenance are produced AT BUILD TIME and fixed in images.lock;
+ # until the actual build, the lock value is NOT_VERIFIED.
+@@ -61,13 +61,13 @@ env:
+   # document `workflow_sha` == observed runtime GITHUB_WORKFLOW_SHA) BEFORE any
+   # release rights are granted. An absent/mismatched pin fails the preflight
+   # (fail-closed).
+-  PINNED_SOURCE_SHA: "4c09d6b4a85e2d021516244988f48b92eade7acf"
++  PINNED_SOURCE_SHA: "18d15a28ee3d9102e3611a6b540953059d2363d5"
+   PINNED_TOOLS_SHA: "32a38ea1223ab8b0e10913a3c32c95d62c2661c6"
+   # Full-tree completeness pin (review #58 item 2): sha256 of the SORTED full
+   # `git ls-tree -r --name-only PINNED_SOURCE_SHA` list. The inventory step
+   # verifies the source checkout is the COMPLETE pinned tree (inputs outside
+   # portal/ included), not just a curated file list.
+-  PINNED_SOURCE_TREE_SHA256: "e273368f01ef242d1fe267647d0c8c1c18f84cfc52e99f9d3974a51bccc13e01"
++  PINNED_SOURCE_TREE_SHA256: "a77b600b34ebe567164eafb58d26c9fd95024f216e06687179c7ee651d9a6d18"
+   # Policy-ALLOWED repository/ref (review #58 item 1): the owner gate is
+   # triple-checked — these policy values, the owner document AND the observed
+   # runtime context (github.repository / github.ref) must all agree.
+@@ -112,12 +112,12 @@ jobs:
+       # SOURCE tree (pinned source SHA) and TOOLS tree (pinned tools SHA) are
+       # checked out into INDEPENDENT directories so the source is never
+       # substituted with a new HEAD.
+-      - uses: https://data.forgejo.org/actions/checkout@11d5960a326750d5838078e36cf38b85af677262
++      - uses: https://data.forgejo.org/actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+         with:
+           persist-credentials: false
+           ref: ${{ env.PINNED_SOURCE_SHA }}
+           path: src
+-      - uses: https://data.forgejo.org/actions/checkout@11d5960a326750d5838078e36cf38b85af677262
++      - uses: https://data.forgejo.org/actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+         with:
+           persist-credentials: false
+           ref: ${{ env.PINNED_TOOLS_SHA }}
+@@ -180,12 +180,12 @@ jobs:
+     permissions:
+       contents: read
+     steps:
+-      - uses: https://data.forgejo.org/actions/checkout@11d5960a326750d5838078e36cf38b85af677262
++      - uses: https://data.forgejo.org/actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+         with:
+           persist-credentials: false
+           ref: ${{ env.PINNED_SOURCE_SHA }}
+           path: src
+-      - uses: https://data.forgejo.org/actions/checkout@11d5960a326750d5838078e36cf38b85af677262
++      - uses: https://data.forgejo.org/actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+         with:
+           persist-credentials: false
+           ref: ${{ env.PINNED_TOOLS_SHA }}
+@@ -258,12 +258,12 @@ jobs:
+       packages: write
+       id-token: write
+     steps:
+-      - uses: https://data.forgejo.org/actions/checkout@11d5960a326750d5838078e36cf38b85af677262
++      - uses: https://data.forgejo.org/actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+         with:
+           persist-credentials: false
+           ref: ${{ env.PINNED_SOURCE_SHA }}
+           path: src
+-      - uses: https://data.forgejo.org/actions/checkout@11d5960a326750d5838078e36cf38b85af677262
++      - uses: https://data.forgejo.org/actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+         with:
+           persist-credentials: false
+           ref: ${{ env.PINNED_TOOLS_SHA }}

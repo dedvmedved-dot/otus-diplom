@@ -1,0 +1,31 @@
+========================================================================
+[PASS] NEW_SOURCE_SHA exists+identity (#236 source)
+        type=commit subject='P8C #234: bump Go 1.27.3->1.27.4, x/net v0.49->v0.62, x/text v0.33->v0.43 (minimal pins; no client-go mass-update)'
+[PASS] PINNED_SOURCE_TREE_SHA256 recompute == new pin
+        recomputed=a77b600b34ebe567164eafb58d26c9fd95024f216e06687179c7ee651d9a6d18
+[PASS] method sanity: OLD tree sha256 == old pin
+        recomputed=e273368f01ef242d1fe267647d0c8c1c18f84cfc52e99f9d3974a51bccc13e01
+[PASS] checkout pin == pins.lock.json
+        pins.lock=11bd71901bbe5b1630ceea73d27597364c9af683
+[PASS] checkout pin == portal/versions.lock
+        versions.lock=11bd71901bbe5b1630ceea73d27597364c9af683
+[PASS] workflow has 0 stale source/tree/checkout refs
+        old_source=0 old_tree=0 old_checkout=0
+[PASS] workflow has new source (2x), tree (1x), checkout (6x)
+        source=2 tree=1 checkout=6
+[PASS] workflow YAML well-formed + name/on/jobs
+        name='p8c-portal-forgejo-release' jobs=['test', 'preflight', 'release']
+[PASS] workflow ${{ }} expressions balanced
+        open=66 close=66
+[PASS] REAL gate inventory (new pins) -> PASS
+        rc=0 {"inventory": true, "reason": "file inventory verified"}
+[PASS] NEGATIVE: substituted tree sha256 -> gate FAILS
+        rc=1 {"inventory": false, "reason": "inventory: source tree is not the complete pinned tree (missing/extra/substituted files)"}
+[PASS] NEGATIVE: source==tools pin -> gate FAILS
+        rc=1 {"inventory": false, "reason": "inventory: source and tools pins must differ (separate immutable pins)"}
+[PASS] source-pin checkout check (correct pin) -> PASS
+        HEAD=18d15a28ee3d… rc=0
+[PASS] NEGATIVE: substituted source pin -> check FAILS
+        HEAD=18d15a28ee3d… vs 4c09d6b4a85e… rc=1
+========================================================================
+CHECKS_TOTAL=14 CHECKS_PASS=14 CHECKS_FAIL=0
