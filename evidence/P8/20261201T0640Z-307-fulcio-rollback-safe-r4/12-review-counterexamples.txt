@@ -1,0 +1,86 @@
+# PR #308 review #312 — the two counterexamples, old vs new
+# Date (UTC): 2026-12-01T06:19:03Z
+# Harness: evidence/P8/20261201T0640Z-307-fulcio-rollback-safe-r4/harness/repro_307_r4.py
+# Baseline tree: git worktree at 60f7f074 (start HEAD, pre-fix). Fixed tree: this branch.
+# Stub kubectl records argv and echoes the configured Deployment; no cluster,
+# no mutations, no network.
+# Command:
+#   python3 evidence/P8/20261201T0640Z-307-fulcio-rollback-safe-r4/harness/repro_307_r4.py --baseline /tmp/307r4-baseline --fixed /root/otus-314
+# Texts are reported verbatim; a trailing LF inside an image string shows up as
+# a line break in the RESULT/CHECK lines below.
+
+
+=== 1. EXPECTED_IMAGE='' (env) + --expected-image=<manifest image> + --pre-manifest: the CLI hides the environment/manifest conflict
+  tree        : /tmp/307r4-baseline
+  exit        : 0
+  kubectl     : ['undo', 'status', 'get', 'delete']
+  RESULT line : 2026-12-01T06:19:05Z rollback.sh[2778454] RESULT=PASS code=0 secret=absent restored=verified image=ghcr.io/sigstore/fulcio:v1.10.2@sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f template_sha256=11b93b384caa7661a9082e10493667d1c217ffbcdc8224d36cc635b5569841d9 elapsed_ms=714
+  verify      : CHECK image status=ok expected=ghcr.io/sigstore/fulcio:v1.10.2@sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f actual=ghcr.io/sigstore/fulcio:v1.10.2@sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f
+  verify      : CHECK image-digest status=ok expected=sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f actual=sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f
+  verify      : VERDICT=PASS
+  tree        : /root/otus-314
+  exit        : 17
+  kubectl     : [] (no calls)
+  RESULT line : 2026-12-01T06:19:05Z rollback.sh[2778556] RESULT=FAIL code=17 reason=expected-state-conflict secret=kept
+  expected    : baseline = rc 0, secret=absent, DELETE sent; fixed = 17 expected-state-conflict, secret=kept, zero calls
+
+=== 1b. EXPECTED_TEMPLATE_SHA256='' (env) + --expected-template-sha256=<manifest sha> + --pre-manifest
+  tree        : /tmp/307r4-baseline
+  exit        : 0
+  kubectl     : ['undo', 'status', 'get', 'delete']
+  RESULT line : 2026-12-01T06:19:06Z rollback.sh[2778576] RESULT=PASS code=0 secret=absent restored=verified image=ghcr.io/sigstore/fulcio:v1.10.2@sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f template_sha256=11b93b384caa7661a9082e10493667d1c217ffbcdc8224d36cc635b5569841d9 elapsed_ms=738
+  verify      : CHECK image status=ok expected=ghcr.io/sigstore/fulcio:v1.10.2@sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f actual=ghcr.io/sigstore/fulcio:v1.10.2@sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f
+  verify      : CHECK image-digest status=ok expected=sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f actual=sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f
+  verify      : VERDICT=PASS
+  tree        : /root/otus-314
+  exit        : 17
+  kubectl     : [] (no calls)
+  RESULT line : 2026-12-01T06:19:07Z rollback.sh[2778678] RESULT=FAIL code=17 reason=expected-state-conflict secret=kept
+  expected    : baseline = rc 0, secret=absent, DELETE sent; fixed = 17 expected-state-conflict, secret=kept, zero calls
+
+=== 1c. EXPECTED_PULL_SECRETS='' (env) + --expected-pull-secrets=<manifest list> + --pre-manifest that references the Secret
+  tree        : /tmp/307r4-baseline
+  exit        : 17
+  kubectl     : [] (no calls)
+  RESULT line : 2026-12-01T06:19:07Z rollback.sh[2778699] RESULT=FAIL code=17 reason=precondition-error secret=kept
+  tree        : /root/otus-314
+  exit        : 17
+  kubectl     : [] (no calls)
+  RESULT line : 2026-12-01T06:19:08Z rollback.sh[2778735] RESULT=FAIL code=17 reason=expected-state-conflict secret=kept
+  expected    : baseline = rc 0 (the claim is dropped) or a later failure with calls made; fixed = 17 expected-state-conflict, secret=kept, zero calls
+
+=== 2. valid digest + one trailing LF in the expected and the read-back image (CLI), no --pre-manifest
+  tree        : /tmp/307r4-baseline
+  exit        : 0
+  kubectl     : ['undo', 'status', 'get', 'delete']
+  RESULT line : 2026-12-01T06:19:09Z rollback.sh[2778775] RESULT=PASS code=0 secret=absent restored=verified image=ghcr.io/sigstore/fulcio:v1.10.2@sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f
+  verify      : CHECK image status=ok expected=ghcr.io/sigstore/fulcio:v1.10.2@sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f
+  verify      : CHECK image-digest status=ok expected=sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f
+  verify      : VERDICT=PASS
+  tree        : /root/otus-314
+  exit        : 13
+  kubectl     : ['undo', 'status', 'get']
+  RESULT line : 2026-12-01T06:19:10Z rollback.sh[2778855] RESULT=FAIL code=13 reason=image-digest-invalid secret=kept
+  verify      : CHECK image status=ok expected=ghcr.io/sigstore/fulcio:v1.10.2@sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f
+  verify      : CHECK image-digest status=mismatch expected=<none> actual=<none>
+  verify      : VERDICT=FAIL reason=image-digest-invalid
+  expected    : baseline = rc 0, secret=absent, DELETE sent; fixed = 13 image-digest-invalid, secret=kept, no DELETE
+
+=== 2b. same trailing LF, supplied through the environment instead of the CLI
+  tree        : /tmp/307r4-baseline
+  exit        : 0
+  kubectl     : ['undo', 'status', 'get', 'delete']
+  RESULT line : 2026-12-01T06:19:11Z rollback.sh[2778921] RESULT=PASS code=0 secret=absent restored=verified image=ghcr.io/sigstore/fulcio:v1.10.2@sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f
+  verify      : CHECK image status=ok expected=ghcr.io/sigstore/fulcio:v1.10.2@sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f
+  verify      : CHECK image-digest status=ok expected=sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f
+  verify      : VERDICT=PASS
+  tree        : /root/otus-314
+  exit        : 13
+  kubectl     : ['undo', 'status', 'get']
+  RESULT line : 2026-12-01T06:19:11Z rollback.sh[2779003] RESULT=FAIL code=13 reason=image-digest-invalid secret=kept
+  verify      : CHECK image status=ok expected=ghcr.io/sigstore/fulcio:v1.10.2@sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f
+  verify      : CHECK image-digest status=mismatch expected=<none> actual=<none>
+  verify      : VERDICT=FAIL reason=image-digest-invalid
+  expected    : baseline = rc 0, secret=absent, DELETE sent; fixed = 13 image-digest-invalid, secret=kept, no DELETE
+
+Harness finished. baseline=/tmp/307r4-baseline fixed=/root/otus-314

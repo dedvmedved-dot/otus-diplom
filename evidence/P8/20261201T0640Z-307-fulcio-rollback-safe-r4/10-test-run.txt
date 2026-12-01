@@ -1,0 +1,99 @@
+# #307 round 4 — full offline suite on the fixed source
+# Date (UTC): 2026-12-01T06:16:47Z
+# SOURCE_SHA: 0cda026a91b4537fce36edb2f2f68092a0b1aba0
+# SOURCE subject: ops(#307): close review #312 — per-source expectation cross-check and full digest match
+# Branch: engineer/307-fulcio-rollback-safe
+# Baseline (start HEAD of this round, ops/ before the fix): 60f7f074c24008673cec64b6eafa308327714e86
+# Command: python3 tests/fulcio/test_rollback_safe.py -v
+
+# PyYAML 6.0.1 present (the suite errors, never skips, without it)
+test_budget_above_hard_cap_rejected_before_any_call (__main__.FulcioRollbackSafeTest.test_budget_above_hard_cap_rejected_before_any_call) ... ok
+test_budget_exhaustion_exits_12_and_keeps_secret (__main__.FulcioRollbackSafeTest.test_budget_exhaustion_exits_12_and_keeps_secret) ... ok
+test_budget_without_room_for_grace_exits_12_without_calls (__main__.FulcioRollbackSafeTest.test_budget_without_room_for_grace_exits_12_without_calls) ... ok
+test_cleanup_refused_when_budget_below_reserve (__main__.FulcioRollbackSafeTest.test_cleanup_refused_when_budget_below_reserve)
+R3: no DELETE when the remaining budget cannot pay for it -> 12, kept. ... ok
+test_cli_empty_expected_image_is_usage_error (__main__.FulcioRollbackSafeTest.test_cli_empty_expected_image_is_usage_error) ... ok
+test_cli_flag_cannot_hide_env_image_conflict_with_manifest (__main__.FulcioRollbackSafeTest.test_cli_flag_cannot_hide_env_image_conflict_with_manifest)
+Review #312 item 1: `EXPECTED_IMAGE=` + `--expected-image <manifest>`. ... ok
+test_cli_flag_cannot_hide_env_pull_secrets_conflict_with_manifest (__main__.FulcioRollbackSafeTest.test_cli_flag_cannot_hide_env_pull_secrets_conflict_with_manifest) ... ok
+test_cli_flag_cannot_hide_env_template_sha_conflict_with_manifest (__main__.FulcioRollbackSafeTest.test_cli_flag_cannot_hide_env_template_sha_conflict_with_manifest) ... ok
+test_cli_leading_zero_budget_is_decimal (__main__.FulcioRollbackSafeTest.test_cli_leading_zero_budget_is_decimal) ... ok
+test_cli_missing_value_for_budget_is_usage_error (__main__.FulcioRollbackSafeTest.test_cli_missing_value_for_budget_is_usage_error) ... ok
+test_cli_missing_value_for_pull_secrets_is_usage_error (__main__.FulcioRollbackSafeTest.test_cli_missing_value_for_pull_secrets_is_usage_error) ... ok
+test_cli_non_numeric_budget_is_usage_error (__main__.FulcioRollbackSafeTest.test_cli_non_numeric_budget_is_usage_error) ... ok
+test_cli_unknown_argument_is_usage_error (__main__.FulcioRollbackSafeTest.test_cli_unknown_argument_is_usage_error) ... ok
+test_deadline_boundary_is_nanosecond_precise (__main__.FulcioRollbackSafeTest.test_deadline_boundary_is_nanosecond_precise)
+R7: 30.5 s on a 30 s budget must not be rounded down to a PASS. ... ok
+test_deadline_clock_is_monotonic_not_wall_clock (__main__.FulcioRollbackSafeTest.test_deadline_clock_is_monotonic_not_wall_clock)
+R7: the deadline source is CLOCK_MONOTONIC, not `date +%s%N`. ... ok
+test_delete_timeout_reports_unknown_state (__main__.FulcioRollbackSafeTest.test_delete_timeout_reports_unknown_state) ... ok
+test_env_and_cli_agreeing_with_manifest_is_not_a_conflict (__main__.FulcioRollbackSafeTest.test_env_and_cli_agreeing_with_manifest_is_not_a_conflict)
+Non-vacuity for R9: agreement on both channels must still succeed. ... ok
+test_env_and_cli_contradicting_without_manifest_is_refused (__main__.FulcioRollbackSafeTest.test_env_and_cli_contradicting_without_manifest_is_refused)
+Two contradicting explicit claims are refused even with no manifest. ... ok
+test_env_empty_image_conflicts_with_manifest (__main__.FulcioRollbackSafeTest.test_env_empty_image_conflicts_with_manifest) ... ok
+test_env_empty_pull_secrets_conflicts_with_manifest (__main__.FulcioRollbackSafeTest.test_env_empty_pull_secrets_conflicts_with_manifest)
+R5: EXPECTED_PULL_SECRETS="" is a claim, not an absent value. ... ok
+test_env_expectation_equal_to_manifest_is_not_a_conflict (__main__.FulcioRollbackSafeTest.test_env_expectation_equal_to_manifest_is_not_a_conflict)
+Non-vacuity: presence detection must not flag plain agreement. ... ok
+test_env_pull_secrets_conflict_with_manifest (__main__.FulcioRollbackSafeTest.test_env_pull_secrets_conflict_with_manifest) ... ok
+test_env_pull_secrets_equal_to_manifest_still_hits_ownership_check (__main__.FulcioRollbackSafeTest.test_env_pull_secrets_equal_to_manifest_still_hits_ownership_check)
+R5: agreement must not short-circuit the ownership precondition. ... ok
+test_expected_values_roundtrip_through_live_json (__main__.FulcioRollbackSafeTest.test_expected_values_roundtrip_through_live_json) ... ok
+test_fallback_apply_recovers_and_still_verifies (__main__.FulcioRollbackSafeTest.test_fallback_apply_recovers_and_still_verifies) ... ok
+test_helper_accepts_a_well_formed_digest (__main__.FulcioRollbackSafeTest.test_helper_accepts_a_well_formed_digest) ... ok
+test_helper_rejects_digest_with_trailing_newline (__main__.FulcioRollbackSafeTest.test_helper_rejects_digest_with_trailing_newline)
+Helper level: the LF form is malformed, not "missing". ... ok
+test_helper_rejects_malformed_digest_values (__main__.FulcioRollbackSafeTest.test_helper_rejects_malformed_digest_values) ... ok
+test_historical_304_evidence_is_not_rewritten (__main__.FulcioRollbackSafeTest.test_historical_304_evidence_is_not_rewritten) ... ok
+test_image_mismatch_exits_13 (__main__.FulcioRollbackSafeTest.test_image_mismatch_exits_13) ... ok
+test_manifest_alone_supplies_expectations (__main__.FulcioRollbackSafeTest.test_manifest_alone_supplies_expectations)
+No --expected-*: all three expectations must come from the manifest. ... ok
+test_manifest_conflicting_image_rejected (__main__.FulcioRollbackSafeTest.test_manifest_conflicting_image_rejected) ... ok
+test_manifest_conflicting_pull_secrets_rejected (__main__.FulcioRollbackSafeTest.test_manifest_conflicting_pull_secrets_rejected) ... ok
+test_manifest_conflicting_template_sha_rejected (__main__.FulcioRollbackSafeTest.test_manifest_conflicting_template_sha_rejected) ... ok
+test_manifest_dependency_is_present (__main__.FulcioRollbackSafeTest.test_manifest_dependency_is_present)
+The suite must exercise the manifest path rather than skip it. ... ok
+test_manifest_owned_secret_detected_when_pull_env_is_unset (__main__.FulcioRollbackSafeTest.test_manifest_owned_secret_detected_when_pull_env_is_unset)
+R5 counterpart: no explicit claim -> the ownership check must fire. ... ok
+test_manifest_reference_to_secret_is_detected_before_any_call (__main__.FulcioRollbackSafeTest.test_manifest_reference_to_secret_is_detected_before_any_call)
+Review blocker (R1/R5): an explicit pull-secret claim hid the Secret. ... ok
+test_matching_malformed_digest_blocks_cleanup (__main__.FulcioRollbackSafeTest.test_matching_malformed_digest_blocks_cleanup)
+R6: equal-but-malformed references prove nothing -> code 13, kept. ... ok
+test_missing_expectations_exits_17_without_calls (__main__.FulcioRollbackSafeTest.test_missing_expectations_exits_17_without_calls) ... ok
+test_missing_value_does_not_swallow_the_next_flag (__main__.FulcioRollbackSafeTest.test_missing_value_does_not_swallow_the_next_flag) ... ok
+test_overlong_budget_never_reaches_the_kubectl_binary (__main__.FulcioRollbackSafeTest.test_overlong_budget_never_reaches_the_kubectl_binary)
+R8 counterexample: /bin/false as kubectl must stay unreached. ... ok
+test_overlong_budget_rejected_before_arithmetic (__main__.FulcioRollbackSafeTest.test_overlong_budget_rejected_before_arithmetic)
+R8: the reviewer's 20-digit value must be 17, without shell noise. ... ok
+test_prestate_referencing_the_secret_is_rejected (__main__.FulcioRollbackSafeTest.test_prestate_referencing_the_secret_is_rejected) ... ok
+test_pull_secrets_drift_exits_16 (__main__.FulcioRollbackSafeTest.test_pull_secrets_drift_exits_16) ... ok
+test_restore_failure_keeps_secret_and_exits_10 (__main__.FulcioRollbackSafeTest.test_restore_failure_keeps_secret_and_exits_10) ... ok
+test_rollout_status_timeout_is_sliced_from_the_budget (__main__.FulcioRollbackSafeTest.test_rollout_status_timeout_is_sliced_from_the_budget) ... ok
+test_secret_delete_error_reports_unknown_state (__main__.FulcioRollbackSafeTest.test_secret_delete_error_reports_unknown_state)
+R3: a DELETE that was sent cannot be claimed as `kept`. ... ok
+test_state_unreadable_exits_15 (__main__.FulcioRollbackSafeTest.test_state_unreadable_exits_15) ... ok
+test_success_removes_secret_after_verification (__main__.FulcioRollbackSafeTest.test_success_removes_secret_after_verification) ... ok
+test_success_with_keep_secret_flag (__main__.FulcioRollbackSafeTest.test_success_with_keep_secret_flag) ... ok
+test_tag_only_both_sides_blocks_cleanup (__main__.FulcioRollbackSafeTest.test_tag_only_both_sides_blocks_cleanup)
+R2: equal tag-only references prove nothing -> no cleanup. ... ok
+test_tag_only_drift_exits_13_with_digest_note (__main__.FulcioRollbackSafeTest.test_tag_only_drift_exits_13_with_digest_note) ... ok
+test_template_mismatch_exits_14 (__main__.FulcioRollbackSafeTest.test_template_mismatch_exits_14) ... ok
+test_trailing_newline_in_digest_from_cli_blocks_cleanup (__main__.FulcioRollbackSafeTest.test_trailing_newline_in_digest_from_cli_blocks_cleanup)
+Review #312 item 2: `$` + `.match()` accepted `sha256:<64 hex>\n`. ... ok
+test_trailing_newline_in_digest_from_environment_blocks_cleanup (__main__.FulcioRollbackSafeTest.test_trailing_newline_in_digest_from_environment_blocks_cleanup)
+Same trailing LF, stated through EXPECTED_IMAGE instead of the flag. ... ok
+test_undo_failure_without_fallback_exits_10 (__main__.FulcioRollbackSafeTest.test_undo_failure_without_fallback_exits_10) ... ok
+test_verify_requires_a_digest (__main__.FulcioRollbackSafeTest.test_verify_requires_a_digest)
+R2 at helper level: tag-only equality must not pass. ... ok
+test_wait_failure_keeps_secret_and_exits_11 (__main__.FulcioRollbackSafeTest.test_wait_failure_keeps_secret_and_exits_11) ... ok
+test_zero_padded_overlong_budget_rejected (__main__.FulcioRollbackSafeTest.test_zero_padded_overlong_budget_rejected) ... ok
+
+----------------------------------------------------------------------
+Ran 59 tests in 33.326s
+
+OK
+
+SUITE RESULT: GREEN — 59/59 tests, 0 skipped
+
+# exit code: 0
