@@ -1,0 +1,998 @@
+{
+  "bash_sources": [
+    "scripts/live_targeted_gets.sh",
+    "scripts/run_preflight_335.sh"
+  ],
+  "python_sources": [
+    "scripts/preflight_prestate.py"
+  ],
+  "static": [
+    {
+      "line": 1,
+      "section": "(header)",
+      "text": "# P8C #335 read-only preflight — live transcript",
+      "source": "scripts/run_preflight_335.sh"
+    },
+    {
+      "line": 15,
+      "section": "(header)",
+      "text": "--- inputs: sha256 as staged on this host (byte identity with the reviewed r2 package) ---",
+      "source": "scripts/run_preflight_335.sh"
+    },
+    {
+      "line": 25,
+      "section": "1/2  live_targeted_gets.sh",
+      "text": "######## 1/2  live_targeted_gets.sh ########",
+      "source": "scripts/run_preflight_335.sh"
+    },
+    {
+      "line": 30,
+      "section": "A. CT log: get-roots over the apiserver proxy",
+      "text": "##### A. CT log: get-roots over the apiserver proxy #####",
+      "source": "scripts/live_targeted_gets.sh"
+    },
+    {
+      "line": 37,
+      "section": "A. CT log: get-roots over the apiserver proxy",
+      "text": "## CT workload objects (any ctlog/ctfe/certificate-transparency object):",
+      "source": "scripts/live_targeted_gets.sh"
+    },
+    {
+      "line": 38,
+      "section": "A. CT log: get-roots over the apiserver proxy",
+      "text": "(no match)",
+      "source": "scripts/live_targeted_gets.sh"
+    },
+    {
+      "line": 39,
+      "section": "A. CT log: get-roots over the apiserver proxy",
+      "text": "## INTERPRETATION: the CT Service does not exist, so there is no address to GET.",
+      "source": "scripts/live_targeted_gets.sh"
+    },
+    {
+      "line": 40,
+      "section": "A. CT log: get-roots over the apiserver proxy",
+      "text": "##                This is NOT evidence that no Trillian tree exists (see F).",
+      "source": "scripts/live_targeted_gets.sh"
+    },
+    {
+      "line": 42,
+      "section": "B. Fulcio: /healthz and readiness",
+      "text": "##### B. Fulcio: /healthz and readiness #####",
+      "source": "scripts/live_targeted_gets.sh"
+    },
+    {
+      "line": 56,
+      "section": "C. trust-anchors: published PUBLIC keys only (a ConfigMap, not a Secret)",
+      "text": "##### C. trust-anchors: published PUBLIC keys only (a ConfigMap, not a Secret) #####",
+      "source": "scripts/live_targeted_gets.sh"
+    },
+    {
+      "line": 79,
+      "section": "C. trust-anchors: published PUBLIC keys only (a ConfigMap, not a Secret)",
+      "text": "## roles published in v1.manifest.json (public metadata)",
+      "source": "scripts/live_targeted_gets.sh"
+    },
+    {
+      "line": 87,
+      "section": "D. Portal: is there an application address to GET?",
+      "text": "##### D. Portal: is there an application address to GET? #####",
+      "source": "scripts/live_targeted_gets.sh"
+    },
+    {
+      "line": 106,
+      "section": "D. Portal: is there an application address to GET?",
+      "text": "## INTERPRETATION: the namespace carries the CNPG database only (portal-db).",
+      "source": "scripts/live_targeted_gets.sh"
+    },
+    {
+      "line": 107,
+      "section": "D. Portal: is there an application address to GET?",
+      "text": "##                There is no Portal application Deployment/Service, so there is",
+      "source": "scripts/live_targeted_gets.sh"
+    },
+    {
+      "line": 108,
+      "section": "D. Portal: is there an application address to GET?",
+      "text": "##                no address at which a Portal GET could be made, and no image",
+      "source": "scripts/live_targeted_gets.sh"
+    },
+    {
+      "line": 109,
+      "section": "D. Portal: is there an application address to GET?",
+      "text": "##                digest to compare. This is a statement about the contour, not",
+      "source": "scripts/live_targeted_gets.sh"
+    },
+    {
+      "line": 110,
+      "section": "D. Portal: is there an application address to GET?",
+      "text": "##                a failure of the GET.",
+      "source": "scripts/live_targeted_gets.sh"
+    },
+    {
+      "line": 122,
+      "section": "E. Secret NAMES in ns sigstore (payloads are never read)",
+      "text": "## ctlog key secrets present?",
+      "source": "scripts/live_targeted_gets.sh"
+    },
+    {
+      "line": 126,
+      "section": "F. Trillian: is there a CT tree? (what can and cannot be observed)",
+      "text": "##### F. Trillian: is there a CT tree? (what can and cannot be observed) #####",
+      "source": "scripts/live_targeted_gets.sh"
+    },
+    {
+      "line": 134,
+      "section": "F. Trillian: is there a CT tree? (what can and cannot be observed)",
+      "text": "## Rekor tree (public log info):",
+      "source": "scripts/live_targeted_gets.sh"
+    },
+    {
+      "line": 136,
+      "section": "F. Trillian: is there a CT tree? (what can and cannot be observed)",
+      "text": "## Trillian ListTrees (admin gRPC): NO HTTP admin surface is exposed by the contour.",
+      "source": "scripts/live_targeted_gets.sh"
+    },
+    {
+      "line": 137,
+      "section": "F. Trillian: is there a CT tree? (what can and cannot be observed)",
+      "text": "## INTERPRETATION: the existence of a CT tree is UNOBSERVED from this position.",
+      "source": "scripts/live_targeted_gets.sh"
+    },
+    {
+      "line": 138,
+      "section": "F. Trillian: is there a CT tree? (what can and cannot be observed)",
+      "text": "##                A previous 'NotFound' from an admin endpoint is an absent",
+      "source": "scripts/live_targeted_gets.sh"
+    },
+    {
+      "line": 139,
+      "section": "F. Trillian: is there a CT tree? (what can and cannot be observed)",
+      "text": "##                endpoint, not an absent tree. Neither conclusion is drawn here.",
+      "source": "scripts/live_targeted_gets.sh"
+    },
+    {
+      "line": 144,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "######## 2/2  preflight_prestate.py --expect pre ########",
+      "source": "scripts/run_preflight_335.sh"
+    },
+    {
+      "line": 205,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "SUMMARY=both-commands-rc0",
+      "source": "scripts/run_preflight_335.sh"
+    }
+  ],
+  "observed": [
+    {
+      "line": 2,
+      "section": "(header)",
+      "text": "RUN_START_UTC=2026-12-01T20:52:59Z"
+    },
+    {
+      "line": 3,
+      "section": "(header)",
+      "text": "HOST=node-01"
+    },
+    {
+      "line": 4,
+      "section": "(header)",
+      "text": "KERNEL=6.1.158-1-generic"
+    },
+    {
+      "line": 5,
+      "section": "(header)",
+      "text": "EVIDENCE_DIR=/tmp/p8c335pre/evidence/P8/20261201T203305Z-332-r2-ct-gate-scan-fault"
+    },
+    {
+      "line": 6,
+      "section": "(header)",
+      "text": "KUBECONFIG=/etc/kubernetes/admin.conf mode=600 root:root"
+    },
+    {
+      "line": 7,
+      "section": "(header)",
+      "text": "CONTEXT_NAME=kubernetes-admin@pak-portal"
+    },
+    {
+      "line": 8,
+      "section": "(header)",
+      "text": "CONTEXT_CLUSTER=pak-portal"
+    },
+    {
+      "line": 9,
+      "section": "(header)",
+      "text": "CONTEXT_USER=kubernetes-admin"
+    },
+    {
+      "line": 10,
+      "section": "(header)",
+      "text": "SERVER=https://172.30.140.100:6443"
+    },
+    {
+      "line": 11,
+      "section": "(header)",
+      "text": "KUBECTL_CLIENT=Client Version: v1.36.2 Kustomize Version: v5.8.1"
+    },
+    {
+      "line": 12,
+      "section": "(header)",
+      "text": "PYTHON=Python 3.11.2 (main, Nov 26 2025, 15:01:00) [GCC 12.2.0]"
+    },
+    {
+      "line": 13,
+      "section": "(header)",
+      "text": "PYAML=6.0"
+    },
+    {
+      "line": 16,
+      "section": "(header)",
+      "text": "166e0fe61e014678579f3379fbd8be93ec5cdc633c4d4c764fc040ee27a4925d  scripts/live_targeted_gets.sh"
+    },
+    {
+      "line": 17,
+      "section": "(header)",
+      "text": "b3f113a0b08a0df781c663adcfe797da2d3d6c7aa9991895a92023abf249be13  scripts/preflight_prestate.py"
+    },
+    {
+      "line": 18,
+      "section": "(header)",
+      "text": "92066b4bc66645584ccda02441748cbb13d237f6acb1f25a4752eb8de53d870c  limited-ct-objects.yaml"
+    },
+    {
+      "line": 19,
+      "section": "(header)",
+      "text": "7a49dc1307ef176d6aec9b6f91c803aac9db9e4b726994f17cf4973fc545c702  limited-fulcio-patch.json"
+    },
+    {
+      "line": 20,
+      "section": "(header)",
+      "text": "e386bc64c002134b050c576d5221f5d56e650c0e7621396ff3fa600f7becf908  limited-fulcio-config-merge.json"
+    },
+    {
+      "line": 21,
+      "section": "(header)",
+      "text": "2deefc9361c557048972bbe8ce684a5e85e1746aaad217f47afb05f7fc5eb9b7  fulcio-deployment.json"
+    },
+    {
+      "line": 22,
+      "section": "(header)",
+      "text": "ba6a4b84206c719081338c1993015ff1962208dbf1ff30ad36e458bc6233ce3c  fulcio-config-cm.json"
+    },
+    {
+      "line": 23,
+      "section": "(header)",
+      "text": "8c18a0eab270317dd5fec61dc8dd1ba8c76b9a213e34021a0f19b411cd59c9ed  trust-anchors-cm.json"
+    },
+    {
+      "line": 26,
+      "section": "1/2  live_targeted_gets.sh",
+      "text": "## CMD: cd /tmp/p8c335pre/evidence/P8/20261201T203305Z-332-r2-ct-gate-scan-fault && bash scripts/live_targeted_gets.sh"
+    },
+    {
+      "line": 27,
+      "section": "1/2  live_targeted_gets.sh",
+      "text": "# P8C #327 targeted read-only GETs — 2026-12-01T20:53:00Z on node-01"
+    },
+    {
+      "line": 28,
+      "section": "1/2  live_targeted_gets.sh",
+      "text": "# kubectl: Client Version: v1.36.2"
+    },
+    {
+      "line": 31,
+      "section": "A. CT log: get-roots over the apiserver proxy",
+      "text": "## kubectl --kubeconfig /etc/kubernetes/admin.conf get svc -n sigstore ctlog"
+    },
+    {
+      "line": 32,
+      "section": "A. CT log: get-roots over the apiserver proxy",
+      "text": "Error from server (NotFound): services \"ctlog\" not found"
+    },
+    {
+      "line": 33,
+      "section": "A. CT log: get-roots over the apiserver proxy",
+      "text": "## kubectl --kubeconfig /etc/kubernetes/admin.conf get --raw /api/v1/namespaces/sigstore/services/ctlog:80/proxy/ct/v1/get-roots"
+    },
+    {
+      "line": 34,
+      "section": "A. CT log: get-roots over the apiserver proxy",
+      "text": "Error from server (NotFound): services \"ctlog\" not found"
+    },
+    {
+      "line": 35,
+      "section": "A. CT log: get-roots over the apiserver proxy",
+      "text": "## kubectl --kubeconfig /etc/kubernetes/admin.conf get --raw /api/v1/namespaces/sigstore/services/ctlog:6962/proxy/ct/v1/get-roots"
+    },
+    {
+      "line": 36,
+      "section": "A. CT log: get-roots over the apiserver proxy",
+      "text": "Error from server (NotFound): services \"ctlog\" not found"
+    },
+    {
+      "line": 43,
+      "section": "B. Fulcio: /healthz and readiness",
+      "text": "## kubectl --kubeconfig /etc/kubernetes/admin.conf get --raw /api/v1/namespaces/sigstore/services/fulcio:http/proxy/healthz"
+    },
+    {
+      "line": 44,
+      "section": "B. Fulcio: /healthz and readiness",
+      "text": "{\"status\":\"SERVING\"}"
+    },
+    {
+      "line": 45,
+      "section": "B. Fulcio: /healthz and readiness",
+      "text": "## kubectl --kubeconfig /etc/kubernetes/admin.conf get deploy -n sigstore fulcio (non-secret fields)"
+    },
+    {
+      "line": 46,
+      "section": "B. Fulcio: /healthz and readiness",
+      "text": "revision          : 2"
+    },
+    {
+      "line": 47,
+      "section": "B. Fulcio: /healthz and readiness",
+      "text": "image             : git.aiopslab.online/aiopslab/fulcio:v1.10.2@sha256:f268bfac475259d2fcfc120eca9b0c775522c139e39a623ba8eda1856bd45168"
+    },
+    {
+      "line": 48,
+      "section": "B. Fulcio: /healthz and readiness",
+      "text": "imagePullSecrets  : ['fulcio-registry-pull']"
+    },
+    {
+      "line": 49,
+      "section": "B. Fulcio: /healthz and readiness",
+      "text": "initContainers    : []"
+    },
+    {
+      "line": 50,
+      "section": "B. Fulcio: /healthz and readiness",
+      "text": "args              : ['serve', '--port=5555', '--grpc-port=5554', '--ca=fileca', '--fileca-key', '/var/run/fulcio-secrets/key.pem', '--fileca-cert', '/var/run/fulcio-secrets/cert.pem', '--fileca-key-passwd', '$(PASSWORD)', '--ct-log-url=', '--config-path=/etc/fulcio-config/config.json']"
+    },
+    {
+      "line": 51,
+      "section": "B. Fulcio: /healthz and readiness",
+      "text": "conditions        : [('Available', 'True'), ('Progressing', 'True')]"
+    },
+    {
+      "line": 52,
+      "section": "B. Fulcio: /healthz and readiness",
+      "text": "readyReplicas     : 1 / 1"
+    },
+    {
+      "line": 53,
+      "section": "B. Fulcio: /healthz and readiness",
+      "text": "## pods -n sigstore (fulcio)"
+    },
+    {
+      "line": 54,
+      "section": "B. Fulcio: /healthz and readiness",
+      "text": "fulcio-557c596478-6bznp               1/1     Running   0          17h"
+    },
+    {
+      "line": 57,
+      "section": "C. trust-anchors: published PUBLIC keys only (a ConfigMap, not a Secret)",
+      "text": "## kubectl --kubeconfig /etc/kubernetes/admin.conf get cm -n sigstore trust-anchors -o json | per-key size + sha256 + parse"
+    },
+    {
+      "line": 58,
+      "section": "C. trust-anchors: published PUBLIC keys only (a ConfigMap, not a Secret)",
+      "text": "107 bytes  7f81cd9e2c1f79e80e569735acd94837ae08c7f01c9540fc8ea8293b2b650c43  current.json"
+    },
+    {
+      "line": 59,
+      "section": "C. trust-anchors: published PUBLIC keys only (a ConfigMap, not a Secret)",
+      "text": "782 bytes  97ee4ce723b365edb9df6b236da481d8eff4e2ead33207d452d295e2330eb091  v1.fulcio-intermediate.pem"
+    },
+    {
+      "line": 60,
+      "section": "C. trust-anchors: published PUBLIC keys only (a ConfigMap, not a Secret)",
+      "text": "745 bytes  f38e7fe6c8e11b24300624ba9591a4c3a455bbf600ebf7ebb9f2f5144312068c  v1.fulcio-root.pem"
+    },
+    {
+      "line": 61,
+      "section": "C. trust-anchors: published PUBLIC keys only (a ConfigMap, not a Secret)",
+      "text": "1157 bytes  57ecb4c852ead3fb08f1247063cfebc24eab5e7419fd4f2ac9d2448f67cfec31  v1.manifest.json"
+    },
+    {
+      "line": 62,
+      "section": "C. trust-anchors: published PUBLIC keys only (a ConfigMap, not a Secret)",
+      "text": "178 bytes  e5b443f022fdb510593a0c18899c42077bee11f0d534170042d366e3d66ca39d  v1.rekor.pem"
+    },
+    {
+      "line": 63,
+      "section": "C. trust-anchors: published PUBLIC keys only (a ConfigMap, not a Secret)",
+      "text": "## openssl x509 — v1.fulcio-root.pem (certificate)"
+    },
+    {
+      "line": 64,
+      "section": "C. trust-anchors: published PUBLIC keys only (a ConfigMap, not a Secret)",
+      "text": "subject=O=aiopslab, CN=otus-diplom private Sigstore Fulcio Root CA"
+    },
+    {
+      "line": 65,
+      "section": "C. trust-anchors: published PUBLIC keys only (a ConfigMap, not a Secret)",
+      "text": "issuer=O=aiopslab, CN=otus-diplom private Sigstore Fulcio Root CA"
+    },
+    {
+      "line": 66,
+      "section": "C. trust-anchors: published PUBLIC keys only (a ConfigMap, not a Secret)",
+      "text": "notBefore=Nov 29 21:56:53 2026 GMT"
+    },
+    {
+      "line": 67,
+      "section": "C. trust-anchors: published PUBLIC keys only (a ConfigMap, not a Secret)",
+      "text": "notAfter=Nov 26 21:56:53 2036 GMT"
+    },
+    {
+      "line": 68,
+      "section": "C. trust-anchors: published PUBLIC keys only (a ConfigMap, not a Secret)",
+      "text": "sha256 Fingerprint=DD:C5:DB:37:E1:4D:5E:68:F1:17:48:62:11:CA:8A:53:37:06:44:89:F3:61:FF:49:5F:AB:8A:C2:58:37:1D:A9"
+    },
+    {
+      "line": 69,
+      "section": "C. trust-anchors: published PUBLIC keys only (a ConfigMap, not a Secret)",
+      "text": "## openssl x509 — v1.fulcio-intermediate.pem (certificate)"
+    },
+    {
+      "line": 70,
+      "section": "C. trust-anchors: published PUBLIC keys only (a ConfigMap, not a Secret)",
+      "text": "subject=O=aiopslab, CN=otus-diplom private Sigstore Fulcio Intermediate CA"
+    },
+    {
+      "line": 71,
+      "section": "C. trust-anchors: published PUBLIC keys only (a ConfigMap, not a Secret)",
+      "text": "issuer=O=aiopslab, CN=otus-diplom private Sigstore Fulcio Root CA"
+    },
+    {
+      "line": 72,
+      "section": "C. trust-anchors: published PUBLIC keys only (a ConfigMap, not a Secret)",
+      "text": "notBefore=Nov 29 22:07:34 2026 GMT"
+    },
+    {
+      "line": 73,
+      "section": "C. trust-anchors: published PUBLIC keys only (a ConfigMap, not a Secret)",
+      "text": "notAfter=Nov 28 22:07:34 2031 GMT"
+    },
+    {
+      "line": 74,
+      "section": "C. trust-anchors: published PUBLIC keys only (a ConfigMap, not a Secret)",
+      "text": "sha256 Fingerprint=82:EC:9C:20:BA:63:19:0A:AE:A0:44:B6:67:43:FD:26:C2:34:80:BD:84:FF:46:26:23:F6:1F:D9:2F:40:0B:05"
+    },
+    {
+      "line": 75,
+      "section": "C. trust-anchors: published PUBLIC keys only (a ConfigMap, not a Secret)",
+      "text": "## openssl pkey — v1.rekor.pem (public key: SPKI, not a certificate)"
+    },
+    {
+      "line": 76,
+      "section": "C. trust-anchors: published PUBLIC keys only (a ConfigMap, not a Secret)",
+      "text": "sha256(SPKI DER) = 04b682aa0bc91d0fc32614b803f13aabc04fdac31840d39e664794f9b1979e10"
+    },
+    {
+      "line": 77,
+      "section": "C. trust-anchors: published PUBLIC keys only (a ConfigMap, not a Secret)",
+      "text": "Public-Key: (256 bit)"
+    },
+    {
+      "line": 78,
+      "section": "C. trust-anchors: published PUBLIC keys only (a ConfigMap, not a Secret)",
+      "text": "pub:"
+    },
+    {
+      "line": 80,
+      "section": "C. trust-anchors: published PUBLIC keys only (a ConfigMap, not a Secret)",
+      "text": "version: v1  publishedAt: 2026-11-29T00:00:00Z"
+    },
+    {
+      "line": 81,
+      "section": "C. trust-anchors: published PUBLIC keys only (a ConfigMap, not a Secret)",
+      "text": "anchor fulcio-root fulcio-root.pem sha256=f38e7fe6c8e11b24300624ba9591a4c3a455bbf600ebf7ebb9f2f5144312068c"
+    },
+    {
+      "line": 82,
+      "section": "C. trust-anchors: published PUBLIC keys only (a ConfigMap, not a Secret)",
+      "text": "anchor fulcio-intermediate fulcio-intermediate.pem sha256=97ee4ce723b365edb9df6b236da481d8eff4e2ead33207d452d295e2330eb091"
+    },
+    {
+      "line": 83,
+      "section": "C. trust-anchors: published PUBLIC keys only (a ConfigMap, not a Secret)",
+      "text": "anchor rekor rekor.pem sha256=e5b443f022fdb510593a0c18899c42077bee11f0d534170042d366e3d66ca39d"
+    },
+    {
+      "line": 84,
+      "section": "C. trust-anchors: published PUBLIC keys only (a ConfigMap, not a Secret)",
+      "text": "roles: ['fulcio-intermediate', 'fulcio-root', 'rekor']"
+    },
+    {
+      "line": 85,
+      "section": "C. trust-anchors: published PUBLIC keys only (a ConfigMap, not a Secret)",
+      "text": "ctlog anchor published: False"
+    },
+    {
+      "line": 88,
+      "section": "D. Portal: is there an application address to GET?",
+      "text": "## kubectl --kubeconfig /etc/kubernetes/admin.conf get all,cm -n portal -o name"
+    },
+    {
+      "line": 89,
+      "section": "D. Portal: is there an application address to GET?",
+      "text": "pod/portal-db-1"
+    },
+    {
+      "line": 90,
+      "section": "D. Portal: is there an application address to GET?",
+      "text": "pod/portal-db-2"
+    },
+    {
+      "line": 91,
+      "section": "D. Portal: is there an application address to GET?",
+      "text": "pod/portal-db-3"
+    },
+    {
+      "line": 92,
+      "section": "D. Portal: is there an application address to GET?",
+      "text": "service/portal-db-r"
+    },
+    {
+      "line": 93,
+      "section": "D. Portal: is there an application address to GET?",
+      "text": "service/portal-db-ro"
+    },
+    {
+      "line": 94,
+      "section": "D. Portal: is there an application address to GET?",
+      "text": "service/portal-db-rw"
+    },
+    {
+      "line": 95,
+      "section": "D. Portal: is there an application address to GET?",
+      "text": "configmap/cnpg-default-monitoring"
+    },
+    {
+      "line": 96,
+      "section": "D. Portal: is there an application address to GET?",
+      "text": "configmap/kube-root-ca.crt"
+    },
+    {
+      "line": 97,
+      "section": "D. Portal: is there an application address to GET?",
+      "text": "## kubectl --kubeconfig /etc/kubernetes/admin.conf get clusters.postgresql.cnpg.io -A"
+    },
+    {
+      "line": 98,
+      "section": "D. Portal: is there an application address to GET?",
+      "text": "NAMESPACE   NAME        AGE   INSTANCES   READY   STATUS                     PRIMARY"
+    },
+    {
+      "line": 99,
+      "section": "D. Portal: is there an application address to GET?",
+      "text": "portal      portal-db   42d   3           3       Cluster in healthy state   portal-db-2"
+    },
+    {
+      "line": 100,
+      "section": "D. Portal: is there an application address to GET?",
+      "text": "## kubectl --kubeconfig /etc/kubernetes/admin.conf get svc -n portal"
+    },
+    {
+      "line": 101,
+      "section": "D. Portal: is there an application address to GET?",
+      "text": "NAME           TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)    AGE"
+    },
+    {
+      "line": 102,
+      "section": "D. Portal: is there an application address to GET?",
+      "text": "portal-db-r    ClusterIP   10.108.123.23   <none>        5432/TCP   42d"
+    },
+    {
+      "line": 103,
+      "section": "D. Portal: is there an application address to GET?",
+      "text": "portal-db-ro   ClusterIP   10.96.132.53    <none>        5432/TCP   42d"
+    },
+    {
+      "line": 104,
+      "section": "D. Portal: is there an application address to GET?",
+      "text": "portal-db-rw   ClusterIP   10.97.204.143   <none>        5432/TCP   42d"
+    },
+    {
+      "line": 105,
+      "section": "D. Portal: is there an application address to GET?",
+      "text": "## kubectl --kubeconfig /etc/kubernetes/admin.conf get gateway,httproute -n portal"
+    },
+    {
+      "line": 112,
+      "section": "E. Secret NAMES in ns sigstore (payloads are never read)",
+      "text": "##### E. Secret NAMES in ns sigstore (payloads are never read) #####"
+    },
+    {
+      "line": 113,
+      "section": "E. Secret NAMES in ns sigstore (payloads are never read)",
+      "text": "## kubectl --kubeconfig /etc/kubernetes/admin.conf get secret -n sigstore -o name"
+    },
+    {
+      "line": 114,
+      "section": "E. Secret NAMES in ns sigstore (payloads are never read)",
+      "text": "secret/fulcio-registry-pull"
+    },
+    {
+      "line": 115,
+      "section": "E. Secret NAMES in ns sigstore (payloads are never read)",
+      "text": "secret/fulcio-root-key"
+    },
+    {
+      "line": 116,
+      "section": "E. Secret NAMES in ns sigstore (payloads are never read)",
+      "text": "secret/fulcio-server-secret"
+    },
+    {
+      "line": 117,
+      "section": "E. Secret NAMES in ns sigstore (payloads are never read)",
+      "text": "secret/fulcio-tls"
+    },
+    {
+      "line": 118,
+      "section": "E. Secret NAMES in ns sigstore (payloads are never read)",
+      "text": "secret/rekor-signer"
+    },
+    {
+      "line": 119,
+      "section": "E. Secret NAMES in ns sigstore (payloads are never read)",
+      "text": "secret/rekor-tls"
+    },
+    {
+      "line": 120,
+      "section": "E. Secret NAMES in ns sigstore (payloads are never read)",
+      "text": "secret/trillian-mysql"
+    },
+    {
+      "line": 121,
+      "section": "E. Secret NAMES in ns sigstore (payloads are never read)",
+      "text": "secret/trust-tls"
+    },
+    {
+      "line": 123,
+      "section": "E. Secret NAMES in ns sigstore (payloads are never read)",
+      "text": "ABSENT   secret/ctlog-secret"
+    },
+    {
+      "line": 124,
+      "section": "E. Secret NAMES in ns sigstore (payloads are never read)",
+      "text": "ABSENT   secret/ctlog-public-key"
+    },
+    {
+      "line": 127,
+      "section": "F. Trillian: is there a CT tree? (what can and cannot be observed)",
+      "text": "## kubectl --kubeconfig /etc/kubernetes/admin.conf get deploy -n sigstore trillian-logserver trillian-logsigner trillian-mysql"
+    },
+    {
+      "line": 128,
+      "section": "F. Trillian: is there a CT tree? (what can and cannot be observed)",
+      "text": "NAME                 READY   UP-TO-DATE   AVAILABLE   AGE"
+    },
+    {
+      "line": 129,
+      "section": "F. Trillian: is there a CT tree? (what can and cannot be observed)",
+      "text": "trillian-logserver   1/1     1            1           46h"
+    },
+    {
+      "line": 130,
+      "section": "F. Trillian: is there a CT tree? (what can and cannot be observed)",
+      "text": "trillian-logsigner   1/1     1            1           46h"
+    },
+    {
+      "line": 131,
+      "section": "F. Trillian: is there a CT tree? (what can and cannot be observed)",
+      "text": "trillian-mysql       1/1     1            1           46h"
+    },
+    {
+      "line": 132,
+      "section": "F. Trillian: is there a CT tree? (what can and cannot be observed)",
+      "text": "## kubectl --kubeconfig /etc/kubernetes/admin.conf get svc -n sigstore trillian-logserver"
+    },
+    {
+      "line": 133,
+      "section": "F. Trillian: is there a CT tree? (what can and cannot be observed)",
+      "text": "ports: [('8091-tcp', 8091, 8091), ('8090-tcp', 8090, 8090)]"
+    },
+    {
+      "line": 135,
+      "section": "F. Trillian: is there a CT tree? (what can and cannot be observed)",
+      "text": "{\"inactiveShards\":null,\"rootHash\":\"f26b6114370aba8d009a890132ba682276d6a5d4a792056a62e9f2c1e794d1fd\",\"signedTreeHead\":\"rekor-695fc7d78f-9l62p - 2285622714593126149\\n1\\n8mthFDcKuo0AmokBMrpoInbWpdSnkgVqYunyweeU0f0=\\n\\n— rekor-695fc7d78f-9l62p BLaCqjBFAiEA+wxtd9KUQEdC6JBPp+HfimiET+mhCXcmoJHR3tqWqP8CIDQR8NpONvZHjKEVyTUqqDMmwHVpEZNILb2QfNd8fAk5\\n\",\"treeID\":\"2285622714593126149\",\"treeSize\":1}"
+    },
+    {
+      "line": 141,
+      "section": "F. Trillian: is there a CT tree? (what can and cannot be observed)",
+      "text": "# end — 2026-12-01T20:53:04Z"
+    },
+    {
+      "line": 142,
+      "section": "F. Trillian: is there a CT tree? (what can and cannot be observed)",
+      "text": "RC_LIVE_TARGETED_GETS=0"
+    },
+    {
+      "line": 145,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "## CMD: cd /tmp/p8c335pre/evidence/P8/20261201T203305Z-332-r2-ct-gate-scan-fault && python3 scripts/preflight_prestate.py --pre-dir /tmp/p8c335pre/evidence/P8/20261201T203305Z-332-r2-ct-gate-scan-fault --package-dir /tmp/p8c335pre/evidence/P8/20261201T203305Z-332-r2-ct-gate-scan-fault --expect pre --json-out /tmp/p8c335pre/out/preflight-live.json"
+    },
+    {
+      "line": 146,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "# preflight (read-only) — live vs saved pre-state /tmp/p8c335pre/evidence/P8/20261201T203305Z-332-r2-ct-gate-scan-fault"
+    },
+    {
+      "line": 147,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "live.revision              : 2"
+    },
+    {
+      "line": 148,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "live.pod_template_sha256   : a8bbe6526cd4a08b91e59812d018e17b296858dac70450f3df0e1b1d3e271db4"
+    },
+    {
+      "line": 149,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "live.image                 : git.aiopslab.online/aiopslab/fulcio:v1.10.2@sha256:f268bfac475259d2fcfc120eca9b0c775522c139e39a623ba8eda1856bd45168"
+    },
+    {
+      "line": 150,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "live.imagePullSecrets      : ['fulcio-registry-pull']"
+    },
+    {
+      "line": 151,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "live.args                  : ['serve', '--port=5555', '--grpc-port=5554', '--ca=fileca', '--fileca-key', '/var/run/fulcio-secrets/key.pem', '--fileca-cert', '/var/run/fulcio-secrets/cert.pem', '--fileca-key-passwd', '$(PASSWORD)', '--ct-log-url=', '--config-path=/etc/fulcio-config/config.json']"
+    },
+    {
+      "line": 152,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "live.initContainers        : []"
+    },
+    {
+      "line": 153,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "live.config_json_sha256    : e39bece171465ad30daaef8850c3ee84858be568da2a53f6bd76388fc8d1a145"
+    },
+    {
+      "line": 154,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "live.oidc_type             : github-workflow"
+    },
+    {
+      "line": 155,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "live.ct_objects_present    : []"
+    },
+    {
+      "line": 156,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "live.ct_secrets_present    : []"
+    },
+    {
+      "line": 157,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "live.anchors               : {'current.json': '7f81cd9e2c1f79e80e569735acd94837ae08c7f01c9540fc8ea8293b2b650c43', 'v1.fulcio-intermediate.pem': '97ee4ce723b365edb9df6b236da481d8eff4e2ead33207d452d295e2330eb091', 'v1.fulcio-root.pem': 'f38e7fe6c8e11b24300624ba9591a4c3a455bbf600ebf7ebb9f2f5144312068c', 'v1.manifest.json': '57ecb4c852ead3fb08f1247063cfebc24eab5e7419fd4f2ac9d2448f67cfec31', 'v1.rekor.pem': 'e5b443f022fdb510593a0c18899c42077bee11f0d534170042d366e3d66ca39d'}"
+    },
+    {
+      "line": 160,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "PREFLIGHT=PRE_STATE"
+    },
+    {
+      "line": 161,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "RC_PREFLIGHT=0"
+    },
+    {
+      "line": 163,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "--- /tmp/p8c335pre/out/preflight-live.json (verbatim) ---"
+    },
+    {
+      "line": 164,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "{"
+    },
+    {
+      "line": 165,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "\"state\": \"PRE_STATE\","
+    },
+    {
+      "line": 166,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "\"diffs\": [],"
+    },
+    {
+      "line": 167,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "\"live\": {"
+    },
+    {
+      "line": 168,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "\"revision\": \"2\","
+    },
+    {
+      "line": 169,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "\"pod_template_sha256\": \"a8bbe6526cd4a08b91e59812d018e17b296858dac70450f3df0e1b1d3e271db4\","
+    },
+    {
+      "line": 170,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "\"image\": \"git.aiopslab.online/aiopslab/fulcio:v1.10.2@sha256:f268bfac475259d2fcfc120eca9b0c775522c139e39a623ba8eda1856bd45168\","
+    },
+    {
+      "line": 171,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "\"imagePullSecrets\": ["
+    },
+    {
+      "line": 172,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "\"fulcio-registry-pull\""
+    },
+    {
+      "line": 173,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "],"
+    },
+    {
+      "line": 174,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "\"args\": ["
+    },
+    {
+      "line": 175,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "\"serve\","
+    },
+    {
+      "line": 176,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "\"--port=5555\","
+    },
+    {
+      "line": 177,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "\"--grpc-port=5554\","
+    },
+    {
+      "line": 178,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "\"--ca=fileca\","
+    },
+    {
+      "line": 179,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "\"--fileca-key\","
+    },
+    {
+      "line": 180,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "\"/var/run/fulcio-secrets/key.pem\","
+    },
+    {
+      "line": 181,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "\"--fileca-cert\","
+    },
+    {
+      "line": 182,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "\"/var/run/fulcio-secrets/cert.pem\","
+    },
+    {
+      "line": 183,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "\"--fileca-key-passwd\","
+    },
+    {
+      "line": 184,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "\"$(PASSWORD)\","
+    },
+    {
+      "line": 185,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "\"--ct-log-url=\","
+    },
+    {
+      "line": 186,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "\"--config-path=/etc/fulcio-config/config.json\""
+    },
+    {
+      "line": 187,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "],"
+    },
+    {
+      "line": 188,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "\"initContainers\": [],"
+    },
+    {
+      "line": 189,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "\"config_json_sha256\": \"e39bece171465ad30daaef8850c3ee84858be568da2a53f6bd76388fc8d1a145\","
+    },
+    {
+      "line": 190,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "\"oidc_type\": \"github-workflow\","
+    },
+    {
+      "line": 191,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "\"ct_objects_present\": [],"
+    },
+    {
+      "line": 192,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "\"ct_secrets_present\": [],"
+    },
+    {
+      "line": 193,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "\"anchors\": {"
+    },
+    {
+      "line": 194,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "\"current.json\": \"7f81cd9e2c1f79e80e569735acd94837ae08c7f01c9540fc8ea8293b2b650c43\","
+    },
+    {
+      "line": 195,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "\"v1.fulcio-intermediate.pem\": \"97ee4ce723b365edb9df6b236da481d8eff4e2ead33207d452d295e2330eb091\","
+    },
+    {
+      "line": 196,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "\"v1.fulcio-root.pem\": \"f38e7fe6c8e11b24300624ba9591a4c3a455bbf600ebf7ebb9f2f5144312068c\","
+    },
+    {
+      "line": 197,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "\"v1.manifest.json\": \"57ecb4c852ead3fb08f1247063cfebc24eab5e7419fd4f2ac9d2448f67cfec31\","
+    },
+    {
+      "line": 198,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "\"v1.rekor.pem\": \"e5b443f022fdb510593a0c18899c42077bee11f0d534170042d366e3d66ca39d\""
+    },
+    {
+      "line": 199,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "}"
+    },
+    {
+      "line": 200,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "}"
+    },
+    {
+      "line": 201,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "}--- end json ---"
+    },
+    {
+      "line": 202,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "SHA256_PREFLIGHT_JSON=e5c9dd70916a2650b9d05ca54319a509f730a2e6b31457f5834264ae5f09f686"
+    },
+    {
+      "line": 204,
+      "section": "2/2  preflight_prestate.py --expect pre",
+      "text": "RUN_END_UTC=2026-12-01T20:53:06Z"
+    }
+  ],
+  "counts": {
+    "static": 26,
+    "observed": 165
+  }
+}

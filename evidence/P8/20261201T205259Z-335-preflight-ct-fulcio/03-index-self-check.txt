@@ -1,0 +1,5 @@
+# index under test: INDEX.md
+# listed entries  : 9
+PRESENT  9/9 entries byte-exact (size + sha256)
+UNLISTED none
+RESULT=PASS listed=9 present=9 missing_or_mismatch=0 unlisted=0
