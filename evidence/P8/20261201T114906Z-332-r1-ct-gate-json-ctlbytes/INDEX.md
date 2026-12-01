@@ -23,6 +23,7 @@
 | `02-gate-and-rollback-tests.txt` | 46357 | `b8235dcd6f50c8b41319a9d0f723a420e2847a29507cea9d210b5a85cf81b3b9` |
 | `03-legacy-verifier-320.txt` | 2948 | `6c33c55e75ba87950d43d9fe3b41398d0c8f7b3b8067c642355dfd24d8068c84` |
 | `04-pinned-image-provenance.txt` | 2247 | `de4a646a66496ddacda50fd57ff626edc836fc1c472693378a9a41a65fb029b0` |
+| `05-clean-clone-verify.txt` | 4789 | `901346287297698a7c38424dfd018b17550a10319385452c1d57e2acb32661a8` |
 | `06-negative-control-prefix-gate.txt` | 14780 | `5c778404710f5d9f5b216ce0afc21df4106393af5f9c6a95a41cec657fa8e979` |
 | `fulcio-config-cm.json` | 1600 | `ba6a4b84206c719081338c1993015ff1962208dbf1ff30ad36e458bc6233ce3c` |
 | `fulcio-deployment.json` | 11917 | `2deefc9361c557048972bbe8ce684a5e85e1746aaad217f47afb05f7fc5eb9b7` |

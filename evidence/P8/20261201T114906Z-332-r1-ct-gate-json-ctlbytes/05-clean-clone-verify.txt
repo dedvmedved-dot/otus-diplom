@@ -1,0 +1,75 @@
+# transcript: 05 - full package verification in a fresh clone (#332)
+# utc       : 2026-12-01T12:01:39Z
+# repo      : https://git.aiopslab.online/aiopslab/otus-diplom.git engineer/327-ct-initgate-rollback @ 47f6524945c08c5492908ac695e405e7159f55ef
+# host      : Linux 6.8.0-142-generic / Python 3.12.3 (main, Aug 31 2026, 10:18:26) [GCC 13.3.0]
+# offline   : no cluster call, no apply/patch/delete, no Secret read, no issue/sign/publish
+
+$ git clone --branch engineer/327-ct-initgate-rollback <repo> /tmp/cc332 && cd /tmp/cc332
+$ git rev-parse HEAD
+47f6524945c08c5492908ac695e405e7159f55ef
+
+$ python3 manifests/sigstore/ct-enable/verify_327_package.py --evidence /root/otus-330/evidence/P8/20261201T114906Z-332-r1-ct-gate-json-ctlbytes --pinned-rootfs /root/pinned-curlimages-curl-935d9100/rootfs --chart /tmp/chart324/scaffold
+
+===== render + derivation (#327): rc=0 checks=41 -> PASS
+  PASS  committed limited-fulcio-patch.json is exactly what this render produces  [fe10eece948cda14… ]
+  PASS  committed limited-fulcio-config-merge.json is exactly what this render produces  [e386bc64c002134b… ]
+  PASS  committed limited-ct-objects.yaml is exactly what this render produces  [92066b4bc6664558… ]
+  PASS  committed provenance matches the regenerated provenance
+  
+  RESULT=PASS checks=41 failed=0
+
+===== legacy verifier (#320): rc=0 checks=32 -> PASS
+  PASS  rendered config.json equals fulcio-config.forgejo-subject.json
+  PASS  reverse-apply (rollback) succeeds
+  PASS  rolled-back file is byte-identical to baseline
+  PASS  rolled-back render is structurally identical to the baseline render  [Secrets redacted; document set compared by kind/namespace/name]
+  
+  RESULT=PASS checks=32 failed=0
+
+===== gate + rollback tests (#327/#330): rc=0 checks=302 -> PASS
+  PASS  guard refusal changed nothing
+  PASS  rollout failure aborts the rollback with a distinct rc  [rc=5]
+  PASS  rollout failure leaves the CT objects in place (no half-delete)  [['deployment/sigstore/ctlog', 'job/sigstore/ctlog-createtree', 'job/sigstore/sigstore-ctlog-createctconfig', 'service/sigstore/ctlog']]
+  PASS  rollout failure keeps the log key
+  
+  RESULT=PASS checks=302 failed=0
+
+===== index completeness: evidence/P8/20261201T094338Z-324-ct-san-proof/INDEX.md: rc=0 checks=0 -> PASS
+  # index under test: evidence/P8/20261201T094338Z-324-ct-san-proof/INDEX.md
+  # listed entries  : 37
+  PRESENT  37/37 entries byte-exact (size + sha256)
+  UNLISTED none
+  RESULT=PASS listed=37 present=37 missing_or_mismatch=0 unlisted=0
+
+===== index completeness: ../../root/otus-330/evidence/P8/20261201T114906Z-332-r1-ct-gate-json-ctlbytes/INDEX.md: rc=0 checks=0 -> PASS
+  # index under test: ../../root/otus-330/evidence/P8/20261201T114906Z-332-r1-ct-gate-json-ctlbytes/INDEX.md
+  # listed entries  : 23
+  PRESENT  23/23 entries byte-exact (size + sha256)
+  UNLISTED none
+  RESULT=PASS listed=23 present=23 missing_or_mismatch=0 unlisted=0
+
+===== static guards
+PASS  preflight issues get-only kubectl calls (no mutating verb in any call)  [verbs observed as first argv: none mutating]
+PASS  preflight touches Secret objects by name only, never with -o json
+PASS  rollback guards the delete list before the first mutation
+PASS  the guard compares an exact (apiVersion, kind, namespace, name) set
+PASS  the guard refuses a duplicate document, a foreign namespace and a missing namespace
+PASS  the guard no longer trusts a document count or a kind/name pair
+PASS  rollback never deletes through the object file (no `delete -f`)
+PASS  rollback deletes explicit kind/name/namespace from the validated set
+PASS  the admitted set counts exactly 12 unique tuples  [12 tuples]
+PASS  rollback refuses to run unless the state is exactly FORWARD_STATE
+PASS  gate is fail-closed: explicit 200 check and non-zero exit on every other outcome
+PASS  gate has no allow-list bypass in executable code (no --fail / || true / set +e)
+PASS  the control-byte scan reads the raw body and runs before the JSON reader  ["$(tr -d '\011\012\015\40-\377' < "$tmp" | wc -c)"]
+PASS  the string reader refuses every byte below 0x20, not only LF, TAB and CR  [byte comparison in the C locale]
+
+===== pinned applet inventory (re-derived from the image rootfs)
+PASS  the inventory header names the image the rendered gate actually runs  [docker.io/curlimages/curl@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40 vs docker.io/curlimages/curl@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40]
+PASS  the inventory is not a subset: it lists the whole busybox of that image  [305 words]
+PASS  busybox --list inside the rootfs succeeds (305 words)  []
+PASS  the committed applet list == the list derived from the rootfs  [only-on-disk=[] only-committed=[]]
+
+PACKAGE=PASS checks=393 failed_steps=0
+
+rc=0
