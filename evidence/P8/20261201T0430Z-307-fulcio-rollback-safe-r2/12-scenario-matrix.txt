@@ -1,0 +1,52 @@
+# offline scenario matrix for the fixed procedure: review items 1-4
+# every kubectl invocation is the stub harness/stub-kubectl.py (records argv only)
+# date(UTC): 2026-12-01T04:24:27Z
+
+$ bash evidence/P8/20261201T0430Z-307-fulcio-rollback-safe-r2/harness/scenario-matrix.sh
+repo=/root/otus-307
+procedure=/root/otus-307/ops/fulcio/rollback.sh
+plain manifest=/root/otus-307/tests/fulcio/fixtures/fulcio-deploy-pre-304.yaml (no imagePullSecrets)
+secret-owning manifest=/tmp/307-matrix-QbWXw0/pre-with-secret.yaml (references fulcio-registry-pull)
+expected image=ghcr.io/sigstore/fulcio:v1.10.2@sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f
+expected template_sha256=11b93b384caa7661a9082e10493667d1c217ffbcdc8224d36cc635b5569841d9
+
+-- review item 4: argv validation (every refusal: 17 + RESULT, zero kubectl)
+missing value: --budget                          rc=17  exp=17  AS_EXPECTED RESULT=FAIL code=17 reason=usage-error secret=kept
+                                                 kubectl: (none)
+missing value: --expected-pull-secrets           rc=17  exp=17  AS_EXPECTED RESULT=FAIL code=17 reason=usage-error secret=kept
+                                                 kubectl: (none)
+non-numeric --budget abc                         rc=17  exp=17  AS_EXPECTED RESULT=FAIL code=17 reason=usage-error secret=kept
+                                                 kubectl: (none)
+budget above the hard cap (120)                  rc=17  exp=17  AS_EXPECTED RESULT=FAIL code=17 reason=usage-error secret=kept
+                                                 kubectl: (none)
+unknown argument                                 rc=17  exp=17  AS_EXPECTED RESULT=FAIL code=17 reason=usage-error secret=kept
+                                                 kubectl: (none)
+
+-- budget accounting: the 2 s kill grace is charged INSIDE the deadline
+budget=2: no room for the grace, no call         rc=12  exp=12  AS_EXPECTED RESULT=FAIL code=12 reason=budget-exceeded secret=kept
+                                                 kubectl: (none)
+budget=6, get consumes its whole slice           rc=12  exp=12  AS_EXPECTED RESULT=FAIL code=12 reason=budget-exceeded secret=kept
+                                                 kubectl: undo -> status -> get
+
+-- review item 3: Secret state after a DELETE that was actually sent
+delete rc=1 (unconfirmed)                        rc=20  exp=20  AS_EXPECTED RESULT=FAIL code=20 reason=cleanup-failed secret=unknown
+                                                 kubectl: undo -> status -> get -> delete
+delete times out mid-flight                      rc=12  exp=12  AS_EXPECTED RESULT=FAIL code=12 reason=budget-exceeded secret=unknown
+                                                 kubectl: undo -> status -> get -> delete
+
+-- review item 2: a tag-only image never authorises cleanup
+tag-only on both sides                           rc=13  exp=13  AS_EXPECTED RESULT=FAIL code=13 reason=image-digest-missing secret=kept
+                                                 kubectl: undo -> status -> get
+
+-- review item 1: the manifest is the source of truth
+manifest owns the Secret (image/sha given)       rc=17  exp=17  AS_EXPECTED RESULT=FAIL code=17 reason=precondition-error secret=kept
+                                                 kubectl: (none)
+explicit image contradicts the manifest          rc=17  exp=17  AS_EXPECTED RESULT=FAIL code=17 reason=expected-state-conflict secret=kept
+                                                 kubectl: (none)
+explicit template sha contradicts manifest       rc=17  exp=17  AS_EXPECTED RESULT=FAIL code=17 reason=expected-state-conflict secret=kept
+                                                 kubectl: (none)
+
+-- positive control: an honest run still restores, verifies and cleans up
+digest matches, no contradiction                 rc=0   exp=0   AS_EXPECTED RESULT=PASS code=0 secret=absent
+                                                 kubectl: undo -> status -> get -> delete
+rc=0

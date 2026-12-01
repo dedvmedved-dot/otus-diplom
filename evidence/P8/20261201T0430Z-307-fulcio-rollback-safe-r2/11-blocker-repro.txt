@@ -1,0 +1,39 @@
+# review item 1 reproduced on the OLD procedure and shown fixed on the new one
+# old procedure = git show 042906e:ops/fulcio/rollback.sh (PR #308 HEAD before this rework)
+# stub kubectl only records argv; no cluster, no mutation
+# date(UTC): 2026-12-01T04:24:18Z
+
+$ bash evidence/P8/20261201T0430Z-307-fulcio-rollback-safe-r2/harness/repro-blocker.sh
+repo=/root/otus-307
+old=042906e8b9fe11d1ec2954ec31b541b1553190f7
+fixture expectations: image=ghcr.io/sigstore/fulcio:v1.10.2@sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f
+                      template_sha256=11b93b384caa7661a9082e10493667d1c217ffbcdc8224d36cc635b5569841d9
+manifest references Secret/fulcio-registry-pull; read-back does NOT.
+
+=== OLD procedure (rollback-old.sh)
+exit=0
+kubectl calls: undo -> status -> get -> delete
+RESULT/failure line: 
+--- output (last 6 lines) ---
+    ACTUAL_IMAGE=ghcr.io/sigstore/fulcio:v1.10.2@sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f
+    ACTUAL_TEMPLATE_SHA256=11b93b384caa7661a9082e10493667d1c217ffbcdc8224d36cc635b5569841d9
+    ACTUAL_PULL_SECRETS=
+    VERDICT=PASS
+    2026-12-01T04:24:19Z rollback-old.sh[2685333] kubectl delete-secret: rc=0
+    2026-12-01T04:24:19Z rollback-old.sh[2685333] RESULT=PASS code=0 restored=verified image=ghcr.io/sigstore/fulcio:v1.10.2@sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f template_sha256=11b93b384caa7661a9082e10493667d1c217ffbcdc8224d36cc635b5569841d9 secret=absent elapsed=0s
+calls detail:
+    ["--request-timeout=30s", "-n", "sigstore", "rollout", "undo", "deployment/fulcio"]
+    ["--request-timeout=30s", "-n", "sigstore", "rollout", "status", "deployment/fulcio", "--timeout=30s"]
+    ["--request-timeout=30s", "-n", "sigstore", "get", "deployment", "fulcio", "-o", "json"]
+    ["--request-timeout=30s", "-n", "sigstore", "delete", "secret", "fulcio-registry-pull", "--ignore-not-found"]
+
+=== FIXED procedure (rollback.sh)
+exit=17
+kubectl calls: (none)
+RESULT/failure line: RESULT=FAIL code=17 reason=precondition-error secret=kept
+--- output (last 6 lines) ---
+    2026-12-01T04:24:19Z rollback.sh[2685387] expectations derived from /tmp/307-repro-xpkIN5/pre-with-secret.yaml and cross-checked
+    2026-12-01T04:24:19Z rollback.sh[2685387] RESULT=FAIL code=17 reason=precondition-error secret=kept
+    2026-12-01T04:24:19Z rollback.sh[2685387] pre-state already references Secret/fulcio-registry-pull in imagePullSecrets; it was not created by this order and must not be removed (use --keep-secret if that is intended)
+calls detail:
+rc=0
