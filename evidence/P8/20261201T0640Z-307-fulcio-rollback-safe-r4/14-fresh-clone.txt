@@ -1,0 +1,51 @@
+# Re-check in a FRESH clone of the pushed branch (nothing from the authoring worktree)
+# clone: git clone --branch engineer/307-fulcio-rollback-safe <forgejo> /tmp/307r4-fresh
+# Date (UTC): 2026-12-01T06:21:14Z
+
+## HEAD of the fresh clone
+  d7fb8e7 evidence(P8): #307 round 4 — 59/59 green, 7/8 new regressions RED on start HEAD 60f7f07, review #312 counterexamples old-vs-new
+  0cda026 ops(#307): close review #312 — per-source expectation cross-check and full digest match
+  60f7f07 evidence(P8): #307 round 3 — fresh-clone re-check (51/51 green) and PyYAML-absent RED check
+  working tree: 0 modified/untracked file(s)
+  refs: refs/heads/engineer/307-fulcio-rollback-safe, refs/remotes/origin/main (all other origin/* refs present as usual; only origin/main is used as a base)
+
+## Suite with PyYAML present
+$ python3 tests/fulcio/test_rollback_safe.py
+  ----------------------------------------------------------------------
+  Ran 59 tests in 33.530s
+  
+  OK
+  
+  SUITE RESULT: GREEN — 59/59 tests, 0 skipped
+  exit=0
+
+## Negative check: PyYAML absent must be RED, not a silently green run
+$ PYTHONPATH=<dir with yaml.py raising ImportError> python3 tests/fulcio/test_rollback_safe.py
+  Ran 0 tests in 0.001s
+  FAILED (errors=1)
+  SUITE RESULT: RED — failures/errors present; only 0 of 59 expected tests ran
+  exit=1
+
+## Syntax gates on the fresh clone
+  bash -n rc=0
+  shellcheck -S warning rc=0
+  py_compile rc=0
+
+## The pinned historical #304 evidence in the fresh clone
+  a) base refs available in this single-branch clone:
+     origin/main -> 03a2af14027019803374bc4ed885af0fac8f29ee
+     main -> absent
+  b) diff against a base ref (only if one resolves):
+     git diff origin/main...HEAD -- evidence/P8/20261201T0300Z-304-fulcio-image-mutation : rc=0, output='<empty>'
+  c) non-diff invariant: git ls-tree -r --name-only HEAD -- evidence/P8/20261201T0300Z-304-fulcio-image-mutation
+     rc=0, output='<empty: this branch adds/tracks nothing under that path>'
+  d) the historical blob is still addressable by its pinned commit:
+     sha256 6a14e238b4555a4f5a9669102255e940731876667ddfebd2efe049d02fcbd166  -
+
+## Note on SHAs
+The clone above was taken at `d7fb8e7` (source `0cda026` + the first evidence
+commit) — i.e. before this transcript itself was committed. Nothing the suite
+reads changed afterwards: `git diff --stat d7fb8e7..HEAD -- ops/ tests/` is
+empty, so the measured 59/59 applies to the current branch head as well. The
+source commit `0cda026a91b4537fce36edb2f2f68092a0b1aba0` is what a reviewer
+should pin.

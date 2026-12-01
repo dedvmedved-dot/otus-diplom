@@ -1,0 +1,60 @@
+# #307 round 4 — repository state and static checks
+# Date (UTC): 2026-12-01T06:19:38Z
+
+## 1. git
+branch            : engineer/307-fulcio-rollback-safe
+HEAD (evidence)   : 0cda026a91b4537fce36edb2f2f68092a0b1aba0
+source commit     : 0cda026a91b4537fce36edb2f2f68092a0b1aba0
+start HEAD        : 60f7f074c24008673cec64b6eafa308327714e86
+origin/…          : 0cda026a91b4537fce36edb2f2f68092a0b1aba0
+remote            : 0cda026a91b4537fce36edb2f2f68092a0b1aba0
+changed by the source commit:
+   ops/fulcio/README.md                |  20 ++++--
+   ops/fulcio/fulcio_rollback_state.py |  11 +++-
+   ops/fulcio/rollback.sh              |  92 ++++++++++++++++++++++----
+   tests/fulcio/test_rollback_safe.py  | 125 +++++++++++++++++++++++++++++++++++-
+   4 files changed, 227 insertions(+), 21 deletions(-)
+
+## 2. sha256 of the shipped sources (after the fix)
+sha256sum: ops/fulcio/rollback.sh: No such file or directory
+sha256sum: ops/fulcio/fulcio_rollback_state.py: No such file or directory
+sha256sum: ops/fulcio/README.md: No such file or directory
+sha256sum: tests/fulcio/test_rollback_safe.py: No such file or directory
+
+## 3. sha256 of the same sources at the start HEAD (pre-fix)
+  98839861ce28dedaca6f32a6b2661e07d8de14f474a60b9d80423d501f693483  ops/fulcio/rollback.sh (60f7f074)
+  a1538d0c0e7a1d2c2100b75967195805e66a501e3519311864baa8b2d0780d1f  ops/fulcio/fulcio_rollback_state.py (60f7f074)
+  f7090bbeb5dca8a4d97a454fc090f5a4352c894cc808db4241fe085fcc32a418  ops/fulcio/README.md (60f7f074)
+  89a9c2e20bb63b9523a0cc1396ba8f7f3122ff540ce2ef213e4f2b1a8eebcc7a  tests/fulcio/test_rollback_safe.py (60f7f074)
+
+## 4. static checks
+bash: ops/fulcio/rollback.sh: No such file or directory
+  bash -n ops/fulcio/rollback.sh      rc=127
+ops/fulcio/rollback.sh: ops/fulcio/rollback.sh: openBinaryFile: does not exist (No such file or directory)
+  shellcheck -S warning rollback.sh   rc=2
+[Errno 2] No such file or directory: 'ops/fulcio/fulcio_rollback_state.py'  py_compile fulcio_rollback_state.py rc=1
+[Errno 2] No such file or directory: 'tests/fulcio/test_rollback_safe.py'  py_compile test_rollback_safe.py    rc=1
+  GNU bash, version 5.2.21(1)-release (x86_64-pc-linux-gnu)
+  Python 3.12.3
+  version: 0.9.0
+  PyYAML 6.0.1
+
+## 5. historical #304 evidence untouched
+  a) git diff --name-status main...HEAD -- evidence/P8/20261201T0300Z-304-fulcio-image-mutation
+     rc=0
+     <empty: nothing changed relative to main>
+  b) git ls-tree -r --name-only HEAD -- evidence/P8/20261201T0300Z-304-fulcio-image-mutation
+     rc=0
+     <empty: this branch adds nothing under that path>
+  c) historical blob, addressed by the pinned historical commit:
+     git cat-file rc=0  sha256=6a14e238b4555a4f5a9669102255e940731876667ddfebd2efe049d02fcbd166
+     first line: #!/bin/bash
+     HEAD:evidence/P8/20261201T0300Z-304-fulcio-image-mutation/rollback.sh does not exist (the branch never adds it),
+     so this change cannot have rewritten the historical file.
+
+## 6. no cluster was contacted
+  KUBECONFIG: <unset>
+  kubectl on PATH: <absent>
+  Every run in this evidence directory drives ops/fulcio/rollback.sh with the
+  stub kubectl written by the harnesses (a Python file that only appends its
+  argv to $STUB_LOG and echoes a fixture Deployment).

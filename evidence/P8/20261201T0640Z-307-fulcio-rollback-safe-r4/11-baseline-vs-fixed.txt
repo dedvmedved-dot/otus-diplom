@@ -1,0 +1,54 @@
+# #307 round 4 — the same suite (new test file) against the OLD and
+# the NEW `ops/` sources. Only `ops/` differs between the two trees.
+#   baseline tree: /tmp/307r4-baseline  (start HEAD 60f7f074, pre-fix)
+#   fixed tree   : /root/otus-314  (this change)
+# The test file is copied into the baseline worktree so identical
+# assertions run against both; it is restored with `git checkout --`.
+
+## Totals
+  baseline (old ops/)    ran=59 failed=7 skipped=0 exit=1  RED
+  fixed (this change)    ran=59 failed=0 skipped=0 exit=0  GREEN
+
+## The 8 regression tests added by this round
+  test                                                             baseline   fixed     
+  test_cli_flag_cannot_hide_env_image_conflict_with_manifest       FAIL       pass      
+  test_cli_flag_cannot_hide_env_template_sha_conflict_with_manifest FAIL       pass      
+  test_cli_flag_cannot_hide_env_pull_secrets_conflict_with_manifest FAIL       pass      
+  test_env_and_cli_agreeing_with_manifest_is_not_a_conflict        pass       pass      
+  test_env_and_cli_contradicting_without_manifest_is_refused       FAIL       pass      
+  test_trailing_newline_in_digest_from_cli_blocks_cleanup          FAIL       pass      
+  test_trailing_newline_in_digest_from_environment_blocks_cleanup  FAIL       pass      
+  test_helper_rejects_digest_with_trailing_newline                 FAIL       pass      
+
+  7 of 8 new tests are RED on the start HEAD.
+  The one that is green on both (test_env_and_cli_agreeing_with_manifest_
+  is_not_a_conflict) is the non-vacuity control: it proves the new
+  cross-checks do not simply reject every run that states expectations
+  on both channels.
+
+## Why each baseline failure fails (assertion text)
+  test_cli_flag_cannot_hide_env_image_conflict_with_manifest
+    AssertionError: 0 != 17 : expected exit 17
+  test_cli_flag_cannot_hide_env_template_sha_conflict_with_manifest
+    AssertionError: 0 != 17 : expected exit 17
+  test_cli_flag_cannot_hide_env_pull_secrets_conflict_with_manifest
+    AssertionError: 'RESULT=FAIL code=17 reason=expected-state-conflict' not found in '2026-12-01T06:17:47Z rollback.sh[2772838] expectations derived from /tmp/fulcio-307-edhusjd8/fulcio-deploy-pre-with-secret.yaml and cross-checked\n2026-12-01T06:17:47Z rollback.sh[2772838] RESULT=FAIL code=17 reason=precondition-error secret=kept\n2026-12-01T06:17:47Z rollback.sh[2772838] pre-state already references Secret/fulcio-registry-pull in imagePullSecrets; it was not created by this order and must not be removed (use --keep-secret if that is intended)\n'
+  test_env_and_cli_contradicting_without_manifest_is_refused
+    AssertionError: 13 != 17 : expected exit 17
+  test_trailing_newline_in_digest_from_cli_blocks_cleanup
+    AssertionError: 0 != 13 : expected exit 13
+  test_trailing_newline_in_digest_from_environment_blocks_cleanup
+    AssertionError: 0 != 13 : expected exit 13
+  test_helper_rejects_digest_with_trailing_newline
+    AssertionError: 4 != 3 : 'ghcr.io/sigstore/fulcio:v1.10.2@sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f\n' -> CHECK image status=ok expected=ghcr.io/sigstore/fulcio:v1.10.2@sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f
+
+## Baseline failures that are NOT part of this round
+  none: every other test passes on the start HEAD too
+
+## Fixed tree, tail of the run
+  ----------------------------------------------------------------------
+  Ran 59 tests in 33.008s
+  
+  OK
+
+# Verdict: RED on the start HEAD (7 failing), GREEN on the fix (59/59, 0 skipped).

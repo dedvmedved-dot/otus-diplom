@@ -1,0 +1,43 @@
+# repository state for the #307 rework (repository-only; no cluster access)
+# date(UTC): 2026-12-01T04:26:08Z
+
+$ git log --oneline -3
+d37ed7a ops(#307): address review on PR #308 — manifest-authoritative expectations, digest-gated cleanup, grace inside the budget, validated argv
+042906e evidence(P8): #307 — re-check after tests-only hardening (19/19 in a fresh clone, ops/ hashes unchanged)
+8a7cda6 tests(#307): non-vacuous evidence-integrity assertion (ls-tree + base-ref diff must both resolve)
+
+$ git rev-parse HEAD
+d37ed7a3cb0ab6be008bbea681232d4edbb6f508
+
+$ sha256sum of the changed files
+3c77067f5c5732a588c3a988bf77bf4c241afc269592b223774b2ae7c8c000f6  ops/fulcio/rollback.sh
+2af80eb78d589f2b787c48fb6929d5c03f5201a773f98b01ac4f075f0689f294  ops/fulcio/fulcio_rollback_state.py
+bb1d7aef0b7fd30ba86cf58b594bf4b01acd419d6c9913c386ac279629c1a88d  ops/fulcio/README.md
+d60309d3776eee37517bb800459e4bc5d44c9895ed366658934ddd2f8ec1623c  tests/fulcio/test_rollback_safe.py
+
+$ git diff --stat 03a2af1...HEAD   # 03a2af1 = merge-base with main
+ .../10-test-run.txt                                |  69 +++
+ .../11-recheck.txt                                 |  50 ++
+ .../result.md                                      |  79 +++
+ ops/fulcio/README.md                               | 159 ++++++
+ ops/fulcio/fulcio_rollback_state.py                | 250 +++++++++
+ ops/fulcio/rollback.sh                             | 414 ++++++++++++++
+ .../fixtures/fulcio-deploy-pre-304.provenance.txt  |  23 +
+ tests/fulcio/fixtures/fulcio-deploy-pre-304.yaml   | 156 ++++++
+ tests/fulcio/test_rollback_safe.py                 | 604 +++++++++++++++++++++
+ 9 files changed, 1804 insertions(+)
+
+# --- historical #304 evidence is untouched ---
+$ git ls-tree -r --name-only HEAD -- evidence/P8/20261201T0300Z-304-fulcio-image-mutation
+rc=0 (empty output = nothing from that directory is tracked in this branch)
+
+$ git diff --name-status origin/main...HEAD -- evidence/P8/20261201T0300Z-304-fulcio-image-mutation
+rc=0 (empty output = no change against main)
+
+$ git cat-file -p e7d7a14b74c5c59924bcc000ca14abe5d6ec760d:evidence/P8/20261201T0300Z-304-fulcio-image-mutation/rollback.sh | sha256sum
+6a14e238b4555a4f5a9669102255e940731876667ddfebd2efe049d02fcbd166  -
+
+# --- no cluster was contacted by this rework ---
+grep -c 'kubectl' in the offline runs above resolves to the stub harness only;
+no KUBECONFIG was exported in any command of this session; the suite passes
+KUBECTL=<stub> to every invocation of rollback.sh.
