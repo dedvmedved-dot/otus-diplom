@@ -1,0 +1,54 @@
+=== NODE CONTEXT ===
+hostname: node-01
+kernel: 6.1.158-1-generic
+utc: 2026-12-01T02:31:11Z
+containerd: containerd containerd v2.3.3 aad11006b869517fcd3009450b6f82da282e1a9b
+crictl: absent
+
+=== containerd image store, k8s.io namespace: fulcio/registry entries ===
+REF                                                                                                                           TYPE                                                      DIGEST                                                                  SIZE      PLATFORMS                                                                                                           LABELS                                                          
+ghcr.io/sigstore/fulcio@sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f                               application/vnd.oci.image.index.v1+json                   sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f 24.2 MiB  linux/amd64,linux/arm64                                                                                             io.cri-containerd.image=managed                                 
+
+count of git.aiopslab.online images in k8s.io namespace: 0
+count of git.aiopslab.online images in any other namespace:
+  LABELS: 0
+
+=== registry endpoint reachability from this node (no auth, no credential) ===
+199.195.199.139 git.aiopslab.online
+  /v2/ http=401 tls_verify_result=0 connect=0.048665s total=0.159424s ip=199.195.199.139
+
+=== kube context used read-only for the mutation plan ===
+kubernetes-admin@pak-portal
+
+--- sigstore/fulcio workload (unchanged) ---
+ghcr.io/sigstore/fulcio:v1.10.2@sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f
+IfNotPresent
+1
+  fulcio-85c6d44b4d-5m7ml 1/1 Running 0 node-01 10.244.190.56
+  rekor-695fc7d78f-9l62p 1/1 Running 0 node-01 10.244.190.57
+  rekor-redis-698cb886c4-4jb2v 1/1 Running 0 node-03 10.244.254.117
+  trillian-logserver-7c9bfb86bc-9znpl 1/1 Running 0 node-03 10.244.254.120
+  trillian-logsigner-fc88f89c8-56lgc 1/1 Running 0 node-03 10.244.254.118
+  trillian-mysql-58879d556d-b7jsf 1/1 Running 0 node-01 10.244.190.58
+  trust-5dd8f94c4c-ql2gv 1/1 Running 0 node-01 10.244.190.60
+--- imagePullSecrets on the deployment ---
+
+--- cert-manager / trust anchors referencing fulcio ---
+{"current.json":"{\n  \"mediaType\": \"application/vnd.otus-diplom.sigstore-anchor-pointer+json;version=1\",\n  \"version\": \"v1\"\n}\n","v1.fulcio-intermediate.pem":"-----BEGIN CERTIFICATE-----\nMIICFDCCAbqgAwIBAgIUKgyVtrh3P82DTAXnxv9HCvJ+XOwwCgYIKoZIzj0EAwIw\nSTERMA8GA1UECgwIYWlvcHNsYWIxNDAyBgNVBAMMK290dXMtZGlwbG9tIHByaXZh\ndGUgU2lnc3RvcmUgRnVsY2lvIFJvb3QgQ0EwHhcNMjYxMTI5MjIwNzM0WhcNMzEx\nMTI4M
+NAME                                            READY   AGE
+clusterissuer.cert-manager.io/sigstore-tls-ca   True    28h
+
+NAMESPACE     NAME                                              READY   SECRET                    AGE
+cnpg-system   certificate.cert-manager.io/barman-cloud-client   True    barman-cloud-client-tls   42d
+cnpg-system   certificate.cert-manager.io/barman-cloud-server   True    barman-cloud-server-tls   42d
+sigstore      certificate.cert-manager.io/fulcio-tls            True    fulcio-tls                28h
+sigstore      certificate.cert-manager.io/rekor-tls             True    rekor-tls                 28h
+sigstore      certificate.cert-manager.io/trust-tls             True    trust-tls                 28h
+
+=== node pull-config (does kubelet know the internal registry?) ===
+  no /etc/containerd/certs.d
+31:      config_path = ''
+152:    plugin_config_path = '/etc/nri/conf.d'
+259:    config_path = ''
+  no /var/lib/kubelet/config.json (no node-level registry credential)
+
