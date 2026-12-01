@@ -1,0 +1,73 @@
+# transcript: 05 - clean clone: one command reproduces the whole package
+# utc       : 2026-12-01T11:13:03Z
+# clone     : shallow clone of aiopslab/otus-diplom branch engineer/327-ct-initgate-rollback
+# commit    : 864794200452dc18e14783abd453378a957a7a79  (ops(P8 #330): структурный разбор get-roots и точная область отката)
+# host      : Linux 6.8.0-142-generic / Python 3.12.3 (main, Aug 31 2026, 10:18:26) [GCC 13.3.0]
+# offline   : no cluster call, no apply/patch/delete, no Secret read, no issue/sign/publish
+
+$ python3 manifests/sigstore/ct-enable/verify_327_package.py --evidence evidence/P8/20261201T110445Z-330-r1-ct-gate-rollback --pinned-rootfs /root/pinned-curlimages-curl-935d9100/rootfs --chart /tmp/chart324/scaffold
+
+===== render + derivation (#327): rc=0 checks=39 -> PASS
+  PASS  committed limited-fulcio-patch.json is exactly what this render produces  [8b8e7cb71a4f9872… ]
+  PASS  committed limited-fulcio-config-merge.json is exactly what this render produces  [e386bc64c002134b… ]
+  PASS  committed limited-ct-objects.yaml is exactly what this render produces  [92066b4bc6664558… ]
+  PASS  committed provenance matches the regenerated provenance
+  
+  RESULT=PASS checks=39 failed=0
+
+===== legacy verifier (#320): rc=0 checks=32 -> PASS
+  PASS  rendered config.json equals fulcio-config.forgejo-subject.json
+  PASS  reverse-apply (rollback) succeeds
+  PASS  rolled-back file is byte-identical to baseline
+  PASS  rolled-back render is structurally identical to the baseline render  [Secrets redacted; document set compared by kind/namespace/name]
+  
+  RESULT=PASS checks=32 failed=0
+
+===== gate + rollback tests (#327/#330): rc=0 checks=177 -> PASS
+  PASS  guard refusal changed nothing
+  PASS  rollout failure aborts the rollback with a distinct rc  [rc=5]
+  PASS  rollout failure leaves the CT objects in place (no half-delete)  [['deployment/sigstore/ctlog', 'job/sigstore/ctlog-createtree', 'job/sigstore/sigstore-ctlog-createctconfig', 'service/sigstore/ctlog']]
+  PASS  rollout failure keeps the log key
+  
+  RESULT=PASS checks=177 failed=0
+
+===== index completeness: evidence/P8/20261201T094338Z-324-ct-san-proof/INDEX.md: rc=0 checks=0 -> PASS
+  # index under test: evidence/P8/20261201T094338Z-324-ct-san-proof/INDEX.md
+  # listed entries  : 37
+  PRESENT  37/37 entries byte-exact (size + sha256)
+  UNLISTED none
+  RESULT=PASS listed=37 present=37 missing_or_mismatch=0 unlisted=0
+
+===== index completeness: evidence/P8/20261201T110445Z-330-r1-ct-gate-rollback/INDEX.md: rc=0 checks=0 -> PASS
+  # index under test: evidence/P8/20261201T110445Z-330-r1-ct-gate-rollback/INDEX.md
+  # listed entries  : 21
+  PRESENT  21/21 entries byte-exact (size + sha256)
+  UNLISTED none
+  RESULT=PASS listed=21 present=21 missing_or_mismatch=0 unlisted=0
+
+===== static guards
+PASS  preflight issues get-only kubectl calls (no mutating verb in any call)  [verbs observed as first argv: none mutating]
+PASS  preflight touches Secret objects by name only, never with -o json
+PASS  rollback guards the delete list before the first mutation
+PASS  the guard compares an exact (apiVersion, kind, namespace, name) set
+PASS  the guard refuses a duplicate document, a foreign namespace and a missing namespace
+PASS  the guard no longer trusts a document count or a kind/name pair
+PASS  rollback never deletes through the object file (no `delete -f`)
+PASS  rollback deletes explicit kind/name/namespace from the validated set
+PASS  the admitted set counts exactly 12 unique tuples  [12 tuples]
+PASS  rollback refuses to run unless the state is exactly FORWARD_STATE
+PASS  gate is fail-closed: explicit 200 check and non-zero exit on every other outcome
+PASS  gate has no allow-list bypass in executable code (no --fail / || true / set +e)
+
+===== pinned applet inventory (re-derived from the image rootfs)
+PASS  the inventory header names the image the rendered gate actually runs  [docker.io/curlimages/curl@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40 vs docker.io/curlimages/curl@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40]
+PASS  the inventory is not a subset: it lists the whole busybox of that image  [305 words]
+PASS  busybox --list inside the rootfs succeeds (305 words)  []
+PASS  the committed applet list == the list derived from the rootfs  [only-on-disk=[] only-committed=[]]
+
+PACKAGE=PASS checks=264 failed_steps=0
+
+# negative control: the same command without --pinned-rootfs must refuse, not skip
+===== pinned image rootfs: NOT GIVEN
+the gate matrix must run inside the pinned image; pass --pinned-rootfs <dir> or --allow-no-pinned-image
+# rc=2

@@ -22,6 +22,7 @@
 | `02-gate-and-rollback-tests.txt` | 24687 | `698091e6839ffd112cc2dffcc7989acd50bc81f3dd3d0fbb8ea7285accd6a2d9` |
 | `03-legacy-verifier-320.txt` | 1376 | `68b5f510a5bc5143eab55fcb4a8eb344581ebc72f72528d6c8cc5f6dc3a18626` |
 | `04-pinned-image-provenance.txt` | 2619 | `3739022cc6d630425eeb707fc37eed45b6fea1d106103bdeaebce5f2858d157d` |
+| `05-clean-clone-verify.txt` | 4660 | `800868eb8e8be52b31a2c270412785c69cab850d794d3d6593d2678c2aef8468` |
 | `fulcio-config-cm.json` | 1600 | `ba6a4b84206c719081338c1993015ff1962208dbf1ff30ad36e458bc6233ce3c` |
 | `fulcio-deployment.json` | 11917 | `2deefc9361c557048972bbe8ce684a5e85e1746aaad217f47afb05f7fc5eb9b7` |
 | `trust-anchors-cm.json` | 7559 | `8c18a0eab270317dd5fec61dc8dd1ba8c76b9a213e34021a0f19b411cd59c9ed` |
@@ -52,6 +53,10 @@
 | `fulcio-*.json`, `trust-anchors-cm.json` | сохранённые объекты pre-state, байты `12-*`/`10` из #324 (не перезаписывались; те же sha256, что в индексе #327) |
 | `limited-*` | производные от рендера `320a+320b` (`01`); `limited-ct-objects.yaml` и `limited-fulcio-config-merge.json` байт в байт те же, что в #327 — состав YAML не менялся |
 | `scripts/*` | копии инструментов комплекта на момент прогона; первоисточник — `manifests/sigstore/ct-enable/` |
+
+Транскрипт `05` снят на коммите `8647942` **до** добавления самого файла `05` в эту таблицу, поэтому
+внутри него индекс считается по 21 строке, а здесь — по 22 (`listed=21` в транскрипте). Коммит,
+добавляющий транскрипт, проверок не меняет — как и в #327 (его `08`).
 
 Chart: `sigstore/scaffold` 0.6.125, tree-sha256 `032783af9ea0cd88997149a3281d7344a2bfda549d895e9211a3d2d2c0d3e2a0`.
 Образ гейта: `docker.io/curlimages/curl@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40`
