@@ -1,0 +1,21 @@
+# transcript: 03 - legacy #320 verifier (regression control)
+# utc       : 2026-12-01T11:08:33Z
+# repo      : https://git.aiopslab.online/aiopslab/otus-diplom.git engineer/327-ct-initgate-rollback @ 43b77afd4fc9bf65c260ee9f948617da1cda4244
+# host      : Linux 6.8.0-142-generic / Python 3.12.3 (main, Aug 31 2026, 10:18:26) [GCC 13.3.0]
+# offline   : no cluster call, no apply/patch/delete, no Secret read, no issue/sign/publish
+
+$ bash manifests/sigstore/ct-enable/verify_ct_enable.sh /tmp/chart324/scaffold
+PASS  createctconfig arg --configmap=ctlog-config
+PASS  exactly one OIDC issuer configured
+PASS  fulcio config Type == pinned literal  [forgejo-subject]
+PASS  fulcio config Subject == pinned literal  [repo:aiopslab/otus-diplom:ref:refs/heads/main]
+PASS  fulcio config Workflow == pinned literal  [p8c-portal-forgejo-release.yml]
+PASS  fulcio config WorkflowRef == pinned literal  [aiopslab/otus-diplom/.forgejo/workflows/p8c-portal-forgejo-release.yml]
+PASS  fulcio config issuer URL unchanged
+PASS  fulcio config audience unchanged
+PASS  rendered config.json equals fulcio-config.forgejo-subject.json
+PASS  reverse-apply (rollback) succeeds
+PASS  rolled-back file is byte-identical to baseline
+PASS  rolled-back render is structurally identical to the baseline render  [Secrets redacted; document set compared by kind/namespace/name]
+
+RESULT=PASS checks=32 failed=0

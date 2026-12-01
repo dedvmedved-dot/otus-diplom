@@ -1,27 +1,42 @@
 #!/usr/bin/env python3
-"""P8C #327 - one command that reproduces the whole admission package from a clean
-clone, and fails if any part of it is not reproducible.
+"""P8C #327/#330 - one command that reproduces the whole admission package from a
+clean clone, and fails if any part of it is not reproducible.
 
 Runs, and aggregates:
   1. build_limited_package.py   - the render and the derivation of the limited
                                   artifacts, compared byte for byte with the
-                                  committed ones (source gate == applied gate);
+                                  committed ones (source gate == applied gate),
+                                  the gate's command set against the applet
+                                  inventory of the pinned image, and the rollback
+                                  guard's identity set against the render;
   2. verify_ct_enable.sh        - the #320 verifier, so the fix does not regress
                                   the previously accepted offline result;
-  3. test_package_327.py        - gate negatives/positive and the offline rollback
-                                  (drift precondition, key/tree preserved);
-  4. verify_evidence_index.py   - the #324 index is now complete, the #327 index
-                                  is complete;
+  3. test_package_327.py        - the gate matrix (one negative control per
+                                  contract boundary) inside the PINNED image
+                                  rootfs as well as on the host, and the offline
+                                  rollback including the identity-set refusals;
+  4. verify_evidence_index.py   - the #324 index is complete, the #330 index is
+                                  complete;
   5. static guards              - the read-only scripts contain no mutating verb,
-                                  the rollback never reads a Secret and never
-                                  deletes the log key or a Trillian object.
+                                  the rollback never reads a Secret, never deletes
+                                  the log key or a Trillian object and never takes
+                                  a delete coordinate from the object file;
+  6. applet inventory           - re-derived from the pinned image rootfs and
+                                  compared with the committed list.
 
 Usage (from a clean clone):
   python3 manifests/sigstore/ct-enable/verify_327_package.py \
-      --evidence evidence/P8/<ts>-327-ct-gate-rollback --chart /path/to/scaffold-0.6.125
-Without --chart the pinned chart is downloaded (network to sigstore.github.io).
+      --evidence evidence/P8/<ts>-330-r1-ct-gate-rollback \
+      --pinned-rootfs /path/to/extracted/curlimages-curl-rootfs \
+      --chart /path/to/scaffold-0.6.125
+
+--pinned-rootfs is the unpacked rootfs of the gate image (see
+pinned-image-applets.txt for the exact digests and the extraction steps). The
+in-image gate run is mandatory: pass --allow-no-pinned-image only on a host that
+cannot unpack the image, and expect the result to say so.
 """
 import argparse
+import json
 import os
 import re
 import subprocess
@@ -49,15 +64,31 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--evidence", required=True, help="the #327 evidence dir (committed artifacts)")
     ap.add_argument("--chart", help="extracted scaffold-0.6.125 chart dir")
+    ap.add_argument("--pinned-rootfs", help="extracted rootfs of the pinned gate image (chroot target)")
+    ap.add_argument("--allow-no-pinned-image", action="store_true",
+                    help="skip the in-image run; the result then explicitly reports that it was skipped")
     a = ap.parse_args()
 
     here = os.path.dirname(os.path.abspath(__file__))
     root = os.path.abspath(os.path.join(here, "..", "..", ".."))
+    sys.path.insert(0, here)
+    import preflight_prestate as PF          # the rollback guard's reference set
+    import build_limited_package as BUILD    # the applet-inventory reader
     ev = os.path.abspath(a.evidence)
     py = sys.executable
     chart = a.chart or ""
     total = 0
     failed_steps = []
+
+    if not a.pinned_rootfs and not a.allow_no_pinned_image:
+        print("===== pinned image rootfs: NOT GIVEN")
+        print("the gate matrix must run inside the pinned image; pass --pinned-rootfs <dir> "
+              "or --allow-no-pinned-image")
+        return 2
+    pinned = os.path.abspath(a.pinned_rootfs) if a.pinned_rootfs else ""
+    if pinned and not os.path.isdir(pinned):
+        print(f"===== pinned image rootfs: {pinned} does not exist")
+        return 2
 
     tmp = tempfile.mkdtemp(prefix="p8c327-verify-")
     steps = []
@@ -69,8 +100,10 @@ def main():
 
     steps.append(("legacy verifier (#320)", ["bash", os.path.join(here, "verify_ct_enable.sh"), chart]))
 
-    steps.append(("gate + rollback tests (#327)", [py, os.path.join(here, "test_package_327.py"),
-                                                   "--kit", here, "--package-dir", ev, "--pre-dir", ev]))
+    steps.append(("gate + rollback tests (#327/#330)",
+                  [py, os.path.join(here, "test_package_327.py"),
+                   "--kit", here, "--package-dir", ev, "--pre-dir", ev]
+                  + (["--pinned-rootfs", pinned] if pinned else [])))
 
     ok, checks, out = run(steps[0][0], steps[0][1], cwd=root)
     total += checks
@@ -132,11 +165,22 @@ def main():
     guard_call = rb.find("guard_delete_list(ct_path)")
     guards.append(("rollback guards the delete list before the first mutation",
                    guard_call >= 0 and mutating and guard_call < min(mutating)))
-    guards.append(("rollback's delete list is an explicit allow-list that refuses Secret/Trillian/Rekor",
-                   "ALLOWED_CT" in rb and 'kind == "secret"' in rb and '"trillian" in name.lower()' in rb
-                   and '"rekor" in name.lower()' in rb))
-    guards.append(("rollback deletes only through the guarded object file (delete -f ct_path)",
-                   '"delete", "-f", ct_path' in rb))
+    # #329 remark 2: identity set, not kind+name+count
+    guards.append(("the guard compares an exact (apiVersion, kind, namespace, name) set",
+                   "CT_ADMITTED" in pre_src and "frozenset" in pre_src
+                   and "admitted - ident" in pre_src and "ident - admitted" in pre_src))
+    guards.append(("the guard refuses a duplicate document, a foreign namespace and a missing namespace",
+                   "duplicate identity" in pre_src and "refusing to guess a default" in pre_src
+                   and "is admitted only as" in pre_src and "unique identity count" in pre_src))
+    guards.append(("the guard no longer trusts a document count or a kind/name pair",
+                   "object count" not in rb and "if len(objs) != 12" not in rb))
+    guards.append(("rollback never deletes through the object file (no `delete -f`)",
+                   '"delete", "-f"' not in rb and '"-f", ct_path' not in rb))
+    guards.append(("rollback deletes explicit kind/name/namespace from the validated set",
+                   'kcmd + ["delete", f"{kind}/{name}", "-n", ns' in rb))
+    guards.append(("the admitted set counts exactly 12 unique tuples",
+                   len(PF.CT_ADMITTED) == 12 and len({t[1] + "/" + t[3] for t in PF.CT_ADMITTED}) == 12,
+                   f"{len(PF.CT_ADMITTED)} tuples"))
     guards.append(("rollback refuses to run unless the state is exactly FORWARD_STATE",
                    'state != "FORWARD_STATE"' in rb))
     guards.append(("gate is fail-closed: explicit 200 check and non-zero exit on every other outcome",
@@ -150,6 +194,38 @@ def main():
         total += 1
         if not ok:
             failed_steps.append(f"static guard: {name}")
+
+    # ---- 6. the applet inventory, re-derived from the pinned image rootfs
+    print("\n===== pinned applet inventory (re-derived from the image rootfs)")
+    if pinned:
+        inv_image, committed = BUILD.applet_inventory(os.path.join(here, "pinned-image-applets.txt"))
+        rendered = json.load(open(os.path.join(ev, "limited-fulcio-patch.json")))
+        gate_image = [i["image"] for i in rendered[1]["value"] if i["name"] == "verify-ctlog-get-roots"][0]
+        inv_checks = [
+            ("the inventory header names the image the rendered gate actually runs",
+             inv_image == gate_image, f"{inv_image} vs {gate_image}"),
+            ("the inventory is not a subset: it lists the whole busybox of that image",
+             len(committed) > 100, f"{len(committed)} words"),
+        ]
+        r = subprocess.run(["chroot", pinned, "/bin/busybox", "--list"], capture_output=True, text=True)
+        live = {l.strip() for l in r.stdout.splitlines() if l.strip()}
+        if os.path.exists(os.path.join(pinned, "usr/bin/curl")):
+            live.add("curl")
+        inv_checks.append((f"busybox --list inside the rootfs succeeds ({len(live)} words)",
+                           r.returncode == 0 and len(live) > 100, r.stderr.strip()[:80]))
+        inv_checks.append(("the committed applet list == the list derived from the rootfs",
+                           live == committed,
+                           f"only-on-disk={sorted(live - committed)[:5]} only-committed={sorted(committed - live)[:5]}"))
+        for name, ok, detail in inv_checks:
+            print(f"{'PASS' if ok else 'FAIL'}  {name}  [{detail}]")
+            total += 1
+            if not ok:
+                failed_steps.append(f"inventory: {name}")
+    else:
+        print("SKIPPED (no --pinned-rootfs): the applet inventory was not re-derived")
+        print(f"FAIL  the applet inventory cannot be trusted without the image rootfs")
+        total += 1
+        failed_steps.append("inventory: not re-derived")
 
     print()
     print(f"PACKAGE={'PASS' if not failed_steps else 'FAIL'} checks={total} failed_steps={len(failed_steps)}")

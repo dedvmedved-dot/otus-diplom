@@ -14,12 +14,15 @@ Store layout (JSON):
 Supported:
   get <kind> <name> -n <ns> --ignore-not-found -o name|json
   patch <kind> <name> -n <ns> --type json|merge -p <json>
+  delete <kind>/<name> -n <ns> [--ignore-not-found]
   delete -f <file> [--ignore-not-found]
   rollout status deployment/<name> -n <ns> [--timeout=Ns]
 
 Environment:
   FAKE_CLUSTER   path to the store file (required)
   FAKE_ROLLOUT_FAIL=1  make `rollout status` fail, to prove the fail-closed order
+  FAKE_CALL_LOG  path to a file; every invocation appends its argv, so a test can
+                 prove that a refused guard issued no delete/patch at all
 """
 import copy
 import json
@@ -41,6 +44,13 @@ def load():
     if not os.path.exists(path):
         die(f"fake_kubectl: store {path} does not exist")
     return path, json.load(open(path))
+
+
+def call_log(argv):
+    path = os.environ.get("FAKE_CALL_LOG")
+    if path:
+        with open(path, "a") as f:
+            f.write(" ".join(argv) + "\n")
 
 
 def save(path, store):
@@ -103,6 +113,7 @@ def opt(argv, flag, default=None):
 def main(argv):
     if not argv:
         die("fake_kubectl: no verb")
+    call_log(argv)
     path, store = load()
     verb = argv[0]
     ns = opt(argv, "-n", "sigstore")
@@ -153,21 +164,36 @@ def main(argv):
 
     if verb == "delete":
         f = opt(argv, "-f")
-        if not f:
-            die("fake_kubectl: delete without -f")
-        for d in yaml.safe_load_all(open(f)):
-            if not d:
-                continue
-            kind = d["kind"]
-            name = d["metadata"]["name"]
-            o_ns = d["metadata"].get("namespace", ns)
-            k = key(kind, o_ns, name)
-            if k in store["objects"]:
-                store["objects"].pop(k)
-                store.setdefault("deleted", []).append({"kind": kind, "name": name, "namespace": o_ns})
-                print(f'{kind.lower()}/{name} deleted (fake cluster, key {k})')
-            else:
-                print(f'{kind.lower()}/{name} not found (fake cluster)')
+        if f:
+            for d in yaml.safe_load_all(open(f)):
+                if not d:
+                    continue
+                kind = d["kind"]
+                name = d["metadata"]["name"]
+                o_ns = d["metadata"].get("namespace", ns)
+                k = key(kind, o_ns, name)
+                if k in store["objects"]:
+                    store["objects"].pop(k)
+                    store.setdefault("deleted", []).append({"kind": kind, "name": name, "namespace": o_ns})
+                    print(f'{kind.lower()}/{name} deleted (fake cluster, key {k})')
+                else:
+                    print(f'{kind.lower()}/{name} not found (fake cluster)')
+            save(path, store)
+            return 0
+        # explicit coordinates: delete <Kind>/<name> -n <ns>
+        target = [a for a in argv[1:] if not a.startswith("-") and a not in (ns,)]
+        if not target or "/" not in target[0]:
+            die("fake_kubectl: delete needs -f <file> or <Kind>/<name>")
+        kind, name = target[0].split("/", 1)
+        k = key(kind, ns, name)
+        if k in store["objects"]:
+            store["objects"].pop(k)
+            store.setdefault("deleted", []).append({"kind": kind, "name": name, "namespace": ns})
+            print(f"{kind.lower()}/{name} deleted (fake cluster, key {k})")
+        elif "--ignore-not-found" in argv:
+            print(f'{kind.lower()}/{name} not found (fake cluster, --ignore-not-found)')
+        else:
+            die(f'Error from server (NotFound): {kind.lower()}s "{name}" not found', 1)
         save(path, store)
         return 0
 

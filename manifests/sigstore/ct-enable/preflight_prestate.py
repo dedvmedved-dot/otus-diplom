@@ -38,6 +38,25 @@ WAIT_NAME = "check-ctlog-health"
 CT_URL = "http://ctlog.sigstore.svc/sigstorescaffolding"
 CT_SECRET_NAMES = ("ctlog-secret", "ctlog-public-key")
 NS = "sigstore"
+# The admitted identity of the CT objects: the exact SET of
+# (apiVersion, kind, namespace, name). A delete must be steered by nothing else,
+# so the rollback targets exactly these coordinates (#329 remark 2). The set is
+# not hand-maintained: build_limited_package.py fails unless it equals the
+# identity set of the rendered limited-ct-objects.yaml.
+CT_ADMITTED = frozenset({
+    ("v1", "ServiceAccount", "sigstore", "sigstore-ctlog-createctconfig"),
+    ("v1", "ServiceAccount", "sigstore", "ctlog-createtree"),
+    ("v1", "ServiceAccount", "sigstore", "ctlog"),
+    ("v1", "ConfigMap", "sigstore", "ctlog-config"),
+    ("rbac.authorization.k8s.io/v1", "Role", "sigstore", "ctlog-cm-operator"),
+    ("rbac.authorization.k8s.io/v1", "Role", "sigstore", "ctlog-secret-operator"),
+    ("rbac.authorization.k8s.io/v1", "RoleBinding", "sigstore", "ctlog-cm-operator"),
+    ("rbac.authorization.k8s.io/v1", "RoleBinding", "sigstore", "ctlog-secret-operator"),
+    ("v1", "Service", "sigstore", "ctlog"),
+    ("apps/v1", "Deployment", "sigstore", "ctlog"),
+    ("batch/v1", "Job", "sigstore", "sigstore-ctlog-createctconfig"),
+    ("batch/v1", "Job", "sigstore", "ctlog-createtree"),
+})
 # Anchors of the saved pre-state (10-live-rollback-anchors.txt in #324). Any change
 # here is drift, regardless of which state the Fulcio deployment is in.
 PRE_ANCHORS = {
@@ -116,6 +135,70 @@ def ct_objects(path):
     return [d for d in yaml.safe_load_all(open(path)) if d]
 
 
+def fmt_identity(t):
+    api, kind, ns, name = t
+    return f"{api} {kind} {ns}/{name}"
+
+
+def ct_identity(path, admitted=CT_ADMITTED):
+    """Parse the delete list into the exact identity SET of
+    (apiVersion, kind, namespace, name) and compare it with the admitted set.
+
+    No defaulting anywhere: `kubectl delete -f` used to take namespace and
+    apiVersion from the document, so a document that only matched on kind/name
+    could delete (or fail to delete) an object the guard never checked. Here a
+    missing namespace or apiVersion is a refusal, a duplicate identity is a
+    refusal, a foreign namespace or a different apiVersion for the same kind/name
+    is a refusal, and a missing or extra document is a refusal.
+
+    Returns (docs, identity_set, problems). An empty problems list means the file
+    is exactly the admitted set, once each.
+    """
+    docs = ct_objects(path)
+    problems, seen, ident = [], {}, set()
+    for idx, d in enumerate(docs, 1):
+        meta = d.get("metadata") if isinstance(d.get("metadata"), dict) else {}
+        fields = (
+            ("apiVersion", d.get("apiVersion")),
+            ("kind", d.get("kind")),
+            ("metadata.name", meta.get("name")),
+            ("metadata.namespace", meta.get("namespace")),
+        )
+        bad = False
+        for field, value in fields:
+            if not isinstance(value, str) or not value.strip():
+                problems.append(f"document #{idx}: {field} is missing or not a non-empty string "
+                                f"- refusing to guess a default")
+                bad = True
+        if bad:
+            continue
+        t = (d["apiVersion"], d["kind"], meta["namespace"], meta["name"])
+        if t in seen:
+            problems.append(f"document #{idx}: duplicate identity {fmt_identity(t)} "
+                            f"(already document #{seen[t]}) - the admitted set has no multiplicities")
+            continue
+        seen[t] = idx
+        ident.add(t)
+        if d["kind"].lower() == "secret":
+            problems.append(f"{fmt_identity(t)}: a Secret is never deleted by this rollback "
+                            f"(the log key must survive)")
+        if "rekor" in meta["name"].lower() or "trillian" in meta["name"].lower():
+            problems.append(f"{fmt_identity(t)}: outside the CT package")
+    for t in sorted(admitted - ident):
+        problems.append(f"missing from the delete list: {fmt_identity(t)}")
+    for t in sorted(ident - admitted):
+        same = [a for a in admitted if a[1] == t[1] and a[3] == t[3]]
+        if same:
+            problems.append(f"rejected {fmt_identity(t)}: {t[1]}/{t[3]} is admitted only as "
+                            f"{same[0][0]} in namespace {same[0][2]}; the delete must not be "
+                            f"steered by the document")
+        else:
+            problems.append(f"not in the admitted 12-object set: {fmt_identity(t)}")
+    if len(ident) != len(admitted):
+        problems.append(f"unique identity count {len(ident)} != {len(admitted)}")
+    return docs, ident, problems
+
+
 class State:
     def __init__(self, deployment, config_cm, anchors_cm, ct_present, secrets_present):
         self.deployment = deployment
@@ -154,7 +237,7 @@ class State:
             "initContainers": self.init_names,
             "config_json_sha256": sha256_bytes(self.config_bytes.encode()),
             "oidc_type": list(json.loads(self.config_bytes)["OIDCIssuers"].values())[0].get("Type"),
-            "ct_objects_present": sorted(f"{k}/{n}" for k, n, _ in self.ct_present),
+            "ct_objects_present": sorted(f"{k}/{ns}/{n}" for k, n, ns in self.ct_present),
             "ct_secrets_present": sorted(self.secrets_present),
             "anchors": {k: sha256_bytes(v.encode()) for k, v in sorted(self.anchors_cm["data"].items())},
         }
@@ -164,13 +247,15 @@ def read_live(kb, ct_paths):
     dep = kb.get_json("deployment", "fulcio", "-n", NS, "-o", "json")
     cfg = kb.get_json("configmap", "fulcio-config", "-n", NS, "-o", "json")
     anchors = kb.get_json("configmap", "trust-anchors", "-n", NS, "-o", "json")
+    _docs, ident, problems = ct_identity(ct_paths)
+    if problems:
+        raise RuntimeError("the CT object file is not the admitted identity set: "
+                           + "; ".join(problems[:3])
+                           + ("" if len(problems) <= 3 else f" (+{len(problems) - 3} more)"))
     present = []
-    for d in ct_objects(ct_paths):
-        kind = d["kind"].lower()
-        name = d["metadata"]["name"]
-        ns = d["metadata"].get("namespace", NS)
-        if kb.exists(kind, name, ns):
-            present.append((kind, name, ns))
+    for _api, kind, ns, name in sorted(ident):
+        if kb.exists(kind.lower(), name, ns):
+            present.append((kind.lower(), name, ns))
     secrets_present = [s for s in CT_SECRET_NAMES if kb.exists("secret", s)]
     return State(dep, cfg, anchors, present, secrets_present)
 
@@ -188,8 +273,11 @@ def expected_forward(saved, package_dir):
     dep = apply_json_patch(saved.deployment, patch)
     cfg = copy.deepcopy(saved.config_cm)
     cfg.setdefault("data", {}).update(merge["data"])
-    names = [(d["kind"].lower(), d["metadata"]["name"], d["metadata"].get("namespace", NS))
-             for d in ct_objects(os.path.join(package_dir, "limited-ct-objects.yaml"))]
+    _docs, ident, problems = ct_identity(os.path.join(package_dir, "limited-ct-objects.yaml"))
+    if problems:
+        raise SystemExit("expected_forward: the package's CT object file is not the admitted "
+                         "identity set: " + "; ".join(problems[:3]))
+    names = [(kind.lower(), name, ns) for _api, kind, ns, name in sorted(ident)]
     return State(dep, cfg, copy.deepcopy(saved.anchors_cm), names, list(CT_SECRET_NAMES))
 
 

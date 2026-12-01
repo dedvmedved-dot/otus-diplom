@@ -25,8 +25,15 @@ Safety properties, in the order the script enforces them:
      script and leaves the contour in a state that is still fail-closed (Fulcio is
      rolled back FIRST, so a later failure cannot leave Fulcio pointing at a CT that
      was just removed).
-  3. DELETE LIST IS GUARDED - the object file is parsed and refused if it contains a
-     Secret, a Trillian/Rekor object or anything outside the 12 known CT objects.
+  3. DELETE LIST IS GUARDED BY IDENTITY, NOT BY COUNT (#329 remark 2) - the object
+     file must contain EXACTLY the 12 admitted (apiVersion, kind, namespace, name)
+     tuples, once each. A duplicate document, a foreign namespace, a different
+     apiVersion for an admitted kind/name, a missing document and an extra one are
+     all refusals. The delete then issues those coordinates explicitly
+     (`kubectl delete <Kind>/<name> -n <namespace>`), so namespace and apiVersion
+     are never taken from a document at delete time - the action can only target
+     what the guard admitted. A Secret, a Trillian/Rekor object or anything else
+     outside the admitted set cannot pass the set comparison in the first place.
   4. POST-CONDITIONS - pod-template sha256, args, initContainers, config.json sha256,
      image, pull secrets, anchors and object absence are re-verified; the preserved
      key secrets are re-verified as PRESENT.
@@ -38,32 +45,24 @@ Usage:
 Options: --kubectl "CMD" (default kubectl), --timeout 300, --evidence FILE
 """
 import argparse
-import copy
 import json
 import os
 import subprocess
 import sys
 import time
 
-import yaml
-
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import preflight_prestate as pf  # noqa: E402
 
-ALLOWED_CT = {
-    ("serviceaccount", "sigstore-ctlog-createctconfig"),
-    ("serviceaccount", "ctlog-createtree"),
-    ("serviceaccount", "ctlog"),
-    ("configmap", "ctlog-config"),
-    ("role", "ctlog-cm-operator"),
-    ("role", "ctlog-secret-operator"),
-    ("rolebinding", "ctlog-cm-operator"),
-    ("rolebinding", "ctlog-secret-operator"),
-    ("service", "ctlog"),
-    ("deployment", "ctlog"),
-    ("job", "sigstore-ctlog-createctconfig"),
-    ("job", "ctlog-createtree"),
-}
+# The reference identity set lives in preflight_prestate (pf.CT_ADMITTED) so the
+# read-only preflight and the mutating rollback can never drift apart, and
+# build_limited_package.py proves it equals the render.
+ALLOWED_CT = pf.CT_ADMITTED
+
+# Delete order for the explicit `kubectl delete <Kind>/<name> -n <ns>` calls:
+# workload first (it stops any further reconcile of the ConfigMap it owns), then
+# the Service, then configuration, then RBAC, then the identities.
+DELETE_ORDER = ("Job", "Deployment", "Service", "ConfigMap", "RoleBinding", "Role", "ServiceAccount")
 
 
 def log(msg):
@@ -84,20 +83,20 @@ def run_checked(cmd, what, timeout=180):
 
 
 def guard_delete_list(path):
-    objs = [d for d in yaml.safe_load_all(open(path)) if d]
-    problems = []
-    for d in objs:
-        kind = d["kind"].lower()
-        name = d["metadata"]["name"]
-        if kind == "secret":
-            problems.append(f"Secret/{name}: the log key must never be deleted")
-        if "rekor" in name.lower() or "trillian" in name.lower():
-            problems.append(f"{d['kind']}/{name}: outside the CT package")
-        if (kind, name) not in ALLOWED_CT:
-            problems.append(f"{d['kind']}/{name}: not in the admitted 12-object list")
-    if len(objs) != 12:
-        problems.append(f"object count {len(objs)} != 12")
-    return objs, problems
+    """Return (docs, identity_set, problems) for the delete list.
+
+    The guard is an exact set comparison against pf.CT_ADMITTED: 12 unique
+    (apiVersion, kind, namespace, name) tuples, no more and no less. kind+name and
+    a document count were not enough - `kubectl delete -f` resolved namespace and
+    apiVersion from the document itself (#329 remark 2).
+    """
+    return pf.ct_identity(path)
+
+
+def delete_order_key(t):
+    api, kind, ns, name = t
+    rank = DELETE_ORDER.index(kind) if kind in DELETE_ORDER else len(DELETE_ORDER)
+    return (rank, api, kind, ns, name)
 
 
 def main():
@@ -117,25 +116,31 @@ def main():
         out.append(line)
         log(line)
 
-    kcmd = a.kubectl.split()
-    kb = pf.Kubectl(a.kubectl)
     ct_path = os.path.join(a.package_dir, "limited-ct-objects.yaml")
-    saved = pf.load_saved(a.pre_dir)
-    expected = pf.expected_forward(saved, a.package_dir)
 
     emit("# rollback plan - limited Fulcio/CT package (#327), prepared, NOT executed in #327")
     emit(f"# package : {os.path.abspath(a.package_dir)}")
     emit(f"# pre-state: {os.path.abspath(a.pre_dir)}")
     emit(f"# mode    : {'APPLY' if a.apply else 'DRY-RUN (no mutation)'}")
 
-    # ---- 0. static guards, before touching anything
-    objs, problems = guard_delete_list(ct_path)
+    # ---- 0. static guard on the delete list, before anything else is even read
+    objs, ident, problems = guard_delete_list(ct_path)
     for p in problems:
         emit(f"GUARD FAIL: {p}")
     if problems:
-        emit("ROLLBACK=REFUSED  (delete list is not the admitted CT set)")
+        emit(f"ROLLBACK=REFUSED  (delete list is not the admitted identity set: "
+             f"{len(problems)} problem(s), nothing was mutated)")
+        _write(a.evidence, out)
         return 2
-    emit(f"GUARD OK: 12 CT objects, no Secret, no Trillian/Rekor object in the delete list")
+    emit(f"GUARD OK: exactly {len(ident)} unique (apiVersion, kind, namespace, name) tuples "
+         f"== the admitted set, no duplicates, no foreign namespace")
+    for t in sorted(ident, key=delete_order_key):
+        emit(f"    delete {t[1]}/{t[3]} -n {t[2]}   ({t[0]})")
+
+    kcmd = a.kubectl.split()
+    kb = pf.Kubectl(a.kubectl)
+    saved = pf.load_saved(a.pre_dir)
+    expected = pf.expected_forward(saved, a.package_dir)
 
     # ---- 1. precondition on drift (read-only)
     try:
@@ -161,7 +166,7 @@ def main():
         emit(f"    {x}")
     emit("remove  /spec/template/spec/initContainers (saved pre-state has none)")
     emit(f"restore ConfigMap/fulcio-config data.config.json <- saved bytes sha256 {pf.sha256_bytes(saved_cfg.encode())}")
-    emit("delete  the 12 CT objects listed above")
+    emit(f"delete  the {len(ident)} CT objects listed above, by explicit kind/name/namespace")
     emit(f"keep    Secret {', '.join(pf.CT_SECRET_NAMES)} and every Trillian object (never deleted)")
 
     if not a.apply:
@@ -205,11 +210,15 @@ def main():
         return 5
 
     # ---- 4. remove the CT workload (Fulcio no longer references it)
-    ok = run_checked(kcmd + ["delete", "-f", ct_path, "--ignore-not-found"], "delete CT objects")
-    if not ok:
-        emit("ROLLBACK=PARTIAL Fulcio is rolled back but CT objects remain; re-run the delete step")
-        _write(a.evidence, out)
-        return 6
+    #    The coordinates come from the validated identity set, not from the
+    #    document: no namespace/apiVersion from a file can steer this step.
+    for api, kind, ns, name in sorted(ident, key=delete_order_key):
+        if not run_checked(kcmd + ["delete", f"{kind}/{name}", "-n", ns, "--ignore-not-found"],
+                           f"delete {api} {kind}/{ns}/{name}"):
+            emit(f"ROLLBACK=PARTIAL Fulcio is rolled back but {kind}/{name} remains; "
+                 f"re-run the delete step")
+            _write(a.evidence, out)
+            return 6
 
     # ---- 5. post-conditions
     time.sleep(1)

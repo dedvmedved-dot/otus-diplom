@@ -38,6 +38,164 @@ CT_ROOTS_PATH = "/ct/v1/get-roots"
 GATE_NAME = "verify-ctlog-get-roots"
 WAIT_NAME = "check-ctlog-health"
 CHART_VERSION = "0.6.125"
+APPLET_FILE = "pinned-image-applets.txt"
+
+# The command set the gate is allowed to use. Pinned so that a change to the
+# contract shows up as a deliberate edit here and not as a silent new dependency.
+EXPECTED_GATE_COMMANDS = {"awk", "base64", "cat", "curl", "head", "od", "rm", "sed", "tr", "wc"}
+
+KEYWORDS = {
+    "if", "then", "else", "elif", "fi", "while", "do", "done", "for", "in", "case",
+    "esac", "return", "exit", "set", "trap", "eval", "unset", "shift", "break",
+    "continue", "local", "export", "readonly", ":",
+}
+BUILTINS = {
+    "[", "test", "echo", "printf", "read", "cd", "true", "false", "umask", "wait",
+    "exec", "pwd", "getopts", "ulimit", "command", "type", "hash", "alias", "unalias",
+    "let", "source", ".",
+}
+WRAPPERS = {"exec", "command", "eval", "time", "nohup", "env"}
+
+
+def _quoted_end(text, i):
+    n, depth, j = len(text), 0, i + 1
+    while j < n:
+        if text[j] == "\\":
+            j += 2
+            continue
+        if text.startswith("$(", j):
+            depth += 1
+            j += 2
+            continue
+        if text[j] == ")" and depth:
+            depth -= 1
+            j += 1
+            continue
+        if text[j] == '"' and depth == 0:
+            return j + 1
+        j += 1
+    return n
+
+
+def _sub_end(text, i):
+    n, depth, j, q = len(text), 1, i + 2, ""
+    while j < n and depth:
+        ch = text[j]
+        if q:
+            if ch == "\\":
+                j += 2
+                continue
+            if ch == q:
+                q = ""
+        elif ch in "'\"":
+            q = ch
+        elif ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+        j += 1
+    return j
+
+
+def _walk_shell(text, out, seen, funcs):
+    """Unquoted shell text goes to `out`; every construct that still runs - a $()
+    body or the inside of a double-quoted string - is descended into."""
+    i, n = 0, len(text)
+    while i < n:
+        c = text[i]
+        if c == "\\":
+            i += 2
+            continue
+        if text.startswith("$(", i):
+            j = _sub_end(text, i)
+            inner = text[i + 2:j - 1]
+            if not inner.lstrip().startswith("("):        # $(( )) is arithmetic
+                _commands_in(inner, seen, funcs)
+            i = j
+            continue
+        if c == "'":
+            j = text.find("'", i + 1)
+            i = n if j < 0 else j + 1
+            continue
+        if c == '"':
+            j = _quoted_end(text, i)
+            _walk_shell(text[i + 1:j - 1], [], seen, funcs)
+            i = j
+            continue
+        out.append(c)
+        i += 1
+    return out
+
+
+def _commands_in(text, seen, funcs):
+    flat = "".join(_walk_shell(text, [], seen, funcs))
+    for op in ("&&", "||", "`", ";", "|", "(", ")", "\n"):
+        flat = flat.replace(op, "\n")
+    for frag in flat.split("\n"):
+        words = frag.split()
+        idx = 0
+        while idx < len(words):
+            w = words[idx]
+            if (w in KEYWORDS or w == "!" or w.startswith("-")
+                    or w[:1] in "<>$#" or re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", w)):
+                idx += 1
+                continue
+            break
+        if idx >= len(words):
+            continue
+        w = words[idx]
+        if not re.match(r"^[A-Za-z_][A-Za-z0-9_.-]*$", w):
+            continue
+        if w in WRAPPERS:
+            idx += 1
+            while idx < len(words) and (words[idx].startswith("-") or words[idx].startswith("$")):
+                idx += 1
+            if idx < len(words) and re.match(r"^[A-Za-z_][A-Za-z0-9_.-]*$", words[idx]):
+                seen.add(words[idx])
+            continue
+        if w in BUILTINS or w in funcs:
+            continue
+        seen.add(w)
+    return seen
+
+
+def shell_command_words(script):
+    """The external command words the shell part of a script invokes.
+
+    The quoted awk heredoc is dropped (its lines are awk, not shell) and comments
+    are dropped. Command substitutions and double-quoted strings are descended
+    into, because the shell runs what is inside them; single-quoted text is not.
+    Comparing the result with the applet list of the pinned image catches the
+    failure mode a hand-written "no jq/sed/base64" allow-list cannot: a new tool
+    that the image does not have.
+    """
+    body, skip = [], False
+    for line in script.split("\n"):
+        if skip:
+            if line.strip() == "CT_GATE_AWK":
+                skip = False
+            continue
+        body.append(line)
+        if "<<'CT_GATE_AWK'" in line:
+            skip = True
+    body = "\n".join(l for l in body if l.strip() and not l.strip().startswith("#"))
+    funcs = set(re.findall(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*\(\)\s*\{", body, re.M))
+    return _commands_in(body, set(), funcs)
+
+
+def applet_inventory(path):
+    """(image reference from the header, set of words) of pinned-image-applets.txt."""
+    image, words = "", set()
+    for line in open(path):
+        s = line.strip()
+        if s.startswith("#"):
+            m = re.search(r"(docker\.io/[^\s@]+@sha256:[0-9a-f]{64})", s)
+            if m and not image:
+                image = m.group(1)
+            continue
+        if s:
+            words.add(s)
+    return image, words
 
 results = []
 
@@ -123,6 +281,10 @@ def main():
 
     a.baseline = os.path.abspath(a.baseline)
     a.patch_dir = os.path.abspath(a.patch_dir)
+    # the rollback guard's reference set lives in preflight_prestate; the render
+    # must produce exactly it, so import the same module the guard uses
+    sys.path.insert(0, a.patch_dir)
+    import preflight_prestate
     a.chart = os.path.abspath(a.chart)
     a.out_dir = os.path.abspath(a.out_dir)
     gate_path = os.path.join(a.patch_dir, "ctlog-get-roots-gate.sh")
@@ -170,19 +332,42 @@ def main():
               env.get("CT_ROOTS_URL", "").endswith(CT_ROOTS_PATH))
         images = {i["image"] for i in inits}
         check("all init containers use one digest-pinned image", len(images) == 1 and "@sha256:" in images.pop(), str(images))
+        gate_image = inits[0]["image"]
         check("gate has no continueOnError escape hatch", not gate.get("continueOnError"))
         check("gate fails closed: no shell fallback, script exits non-zero on failure",
               "exit 1" in script and "exit 0" in script)
         check("gate checks the HTTP status explicitly",
               "%{http_code}" in script and '= "200"' in script)
-        check("gate validates the body content", '"certificates"' in script and "MII" in script)
-        # Only INVOCATIONS count: a diagnostic that says "not base64" is fine.
-        code_only = "\n".join(l for l in script.split("\n") if l.strip() and not l.strip().startswith("#"))
-        applets = r"(sed|grep|awk|jq|base64|od|openssl|python3?)"
-        invocations = [r"\|\s*" + applets, r"\$\(" + applets, r"`" + applets, r"^\s*" + applets + r"\s"]
-        found = [p_ for p_ in invocations if re.search(p_, code_only, re.M)]
-        check("gate needs no applet beyond sh/curl",
-              not found, f"invocation patterns matched: {found}" if found else "sh + curl + cat only")
+        # ---- structural parsing, not substring matching (#329 remark 1)
+        check("gate parses the JSON body structurally (tokenizer + grammar, no substring search)",
+              "CT_GATE_AWK" in script and "parse_object" in script and "parse_array" in script
+              and "parse_string" in script and "trailing data after the JSON object" in script)
+        # code only: the header comment is allowed to name what was removed
+        gate_code = "\n".join(l for l in script.split("\n")
+                               if l.strip() and not l.strip().startswith("#"))
+        check("gate no longer accepts a payload on an `MII` prefix or a bare length floor",
+              "MII" not in gate_code and "MII" in script)
+        check("gate requires a single top-level \"certificates\" array and refuses duplicates",
+              'duplicate top-level' in script and 'is not an array' in script)
+        check("gate decodes base64 instead of checking the alphabet only",
+              "base64 -d" in script)
+        check("gate compares the DER length header with the decoded size",
+              "od -An -tu1" in script and '[ "$want" -eq "$size" ]' in script)
+        check("gate refuses BER indefinite length and non-minimal DER length",
+              "indefinite-length" in script and "non-minimal DER length" in script)
+        check("gate requires the first inner element to be a SEQUENCE (TBSCertificate)",
+              "not an X.509 Certificate" in script)
+        # ---- every command the gate invokes must exist in the pinned image
+        inv_image, inv_words = applet_inventory(os.path.join(a.patch_dir, APPLET_FILE))
+        gate_words = shell_command_words(script)
+        check(f"{APPLET_FILE}: the applet inventory belongs to the image the chart pins",
+              inv_image == gate_image, f"{inv_image} vs {gate_image}")
+        check("gate invokes exactly the pinned command set (no silent new dependency)",
+              gate_words == EXPECTED_GATE_COMMANDS,
+              f"used={sorted(gate_words)} expected={sorted(EXPECTED_GATE_COMMANDS)}")
+        check("every command the gate invokes exists in the pinned image",
+              gate_words <= inv_words,
+              f"missing from the image: {sorted(gate_words - inv_words) or 'none'}")
         check("gate never reads a Secret / never mounts one",
               not gate.get("volumeMounts") and "secret" not in json.dumps(gate).lower())
 
@@ -226,6 +411,18 @@ def main():
             + dump_yaml_stream(ct))
         check("CT objects file holds exactly the 12 rendered documents",
               len(docs(open(ct_path).read())) == 12)
+        # ---- the rollback guard's reference set must BE the render (#329 remark 2)
+        identity = {(d["apiVersion"], d["kind"], d["metadata"].get("namespace"), d["metadata"]["name"])
+                    for d in ct}
+        check("every CT object in the render carries an explicit namespace",
+              all(t[2] for t in identity), str(sorted({str(t[2]) for t in identity})))
+        check("the guard's admitted identity set == the render's (apiVersion, kind, namespace, name)",
+              identity == set(preflight_prestate.CT_ADMITTED),
+              f"render-only={sorted(identity - set(preflight_prestate.CT_ADMITTED))} "
+              f"guard-only={sorted(set(preflight_prestate.CT_ADMITTED) - identity)}")
+        _parsed_docs, parsed, guard_problems = preflight_prestate.ct_identity(ct_path)
+        check("the guard's own parser accepts the delete list and returns that identity set",
+              not guard_problems and parsed == identity, str(guard_problems[:2]))
 
         # ---- provenance of every artifact
         prov = {

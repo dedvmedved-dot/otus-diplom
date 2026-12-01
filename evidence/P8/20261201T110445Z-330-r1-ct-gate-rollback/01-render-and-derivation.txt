@@ -1,0 +1,71 @@
+# transcript: 01 - render + derivation of the limited Fulcio/CT package (#330)
+# utc       : 2026-12-01T11:08:05Z
+# repo      : https://git.aiopslab.online/aiopslab/otus-diplom.git engineer/327-ct-initgate-rollback @ 43b77afd4fc9bf65c260ee9f948617da1cda4244
+# host      : Linux 6.8.0-142-generic / Python 3.12.3 (main, Aug 31 2026, 10:18:26) [GCC 13.3.0]
+# offline   : no cluster call, no apply/patch/delete, no Secret read, no issue/sign/publish
+
+$ python3 manifests/sigstore/ct-enable/build_limited_package.py --baseline manifests/sigstore/ct-enable/values-baseline.yaml --patch-dir manifests/sigstore/ct-enable --chart /tmp/chart324/scaffold --out-dir /root/otus-330/evidence/P8/20261201T110445Z-330-r1-ct-gate-rollback
+PASS  gate script present in the kit  [/root/otus-330/manifests/sigstore/ct-enable/ctlog-get-roots-gate.sh]
+PASS  chart is the pinned 0.6.125
+PASS  320a embeds the gate script byte-for-byte  [gate 15076 bytes, patch copy 15076 bytes]
+PASS  chart wait container still first (it cannot be dropped by values)  [['check-ctlog-health', 'verify-ctlog-get-roots']]
+PASS  strict gate rendered exactly once  [['check-ctlog-health', 'verify-ctlog-get-roots']]
+PASS  rendered gate script == ctlog-get-roots-gate.sh  [15076 vs 15076 bytes]
+PASS  gate script is the LAST init container (runs after the wait)  [['check-ctlog-health', 'verify-ctlog-get-roots']]
+PASS  gate probes the same URL Fulcio will use  [http://ctlog.sigstore.svc/sigstorescaffolding/ct/v1/get-roots]
+PASS  gate probes get-roots, not add-chain (a read, not a log write)
+PASS  all init containers use one digest-pinned image  [set()]
+PASS  gate has no continueOnError escape hatch
+PASS  gate fails closed: no shell fallback, script exits non-zero on failure
+PASS  gate checks the HTTP status explicitly
+PASS  gate parses the JSON body structurally (tokenizer + grammar, no substring search)
+PASS  gate no longer accepts a payload on an `MII` prefix or a bare length floor
+PASS  gate requires a single top-level "certificates" array and refuses duplicates
+PASS  gate decodes base64 instead of checking the alphabet only
+PASS  gate compares the DER length header with the decoded size
+PASS  gate refuses BER indefinite length and non-minimal DER length
+PASS  gate requires the first inner element to be a SEQUENCE (TBSCertificate)
+PASS  pinned-image-applets.txt: the applet inventory belongs to the image the chart pins  [docker.io/curlimages/curl@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40 vs docker.io/curlimages/curl@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40]
+PASS  gate invokes exactly the pinned command set (no silent new dependency)  [used=['awk', 'base64', 'cat', 'curl', 'head', 'od', 'rm', 'sed', 'tr', 'wc'] expected=['awk', 'base64', 'cat', 'curl', 'head', 'od', 'rm', 'sed', 'tr', 'wc']]
+PASS  every command the gate invokes exists in the pinned image  [missing from the image: none]
+PASS  gate never reads a Secret / never mounts one
+PASS  Fulcio --ct-log-url is non-empty and equals the probed prefix  [['--ct-log-url=http://ctlog.sigstore.svc/sigstorescaffolding']]
+PASS  limited patch carries args AND initContainers from the same render
+PASS  exactly one ConfigMap/fulcio-config rendered
+PASS  rendered config.json == committed fulcio-config.forgejo-subject.json (semantically)  [rendered 434 bytes, committed 435 bytes]
+PASS  12 CT objects selected  [12]
+PASS  no Secret in the CT object set
+PASS  rekor createtree excluded from the CT set
+PASS  CT objects file holds exactly the 12 rendered documents
+PASS  every CT object in the render carries an explicit namespace  [['sigstore']]
+PASS  the guard's admitted identity set == the render's (apiVersion, kind, namespace, name)  [render-only=[] guard-only=[]]
+PASS  the guard's own parser accepts the delete list and returns that identity set  [[]]
+{
+  "limited-fulcio-patch.json": {
+    "bytes": 17380,
+    "sha256": "8b8e7cb71a4f9872c849082a4de056b01a9c808e3a07cafaee9098316f1b4df3"
+  },
+  "limited-fulcio-config-merge.json": {
+    "bytes": 515,
+    "sha256": "e386bc64c002134b050c576d5221f5d56e650c0e7621396ff3fa600f7becf908"
+  },
+  "limited-ct-objects.yaml": {
+    "bytes": 9577,
+    "sha256": "92066b4bc66645584ccda02441748cbb13d237f6acb1f25a4752eb8de53d870c"
+  }
+}
+
+RESULT=PASS checks=35 failed=0
+
+chart tree: sigstore/scaffold 0.6.125, tree-sha256 032783af9ea0cd88997149a3281d7344a2bfda549d895e9211a3d2d2c0d3e2a0
+
+=== second pass: regenerate into a temp dir and compare with the committed artifacts ===
+$ ... --out-dir /tmp/regen330 --check-dir /root/otus-330/evidence/P8/20261201T110445Z-330-r1-ct-gate-rollback
+  }
+}
+PASS  committed limited-fulcio-patch.json is exactly what this render produces  [8b8e7cb71a4f9872… ]
+PASS  committed limited-fulcio-config-merge.json is exactly what this render produces  [e386bc64c002134b… ]
+PASS  committed limited-ct-objects.yaml is exactly what this render produces  [92066b4bc6664558… ]
+PASS  committed provenance matches the regenerated provenance
+
+RESULT=PASS checks=39 failed=0

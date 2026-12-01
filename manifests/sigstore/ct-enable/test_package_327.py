@@ -1,17 +1,33 @@
 #!/usr/bin/env python3
-"""P8C #327 - offline tests for the two things the verdict rejected:
+"""P8C #327 / #330 - offline tests for the two things the #329 review rejected,
+plus the regressions they could cause.
 
-  A. the init gate   - negative controls 404 / 503 / wrong body / network failure
-                       must fail the gate, a valid get-roots answer must pass it;
-  B. the rollback    - the executable rollback, driven against the offline kubectl
-                       double, must restore the saved pre-state, must refuse on
-                       drift, and must never delete the log key or the tree.
+  A. the init gate (#329 remark 1)
+     The gate used to look for substrings, check the base64 alphabet, require an
+     "MII" prefix and a minimum length. That is not a parse: an inner key named
+     "x_certificates", a DER length header that does not match the payload, or
+     trailing bytes after a real certificate all passed. The matrix below feeds
+     one negative control per boundary of the new contract - HTTP status, JSON
+     grammar, key placement, key duplication, array-ness, element type, base64
+     grammar and padding, DER tag, DER length form (short / long / indefinite /
+     non-minimal / over-long), declared length short and long of the actual
+     payload, the length floor, and the inner SEQUENCE - and one positive per
+     accepted shape. It runs the bytes that would be applied (the script is taken
+     from the rendered init container) under three shells: the shell of the
+     PINNED image itself (chroot into the extracted image rootfs), the host
+     busybox, and dash for POSIX strictness.
 
-Both are proved on the bytes that would actually be applied: the gate script is
-taken from the rendered init container (limited-fulcio-patch.json), not from a
-repo copy, and the rollback is driven by the committed package artifacts.
+  B. the rollback delete list (#329 remark 2)
+     The guard checked kind+name and a document count while `kubectl delete -f`
+     took namespace and apiVersion from the document. The guard is now an exact
+     set comparison of 12 unique (apiVersion, kind, namespace, name) tuples, and
+     the delete issues those coordinates explicitly. The controls below prove a
+     refusal for: a duplicated document, a foreign namespace, a missing
+     namespace, a wrong apiVersion, a missing document, an extra document, a
+     renamed object and a smuggled Secret - each with zero kubectl invocations,
+     because the guard runs before the first read.
 
-No cluster, no Secret, no certificate issuance, no signature.
+No cluster, no Secret content, no certificate issuance, no signature.
 """
 import argparse
 import base64
@@ -41,17 +57,94 @@ def sha256_file(p):
     return hashlib.sha256(open(p, "rb").read()).hexdigest()
 
 
-def shell_candidates():
-    """busybox sh is the userspace of the pinned curl image; dash is the strictest
-    POSIX shell available here. Both must behave identically."""
-    out = []
-    for cand in (["busybox", "sh"], ["dash"], ["sh"]):
-        try:
-            if subprocess.run(cand + ["-c", "exit 0"], capture_output=True).returncode == 0:
-                out.append(cand)
-        except FileNotFoundError:
-            continue
-    return out
+# --------------------------------------------------------------------------- A. gate
+def der_seq(content, declared=None):
+    """DER SEQUENCE with a definite, minimal-length header."""
+    n = len(content) if declared is None else declared
+    if n < 128:
+        return b"\x30" + bytes([n]) + content
+    if n < 256:
+        return b"\x30\x81" + bytes([n]) + content
+    return b"\x30\x82" + n.to_bytes(2, "big") + content
+
+
+def synth_cert(content_bytes):
+    """A payload shaped like a Certificate: SEQUENCE { SEQUENCE ... }."""
+    return der_seq(b"\x30" + b"\x00" * (content_bytes - 1))
+
+
+def gate_routes(anchors_cm):
+    """route -> (http status, body, expected: 'ok' or the boundary being refused)."""
+    pem = anchors_cm["data"]["v1.fulcio-root.pem"]
+    der = subprocess.run(["openssl", "x509", "-outform", "DER"], input=pem.encode(),
+                         capture_output=True, check=True).stdout
+    assert der[:2] == b"\x30\x82", "the fixture must be a DER SEQUENCE"
+    b64 = base64.b64encode(der).decode()
+    second = base64.b64encode(synth_cert(420)).decode()
+    good = json.dumps({"certificates": [b64]}).encode()
+
+    def body(certs):
+        return json.dumps({"certificates": certs}).encode()
+
+    r = {
+        "/ok": (200, good, "ok"),
+        "/ok-newline": (200, good + b"\n", "ok"),
+        "/ok-two-certs-pretty": (200, json.dumps({"certificates": [b64, second]}, indent=4).encode(), "ok"),
+        "/ok-floor-300": (200, body([base64.b64encode(synth_cert(300)).decode()]), "ok"),
+
+        "/status-404": (404, b'{"error":"not found"}', "HTTP 404 is not 200"),
+        "/status-503": (503, b'{"error":"unavailable"}', "HTTP 503 is not 200"),
+        "/status-503-valid-body": (503, good, "status wins over a valid body"),
+        "/status-redirect": (302, b"", "a redirect is not 200"),
+        "/body-empty": (200, b"", "empty body"),
+        "/body-html": (200, b"<html><body>503 Service Unavailable</body></html>", "HTML is not JSON"),
+        "/json-root-array": (200, b'[{"certificates":["x"]}]', "root is not an object"),
+        "/json-root-null": (200, b"null", "root is not an object"),
+        "/json-trailing-data": (200, good + b" x", "trailing data after the document"),
+        "/json-truncated": (200, good[:-4], "unterminated document"),
+        "/json-no-key": (200, b'{"foo":1}', "no top-level certificates"),
+        "/json-inner-key": (200, json.dumps({"x_certificates": [b64], "other": 1}).encode(),
+                            "the key is only a substring of another key"),
+        "/json-nested-key": (200, json.dumps({"a": {"certificates": [b64]}}).encode(),
+                             "certificates is not top-level"),
+        "/json-dup-key": (200, ('{"certificates":' + json.dumps([b64]) + ',"certificates":'
+                                + json.dumps([b64]) + "}").encode(), "duplicate top-level key"),
+        "/json-not-array": (200, body_nonnative(b64), "certificates is not an array"),
+        "/json-array-empty": (200, b'{"certificates":[]}', "empty array"),
+        "/json-element-object": (200, body([{"b64": b64}]), "element is not a string"),
+        "/json-element-number": (200, b'{"certificates":[123]}', "element is not a string"),
+        "/json-element-empty": (200, body([""]), "empty string element"),
+        "/json-escape": (200, b'{"certificates":["AAA\\/AAA="]}', "string escape is rejected"),
+
+        "/b64-alphabet": (200, body(["not-base64!!"]), "character outside the alphabet"),
+        "/b64-len-not-multiple": (200, body(["AAAA="]), "length is not a multiple of 4"),
+        "/b64-padding-middle": (200, body(["AA=A"]), "padding is not at the end"),
+        "/b64-padding-3": (200, body(["A==="]), "more than two padding chars"),
+        "/b64-der-missing": (200, body([base64.b64encode(b"not-a-certificate").decode()]),
+                             "payload is not a DER SEQUENCE"),
+
+        "/der-truncated": (200, body([base64.b64encode(der[:-60]).decode()]),
+                           "declared length is longer than the payload"),
+        "/der-trailing": (200, body([base64.b64encode(der + b"\xde\xad" * 8).decode()]),
+                          "declared length is shorter than the payload"),
+        "/der-indefinite": (200, body([base64.b64encode(b"\x30\x80" + b"\x00" * 500 + b"\x00\x00").decode()]),
+                            "BER indefinite length"),
+        "/der-non-minimal": (200, body([base64.b64encode(b"\x30\x83\x00\x01\x90" + b"\x00" * 400).decode()]),
+                             "non-minimal length (leading zero)"),
+        "/der-long-header": (200, body([base64.b64encode(b"\x30\x85\x00\x00\x01\x90\x00" + b"\x00" * 400).decode()]),
+                             "length header longer than 4 bytes"),
+        "/der-inner-not-seq": (200, body([base64.b64encode(der_seq(b"\x04\x40" + b"\x00" * 400)).decode()]),
+                               "first inner element is not a SEQUENCE"),
+        "/der-floor-299": (200, body([base64.b64encode(synth_cert(299)).decode()]),
+                           "content length below the floor"),
+        "/der-two-certs-second-bad": (200, body([b64, "bm90LWEtY2VydA=="]),
+                                      "a later element is not a DER certificate"),
+    }
+    return r
+
+
+def body_nonnative(b64):
+    return json.dumps({"certificates": b64}).encode()
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -59,69 +152,92 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):  # noqa: N802 - http.server API
         path = self.path.split("?")[0]
-        code, body = self.routes.get(path, (500, b"no route"))
+        if path == "/status-redirect":
+            self.send_response(302)
+            self.send_header("Location", "/ok")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        code, payload, _why = self.routes.get(path, (500, b"no route", "unknown route"))
         self.send_response(code)
         self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Content-Length", str(len(payload)))
         self.end_headers()
-        self.wfile.write(body)
+        self.wfile.write(payload)
 
-    def log_message(self, *a):  # keep the transcript clean
+    def log_message(self, *a):
         pass
 
 
-def gate_tests(gate_script, anchors_cm, work):
-    print("\n== A. init gate: negative controls and a valid answer ==")
-    pem = anchors_cm["data"]["v1.fulcio-root.pem"]
-    der = subprocess.run(["openssl", "x509", "-outform", "DER"], input=pem.encode(),
-                         capture_output=True, check=True).stdout
-    good = json.dumps({"certificates": [base64.b64encode(der).decode()]}).encode()
-    assert good and der[:2] == b"\x30\x82", "the fixture must be a DER SEQUENCE"
-    Handler.routes = {
-        "/ct/v1/get-roots": (200, good),
-        "/wrong-body-empty-roots/ct/v1/get-roots": (200, b'{"certificates":[]}'),
-        "/wrong-body-html/ct/v1/get-roots": (200, b"<html><body>503 Service Unavailable</body></html>"),
-        "/wrong-body-not-base64/ct/v1/get-roots": (200, b'{"certificates":["not-base64!!"]}'),
-        "/wrong-body-not-der/ct/v1/get-roots": (200, b'{"certificates":["bm90LWEtY2VydA=="]}'),
-        "/wrong-body-truncated/ct/v1/get-roots": (200, b'{"certificates":["MIIB"]}'),
-        "/not-found/ct/v1/get-roots": (404, b'{"error":"not found"}'),
-        "/unavailable/ct/v1/get-roots": (503, b'{"error":"unavailable"}'),
-        "/unavailable-with-body/ct/v1/get-roots": (503, good),
-    }
-    srv = socketserver.TCPServer(("127.0.0.1", 0), Handler)
-    port = srv.server_address[1]
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
+class Server(socketserver.ThreadingTCPServer):
+    allow_reuse_address = True
+    daemon_threads = True
 
+
+def gate_shells(work, gate_script, pinned_rootfs):
+    """(label, argv prefix) for every userspace the gate must behave identically in."""
     script = os.path.join(work, "gate-under-test.sh")
     open(script, "w").write(gate_script)
+    os.chmod(script, 0o755)
+    out = []
+    if pinned_rootfs:
+        dst = os.path.join(pinned_rootfs, "tmp", "gate-under-test.sh")
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        open(dst, "w").write(gate_script)
+        os.chmod(dst, 0o755)
+        out.append(("pinned-image", ["chroot", pinned_rootfs, "/bin/sh", "/tmp/gate-under-test.sh"]))
+    for cand in (["busybox", "sh"], ["dash"]):
+        try:
+            if subprocess.run(cand + ["-c", "exit 0"], capture_output=True).returncode == 0:
+                out.append((" ".join(cand), cand + [script]))
+        except FileNotFoundError:
+            continue
+    return out
 
-    cases = [
-        ("valid get-roots -> PASS", "/ct/v1/get-roots", 0),
-        ("HTTP 404 -> FAIL", "/not-found/ct/v1/get-roots", 1),
-        ("HTTP 503 -> FAIL", "/unavailable/ct/v1/get-roots", 1),
-        ("HTTP 503 with a 'valid' body -> FAIL (status wins)", "/unavailable-with-body/ct/v1/get-roots", 1),
-        ("200 with an HTML error page -> FAIL", "/wrong-body-html/ct/v1/get-roots", 1),
-        ("200 with an empty certificates array -> FAIL", "/wrong-body-empty-roots/ct/v1/get-roots", 1),
-        ("200 with a non-base64 certificate -> FAIL", "/wrong-body-not-base64/ct/v1/get-roots", 1),
-        ("200 with base64 that is not a DER cert -> FAIL", "/wrong-body-not-der/ct/v1/get-roots", 1),
-        ("200 with a truncated certificate -> FAIL", "/wrong-body-truncated/ct/v1/get-roots", 1),
-    ]
+
+def gate_tests(gate_script, anchors_cm, work, pinned_rootfs=None):
+    print("\n== A. init gate: one negative control per contract boundary + positives ==")
+    routes = gate_routes(anchors_cm)
+    Handler.routes = routes
+    srv = Server(("127.0.0.1", 0), Handler)
+    port = srv.server_address[1]
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    shells = gate_shells(work, gate_script, pinned_rootfs)
+    if pinned_rootfs:
+        check("gate is exercised inside the pinned image rootfs (not only on the host)",
+              any(s[0] == "pinned-image" for s in shells), pinned_rootfs)
+    else:
+        check("gate is exercised inside the pinned image rootfs (not only on the host)", False,
+              "no --pinned-rootfs given: the in-image run is mandatory for this package")
     try:
-        for shell in shell_candidates():
-            label = " ".join(shell)
-            for name, path, want in cases:
-                env = dict(os.environ, CT_ROOTS_URL=f"http://127.0.0.1:{port}{path}", CT_GATE_TIMEOUT="5")
-                r = subprocess.run(shell + [script], env=env, capture_output=True, text=True)
-                ok = (r.returncode == 0) if want == 0 else (r.returncode != 0)
-                check(f"[{label}] {name}", ok, f"rc={r.returncode} {(r.stderr or r.stdout).strip()[:80]}")
-            # transport failure: nothing is listening on this port
-            env = dict(os.environ, CT_ROOTS_URL="http://127.0.0.1:1/ct/v1/get-roots", CT_GATE_TIMEOUT="3")
-            r = subprocess.run(shell + [script], env=env, capture_output=True, text=True)
-            check(f"[{label}] network failure (connection refused) -> FAIL", r.returncode != 0,
-                  f"rc={r.returncode} {r.stderr.strip()[:80]}")
+        for label, cmd in shells:
+            for route in sorted(routes):
+                code, _payload, _why = routes[route]
+                want_ok = route.startswith("/ok")
+                env = dict(os.environ, CT_ROOTS_URL=f"http://127.0.0.1:{port}{route}",
+                           CT_GATE_TIMEOUT="5")
+                r = subprocess.run(cmd, env=env, capture_output=True, text=True)
+                out = (r.stderr or "") + (r.stdout or "")
+                if want_ok:
+                    ok = r.returncode == 0 and "CT-GATE: OK" in r.stdout
+                else:
+                    # the gate's own refusal: rc 1 and its own diagnostic - not a
+                    # missing applet (127), a syntax error (2) or a killed process
+                    ok = r.returncode == 1 and "CT-GATE:" in out
+                first = (out.strip().splitlines() or [""])[0][:100]
+                check(f"[{label}] {route:28s} -> {'ACCEPT' if want_ok else 'REFUSE'}",
+                      ok, f"rc={r.returncode} {first}")
+            env = dict(os.environ, CT_ROOTS_URL="http://127.0.0.1:1/ct/v1/get-roots",
+                       CT_GATE_TIMEOUT="3")
+            r = subprocess.run(cmd, env=env, capture_output=True, text=True)
+            check(f"[{label}] connection refused -> REFUSE (transport error)",
+                  r.returncode == 1 and "transport error" in (r.stderr + r.stdout),
+                  f"rc={r.returncode}")
             env = dict(os.environ, CT_ROOTS_URL="", CT_GATE_TIMEOUT="3")
-            r = subprocess.run(shell + [script], env=env, capture_output=True, text=True)
-            check(f"[{label}] empty CT_ROOTS_URL -> FAIL", r.returncode != 0, f"rc={r.returncode}")
+            r = subprocess.run(cmd, env=env, capture_output=True, text=True)
+            check(f"[{label}] empty CT_ROOTS_URL -> REFUSE",
+                  r.returncode == 1 and "CT_ROOTS_URL is empty" in (r.stderr + r.stdout),
+                  f"rc={r.returncode}")
     finally:
         srv.shutdown()
 
@@ -162,7 +278,7 @@ def forward_apply(store_path, package_dir):
     for d in yaml.safe_load_all(open(os.path.join(package_dir, "limited-ct-objects.yaml"))):
         if not d:
             continue
-        k = f"{d['kind'].lower()}/{d['metadata'].get('namespace', 'sigstore')}/{d['metadata']['name']}"
+        k = f"{d['kind'].lower()}/{d['metadata']['namespace']}/{d['metadata']['name']}"
         store["objects"][k] = d
     # the createctconfig Job creates the log key and the Trillian tree inside the cluster
     for s in ("ctlog-secret", "ctlog-public-key"):
@@ -180,7 +296,89 @@ def run_py(script, args, env_extra=None):
     return r
 
 
-def rollback_tests(package_dir, pre_dir, kit, work):
+def mutate_package(package_dir, work, name, mutate):
+    """Copy the package, rewrite its delete list, return the new package dir."""
+    dst = os.path.join(work, "pkg-" + name)
+    shutil.copytree(package_dir, dst)
+    path = os.path.join(dst, "limited-ct-objects.yaml")
+    docs = [d for d in yaml.safe_load_all(open(path)) if d]
+    docs = mutate(docs)
+    open(path, "w").write(yaml.safe_dump_all(docs, sort_keys=False))
+    return dst
+
+
+def guard_tests(package_dir, pre_dir, kit, work, store_fwd):
+    """#329 remark 2: the guard must be an exact identity-set comparison."""
+    print("\n== B0. delete-list guard: exact (apiVersion, kind, namespace, name) set ==")
+    rollback = os.path.join(kit, "rollback_fulcio_ct.py")
+    fake = os.path.join(kit, "fake_kubectl.py")
+    kb = f"{sys.executable} {fake}"
+
+    def first(docs, kind, name):
+        return [d for d in docs if d["kind"] == kind and d["metadata"]["name"] == name][0]
+
+    cases = [
+        ("duplicate-document", lambda d: d + [d[0]], "duplicate identity"),
+        ("foreign-namespace", lambda d: _set(first(d, "Service", "ctlog")["metadata"], namespace="default") and d,
+         "is admitted only as"),
+        ("missing-namespace", lambda d: first(d, "ConfigMap", "ctlog-config")["metadata"].pop("namespace") and d,
+         "metadata.namespace is missing"),
+        ("wrong-apiVersion", lambda d: _set(first(d, "Deployment", "ctlog"), apiVersion="apps/v1beta1") and d,
+         "is admitted only as"),
+        ("renamed-object", lambda d: _set(first(d, "ServiceAccount", "ctlog")["metadata"], name="ctlog-renamed") and d,
+         "not in the admitted 12-object set"),
+        ("missing-document", lambda d: d[:-1], "missing from the delete list"),
+        ("extra-document", lambda d: d + [{"apiVersion": "v1", "kind": "ConfigMap",
+                                           "metadata": {"name": "extra", "namespace": "sigstore"}}],
+         "not in the admitted 12-object set"),
+        ("secret-smuggled", lambda d: d[:-1] + [{"apiVersion": "v1", "kind": "Secret",
+                                                 "metadata": {"name": "ctlog-secret", "namespace": "sigstore"}}],
+         "a Secret is never deleted"),
+    ]
+    for name, mutate, want in cases:
+        pkg = mutate_package(package_dir, work, name, mutate)
+        log = os.path.join(work, f"calls-{name}.log")
+        r = run_py(rollback, ["--pre-dir", pre_dir, "--package-dir", pkg, "--kubectl", kb, "--apply"],
+                   {"FAKE_CLUSTER": store_fwd, "FAKE_CALL_LOG": log})
+        calls = open(log).read().strip().splitlines() if os.path.exists(log) else []
+        fails = [l for l in r.stdout.splitlines() if l.startswith("GUARD FAIL")]
+        check(f"guard refuses [{name}] (rc 2)", r.returncode == 2, f"rc={r.returncode}")
+        check(f"guard refusal [{name}] names the problem",
+              any(want in l for l in fails) and "ROLLBACK=REFUSED" in r.stdout,
+              next((l for l in fails if want in l), fails[0] if fails else "")[:100])
+        check(f"guard refusal [{name}] issues no kubectl call at all", calls == [], str(calls[:2]))
+
+    # the admitted file passes and the delete uses explicit coordinates
+    log = os.path.join(work, "calls-admitted.log")
+    r = run_py(rollback, ["--pre-dir", pre_dir, "--package-dir", package_dir, "--kubectl", kb, "--apply"],
+               {"FAKE_CLUSTER": store_fwd, "FAKE_CALL_LOG": log})
+    calls = open(log).read().splitlines() if os.path.exists(log) else []
+    deletes = [c for c in calls if c.startswith("delete ")]
+    check("guard accepts the admitted identity set (12 unique tuples)", "GUARD OK: exactly 12 unique" in r.stdout,
+          next((l for l in r.stdout.splitlines() if "GUARD OK" in l), "")[:90])
+    check("every delete names its own namespace explicitly (-n sigstore)",
+          len(deletes) == 12 and all(" -n sigstore " in c + " " for c in deletes), f"{len(deletes)} delete calls")
+    check("no delete is driven by the object file (no `delete -f`)",
+          not [c for c in deletes if " -f " in c + " "], str([c for c in deletes if " -f " in c][:1]))
+    check("delete order: workload before RBAC before identities",
+          [c.split()[1].split("/")[0] for c in deletes][:2] == ["Job", "Job"]
+          and [c.split()[1].split("/")[0] for c in deletes][-1] == "ServiceAccount",
+          " -> ".join(c.split()[1] for c in deletes)[:120])
+    st = json.load(open(store_fwd))
+    check("exactly 12 objects were deleted, all in sigstore, none twice",
+          len(st.get("deleted", [])) == 12
+          and all(d["namespace"] == "sigstore" for d in st["deleted"])
+          and len({(d["kind"], d["name"]) for d in st["deleted"]}) == 12,
+          str(len(st.get("deleted", []))))
+    return r
+
+
+def _set(obj, **kw):
+    obj.update(kw)
+    return True
+
+
+def rollback_tests(package_dir, pre_dir, kit, work, pinned_rootfs=None):
     print("\n== B. rollback: precondition on drift, restore, key/tree preserved ==")
     preflight = os.path.join(kit, "preflight_prestate.py")
     rollback = os.path.join(kit, "rollback_fulcio_ct.py")
@@ -204,6 +402,12 @@ def rollback_tests(package_dir, pre_dir, kit, work):
     check("rollback --dry-run performs no mutation (store byte-identical)", r.returncode == 0 and sha256_file(store) == before,
           f"rc={r.returncode}")
 
+    # ---- the guard controls run against a copy of the forward state, so the
+    #      "accepted" run below is a real full rollback of an untouched contour
+    store_guard = os.path.join(work, "cluster-guard.json")
+    shutil.copyfile(store, store_guard)
+    guard_tests(package_dir, pre_dir, kit, work, store_guard)
+
     r = run_py(rollback, base + ["--apply"], env)
     check("rollback --apply completes (rc 0)", r.returncode == 0, (r.stdout.strip().splitlines() or [""])[-1])
     out = r.stdout
@@ -224,7 +428,7 @@ def rollback_tests(package_dir, pre_dir, kit, work):
     saved_cfg = json.load(open(os.path.join(pre_dir, "fulcio-config-cm.json")))
     check("fulcio-config restored byte-for-byte from the saved object",
           st["objects"]["configmap/sigstore/fulcio-config"]["data"] == saved_cfg["data"])
-    expected_ct = [f"{d['kind'].lower()}/{d['metadata'].get('namespace', 'sigstore')}/{d['metadata']['name']}"
+    expected_ct = [f"{d['kind'].lower()}/{d['metadata']['namespace']}/{d['metadata']['name']}"
                    for d in yaml.safe_load_all(open(os.path.join(package_dir, "limited-ct-objects.yaml"))) if d]
     ct_left = [k for k in expected_ct if k in st["objects"]]
     check("all 12 CT objects deleted", ct_left == [], str(ct_left))
@@ -264,14 +468,9 @@ def rollback_tests(package_dir, pre_dir, kit, work):
     check("rollback on an already pre-state contour is refused", r.returncode != 0 and sha256_file(store3) == h,
           f"rc={r.returncode}")
 
-    # ---- the delete list guard: a Secret sneaking into the object file must be refused
-    pkg2 = os.path.join(work, "pkg-with-secret")
-    shutil.copytree(package_dir, pkg2)
-    ct = os.path.join(pkg2, "limited-ct-objects.yaml")
-    docs = [d for d in yaml.safe_load_all(open(ct)) if d]
-    docs.append({"apiVersion": "v1", "kind": "Secret",
-                 "metadata": {"name": "ctlog-secret", "namespace": "sigstore"}})
-    open(ct, "w").write(yaml.safe_dump_all(docs, sort_keys=False))
+    # ---- a Secret replacing an admitted document (the earlier #327 control)
+    pkg2 = mutate_package(package_dir, work, "with-secret", lambda d: d[:-1] + [
+        {"apiVersion": "v1", "kind": "Secret", "metadata": {"name": "ctlog-secret", "namespace": "sigstore"}}])
     store4 = os.path.join(work, "cluster4.json")
     shutil.copyfile(store, store4)
     h = sha256_file(store4)
@@ -298,12 +497,18 @@ def main():
     ap.add_argument("--kit", required=True)
     ap.add_argument("--package-dir", required=True)
     ap.add_argument("--pre-dir", required=True)
+    ap.add_argument("--pinned-rootfs",
+                    help="extracted rootfs of the pinned gate image; the gate matrix then also "
+                         "runs in that exact userspace (chroot). Required by verify_327_package.py.")
     ap.add_argument("--gate-from-kit", action="store_true",
                     help="use ctlog-get-roots-gate.sh instead of the rendered initContainer (debug only)")
     a = ap.parse_args()
     kit = os.path.abspath(a.kit)
     package_dir = os.path.abspath(a.package_dir)
     pre_dir = os.path.abspath(a.pre_dir)
+    pinned = os.path.abspath(a.pinned_rootfs) if a.pinned_rootfs else None
+    if pinned and not os.path.isdir(pinned):
+        raise SystemExit(f"--pinned-rootfs {pinned} does not exist")
 
     patch = json.load(open(os.path.join(package_dir, "limited-fulcio-patch.json")))
     inits = patch[1]["value"]
@@ -319,8 +524,8 @@ def main():
     anchors_cm = json.load(open(os.path.join(pre_dir, "trust-anchors-cm.json")))
     work = tempfile.mkdtemp(prefix="p8c327-test-")
     try:
-        gate_tests(gate_script, anchors_cm, work)
-        rollback_tests(package_dir, pre_dir, kit, work)
+        gate_tests(gate_script, anchors_cm, work, pinned)
+        rollback_tests(package_dir, pre_dir, kit, work, pinned)
     finally:
         shutil.rmtree(work, ignore_errors=True)
 

@@ -1,0 +1,43 @@
+# transcript: 04 - pinned image provenance and the applet inventory
+# utc       : 2026-12-01T11:08:34Z
+# repo      : https://git.aiopslab.online/aiopslab/otus-diplom.git engineer/327-ct-initgate-rollback @ 43b77afd4fc9bf65c260ee9f948617da1cda4244
+# host      : Linux 6.8.0-142-generic / Python 3.12.3 (main, Aug 31 2026, 10:18:26) [GCC 13.3.0]
+# offline   : no cluster call, no apply/patch/delete, no Secret read, no issue/sign/publish
+
+image (index) : docker.io/curlimages/curl@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40
+OCI archive   : /root/img-work/curl-pinned.tar (read-only export from the node-01 containerd content store)
+
+$ sha256sum /root/img-work/curl-pinned.tar
+fecfdad45160dce6a3e872ccd732275fbc806607a3eab5e502d101c467c217b9  /root/img-work/curl-pinned.tar
+
+index digest         sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40  (matches the digest pinned by the chart)
+index mediaType      application/vnd.docker.distribution.manifest.list.v2+json
+amd64 manifest       sha256:43ebaa53d3806db6b1ce4353b6b26ae638ec1c167ee351524b05690f988bb20d  751 bytes  platform={'architecture': 'amd64', 'os': 'linux'}
+config               sha256:8b6d9746a2db43a95695c08b5c455407364660ea21d58745c3d3085873542ee3  architecture=amd64 os=linux user=curl_user
+layer sha256:2d35ebdb57d9971fea0cac1582aa78935adf8058b2cc32db163c98822e5dfa1b  3802452 bytes  sha256+size OK
+layer sha256:f2f82549a04b4ad440b49f269f448d6f2238c2f1c94217de0a12bdb1001cd321  6076337 bytes  sha256+size OK
+layer sha256:bd9ddc54bea929a22b334e73e026d4136e5b73f5cc29942896c72e4ece69b13d       34 bytes  sha256+size OK
+
+$ chroot /root/pinned-curlimages-curl-935d9100/rootfs /usr/bin/curl --version | head -2
+curl 8.17.0 (x86_64-pc-linux-musl) libcurl/8.17.0 OpenSSL/3.5.4 zlib/1.3.1 brotli/1.1.0 zstd/1.5.7 libidn2/2.3.7 libpsl/0.21.5 libssh2/1.11.1 nghttp2/1.65.0 mit-krb5/1.21.3
+Release-Date: 2025-11-05
+
+$ chroot /root/pinned-curlimages-curl-935d9100/rootfs /bin/busybox --list | wc -l   # compiled applets of that busybox
+304
+
+=== committed inventory vs the list derived from this rootfs ===
+derived 305 words / committed 305 words
+IDENTICAL: the committed applet list is exactly the busybox of the pinned image plus curl
+
+=== the commands the gate invokes, and whether the image has them ===
+gate commands : awk base64 cat curl head od rm sed tr wc
+  awk      in image: yes
+  base64   in image: yes
+  cat      in image: yes
+  curl     in image: yes
+  head     in image: yes
+  od       in image: yes
+  rm       in image: yes
+  sed      in image: yes
+  tr       in image: yes
+  wc       in image: yes
