@@ -1,4 +1,4 @@
-# render under test : /root/otus-324/evidence/P8/20261201T094338Z-324-ct-san-proof/03-render-after.yaml  sha256=aa82cadf9c08e1584e1a398d1ef2a1f97a93a406914c05728b1c50ad03c81375
+# render under test : /root/otus-324/evidence/P8/20261201T094338Z-324-ct-san-proof/03-render-after.yaml  sha256=3eb4e1c3c527383a9db616993dd3872c9803ed7a677133d50693bd9a9d7d5223
 # documents         : 43 (baseline 31)
 
 PASS  exactly one Deployment/fulcio in ns sigstore
@@ -19,11 +19,13 @@ PASS  Service/ctlog rendered
 PASS  Service/ctlog port mapping {'name': '6962-tcp', 'port': 80, 'protocol': 'TCP', 'targetPort': 6962}
 PASS  Job/sigstore-ctlog-createctconfig rendered
 PASS  Job/ctlog-createtree rendered
+PASS  createctconfig arg --fulcio-url=http://fulcio.sigstore.svc
 PASS  createctconfig arg --log-prefix=sigstorescaffolding
 PASS  createctconfig arg --trillian-server=trillian-logserver.sigstore:8091
 PASS  createctconfig arg --pubkeysecret=ctlog-public-key
 PASS  createctconfig arg --secret=ctlog-secret
 PASS  createctconfig arg --configmap=ctlog-config
+PASS  createctconfig carries all 6 args: ['--configmap=ctlog-config', '--secret=ctlog-secret', '--pubkeysecret=ctlog-public-key', '--fulcio-url=http://fulcio.sigstore.svc', '--trillian-server=trillian-logserver.sigstore:8091', '--log-prefix=sigstorescaffolding']
 PASS  createctconfig --log-prefix ['sigstorescaffolding'] == CT URL path 'sigstorescaffolding'
 # CT-related RBAC/SA objects: [('Role', 'ctlog-cm-operator'), ('Role', 'ctlog-secret-operator'), ('RoleBinding', 'ctlog-cm-operator'), ('RoleBinding', 'ctlog-secret-operator'), ('ServiceAccount', 'ctlog'), ('ServiceAccount', 'ctlog-createtree'), ('ServiceAccount', 'sigstore-ctlog-createctconfig'), ('ServiceAccount', 'sigstore-rekor-createtree')]
 PASS  8 CT-related Role/RoleBinding/ServiceAccount objects rendered
@@ -43,4 +45,4 @@ PASS  negative control: unpatched render carries an EMPTY --ct-log-url
 PASS  negative control: unpatched render has no ctlog object at all
 PASS  negative control: unpatched render is still Type=github-workflow (SAN not issuable)
 
-RENDER RESULT=PASS checks=40 failed=0
+RENDER RESULT=PASS checks=42 failed=0

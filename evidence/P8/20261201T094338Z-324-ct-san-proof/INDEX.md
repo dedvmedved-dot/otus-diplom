@@ -7,14 +7,14 @@ Secret не читались (перечислялись только имена
 |---|---|---|
 | `01-prechange-verify.txt` | 2661 | `bf44b98edadb2ea8c2105f6c7081e9cece449075be7cc93b2c11d13566bd41c9` |
 | `02-reverse-order-rehearsal.txt` | 2292 | `faec43b05fda400e16d6e0696a6fd1f36239d5b7a1013ea20401b35f501e8f97` |
-| `03-apply-and-render.txt` | 6501 | `f2243443127eae3aa95a8372cf37087735e3d10d8f0bb15d927aab25b1f7d2ca` |
+| `03-apply-and-render.txt` | 6829 | `5e45713b15ac0ebad8383a45786da98e64ccb019e9405898a297f8701030c4f6` |
 | `03-diff-applied.patch` | 4518 | `d57d2d669432c6d812e46c1101b86c22b33749af4faa398b4e002a3d41257a70` |
 | `03-render-after.err` | 0 | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
-| `03-render-after.yaml` | 39538 | `c50c2786100ba9cb23d7cea5bbd4228c51fbb3e187f2b5521d674730d552f73d` |
+| `03-render-after.yaml` | 39538 | `b8796818b7ba1f19018d57f8dc466063aecd123bcc2bd4e2a4a9079b59db8590` |
 | `03-render-before.err` | 0 | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
-| `03-render-before.yaml` | 29402 | `82c456b0f5441726de8f16be7a13d9f1e96a06b4d792862547c60b1cc1da15f6` |
+| `03-render-before.yaml` | 29402 | `f1f61c5319d46fde53c451daf58647fc8254e09a30a6fac2b230ebc27d064b32` |
 | `03-values-patched.yaml` | 11504 | `3dcd01089e6f453cebdffa8ee36fe35017959565f418a1e6dbeeded7ca9cbda8` |
-| `04-render-assertions.txt` | 3736 | `a329b1bd78db49213464aa5f95a69105d7f3d13ef50fc7b55afe7f31bebe6705` |
+| `04-render-assertions.txt` | 4064 | `8c2d5ff551d033064f803782f9e64a5107c41b747f837facca7c5d6edf8ad526` |
 | `05-fresh-clone-verify.txt` | 2781 | `447f9af418cc7fa2f155916cd51ec171d2bb2ef6bccfd8b581f2b15ff24dd49e` |
 | `06-live-readonly-snapshot.txt` | 9805 | `f4a5466b15cee4241cc1258568ad61684a0a2323392943922c50c8ff7dcd02e7` |
 | `07-live-sct-san-spki.txt` | 3769 | `c434d0f92e510de5e8ec929b8ea6e294ce6e31365e312521c3891b11c4851ba8` |
@@ -31,7 +31,7 @@ Secret не читались (перечислялись только имена
 | `16-clean-clone-reproduction.txt` | 1721 | `9345926c306445b7f139aae0dc6c31a9ae775ddcf3e4b484d0c1366ed717c6c4` |
 | `scripts/analyse_certs.py` | 4164 | `3615ae4ddabd11a0082a5625439689284a0c07d76ec867fbdfa3ec2bee29a4fb` |
 | `scripts/apply_in_worktree.sh` | 5527 | `dcfba995820140e9a9d77f4dc77b7bfcd76b0ccda252c9b20429d2e51256aa1a` |
-| `scripts/assert_render.py` | 7470 | `6474bbf9595e79466479d2feb0ebd80fe15fcb26fbec85b34457da9f487c68cb` |
+| `scripts/assert_render.py` | 7602 | `09bc728ae9d57ee9a3feed3df0d85b791eb1df9e5a593dfc54133886cbf129d2` |
 | `scripts/divergence.py` | 4563 | `89c33087e2e85a1773c7acb258329451f6227451b2bea87117c78a087ef13329` |
 | `scripts/live_prestate.sh` | 2959 | `730bea805b5c2472b35f84175a27b962f80e01f6cec022f92c1390e82053940b` |
 | `scripts/live_rekor_trust.sh` | 1526 | `21b90a89c52ee7a78d715c69c9b4624788f4ea76fe7f2d29a502c455b86cb069` |
@@ -53,7 +53,7 @@ Secret не читались (перечислялись только имена
 | `11-cert-sct-san-analysis.txt` | `python3 scripts/analyse_certs.py` по стендовому leaf и опубликованным CA |
 | `13-render-vs-live-divergence.txt` | `python3 scripts/divergence.py 12-live-fulcio-deployment.json 03-render-after.yaml …` |
 | `14`, `15` | производные от `03-render-after.yaml` (объекты CT и JSON-patch Fulcio), **не применены** |
-| `16-clean-clone-reproduction.txt` | все три прогона в свежем клоне ветки: verifier 32/32, репетиция PASS, apply+render PASS 40/40 |
+| `16-clean-clone-reproduction.txt` | все три прогона в свежем клоне ветки |
 
 Chart: `sigstore/scaffold` 0.6.125, tree-sha256 `032783af9ea0cd88997149a3281d7344a2bfda549d895e9211a3d2d2c0d3e2a0`.
 

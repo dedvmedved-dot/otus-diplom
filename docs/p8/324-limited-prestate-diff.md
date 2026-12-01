@@ -44,7 +44,7 @@
 ### 1.2 Fulcio config — `ConfigMap/fulcio-config`
 
 `config.json` = `manifests/sigstore/ct-enable/fulcio-config.forgejo-subject.json` (побайтно
-равен рендеру, проверено `04-render-assertions.txt`): `Type: forgejo-subject` + три литерала;
+равен рендеру, проверено `04-render-assertions.txt` (42/42)): `Type: forgejo-subject` + три литерала;
 `IssuerURL`/`ClientID` не меняются. Правка `data.config.json` — точечная, Secret не
 участвует.
 

@@ -90,13 +90,15 @@ for jn in ("sigstore-ctlog-createctconfig", "ctlog-createtree"):
 cc = get("Job", "sigstore-ctlog-createctconfig")
 if cc:
     jargs = cc[0]["spec"]["template"]["spec"]["containers"][0]["args"]
-    for want in ("--log-prefix=sigstorescaffolding",
+    for want in ("--fulcio-url=http://fulcio.sigstore.svc",
+                 "--log-prefix=sigstorescaffolding",
                  "--trillian-server=trillian-logserver.sigstore:8091",
                  "--pubkeysecret=ctlog-public-key", "--secret=ctlog-secret",
                  "--configmap=ctlog-config"):
         chk(want in jargs, f"createctconfig arg {want}")
     # the prefix the tree is created with must be exactly the path Fulcio asks the CT for
     prefix = [a.split("=", 1)[1] for a in jargs if a.startswith("--log-prefix=")]
+    chk(len(jargs) == 6, f"createctconfig carries all 6 args: {jargs}")
     chk(prefix == [CT_URL.rsplit("/", 1)[1]],
         f"createctconfig --log-prefix {prefix} == CT URL path {CT_URL.rsplit('/', 1)[1]!r}")
 

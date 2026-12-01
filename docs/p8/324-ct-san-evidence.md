@@ -76,13 +76,13 @@ BASE           4a9106a4ccd0e05eb9b89f164553fa05a6ec123a3573b677e03f177e93808ea4
 `<redacted>`, а sha256 сырого и редактированного файла зафиксированы в `03-apply-and-render.txt`).
 
 **Проверка именно полученного рендера, независимо от verifier'а** (`scripts/assert_render.py`,
-`04-render-assertions.txt`, `RENDER RESULT=PASS checks=40 failed=0`):
+`04-render-assertions.txt`, `RENDER RESULT=PASS checks=42 failed=0`):
 
 | Требование наряда | Наблюдение |
 |---|---|
 | непустой CT URL | `--ct-log-url=http://ctlog.sigstore.svc/sigstorescaffolding`, ровно один, пустого нет, `--disable-ct-log` не передаётся |
 | CT Service | `Service/ctlog`, порт `80 → 6962` (`6962-tcp`) |
-| CT Job | `Job/sigstore-ctlog-createctconfig` (`--log-prefix=sigstorescaffolding`, `--trillian-server=trillian-logserver.sigstore:8091`, `--pubkeysecret=ctlog-public-key`, `--secret=ctlog-secret`, `--configmap=ctlog-config`) и `Job/ctlog-createtree` |
+| CT Job | `Job/sigstore-ctlog-createctconfig` — все 6 аргументов (`--configmap=ctlog-config`, `--secret=ctlog-secret`, `--pubkeysecret=ctlog-public-key`, `--fulcio-url=http://fulcio.sigstore.svc`, `--trillian-server=trillian-logserver.sigstore:8091`, `--log-prefix=sigstorescaffolding`) и `Job/ctlog-createtree` |
 | CT Deployment | `Deployment/ctlog`, образ `ghcr.io/sigstore/scaffolding/ct_server:v0.7.40@sha256:b3f5962d…`, `--log_config=/ctfe-keys/config`, ключ/конфиг из Secret `ctlog-secret` |
 | согласованность префикса | `--log-prefix=sigstorescaffolding` == путь в CT URL |
 | fail-closed health check | `initContainer check-ctlog-health`: `until curl --max-time 10 http://ctlog.sigstore.svc/sigstorescaffolding/ct/v1/get-roots; do … done`, образ `curlimages/curl@sha256:935d9100…`, без `continueOnError`; Fulcio — Deployment, значит rollout блокируется гейтом |
@@ -192,7 +192,7 @@ python3 evidence/P8/20261201T094338Z-324-ct-san-proof/scripts/divergence.py \
      evidence/P8/20261201T094338Z-324-ct-san-proof/03-render-after.yaml /tmp/div.txt
 ```
 
-Ожидаемые коды возврата: 0 / 0 / 0 (`APPLY RESULT=PASS`, `RENDER RESULT=PASS checks=40`).
+Ожидаемые коды возврата: 0 / 0 / 0 (`APPLY RESULT=PASS`, `RENDER RESULT=PASS checks=42`).
 
 ## Передача
 

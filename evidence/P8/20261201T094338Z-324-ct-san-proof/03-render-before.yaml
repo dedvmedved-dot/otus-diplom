@@ -1,5 +1,5 @@
 # RENDER — Secret payloads redacted (chart generates random values); structure untouched.
-# raw render sha256 = b449497f676c759ded9e725ec5d40e49a8beceef3408e61cbd94d9a789029213
+# raw render sha256 = 3c456448fb739cb580829a2f9ed452c002611f6e2e7e798a4a9a01665b7f4895
 apiVersion: v1
 kind: ServiceAccount
 metadata:
