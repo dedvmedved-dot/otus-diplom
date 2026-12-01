@@ -1,0 +1,59 @@
+# P8C #327 — clean-clone reproduction (shallow, single-branch)
+# clone: --depth 1 --single-branch --branch engineer/327-ct-initgate-rollback
+# SHA verified: 21426a0749acb96eb59f564a964e328c0ff848f8
+# date: 2026-12-01T10:39:14Z on 337424.fornex.cloud
+# python: Python 3.12.3 ; helm: v3.17.1+g980d8ac
+# chart: sigstore/scaffold 0.6.125 from /tmp/chart324/scaffold (extracted; no network pull needed)
+
+$ python3 manifests/sigstore/ct-enable/verify_327_package.py --evidence evidence/P8/20261201T102122Z-327-ct-gate-rollback --chart /tmp/chart324/scaffold
+
+===== render + derivation (#327): rc=0 checks=28 -> PASS
+  PASS  committed limited-fulcio-patch.json is exactly what this render produces  [8433588314e24ca6… ]
+  PASS  committed limited-fulcio-config-merge.json is exactly what this render produces  [e386bc64c002134b… ]
+  PASS  committed limited-ct-objects.yaml is exactly what this render produces  [92066b4bc6664558… ]
+  PASS  committed provenance matches the regenerated provenance
+  
+  RESULT=PASS checks=28 failed=0
+
+===== legacy verifier (#320): rc=0 checks=32 -> PASS
+  PASS  rendered config.json equals fulcio-config.forgejo-subject.json
+  PASS  reverse-apply (rollback) succeeds
+  PASS  rolled-back file is byte-identical to baseline
+  PASS  rolled-back render is structurally identical to the baseline render  [Secrets redacted; document set compared by kind/namespace/name]
+  
+  RESULT=PASS checks=32 failed=0
+
+===== gate + rollback tests (#327): rc=0 checks=63 -> PASS
+  PASS  guard refusal changed nothing
+  PASS  rollout failure aborts the rollback with a distinct rc  [rc=5]
+  PASS  rollout failure leaves the CT objects in place (no half-delete)  [['deployment/sigstore/ctlog', 'job/sigstore/ctlog-createtree', 'job/sigstore/sigstore-ctlog-createctconfig', 'service/sigstore/ctlog']]
+  PASS  rollout failure keeps the log key
+  
+  RESULT=PASS checks=63 failed=0
+
+===== index completeness: evidence/P8/20261201T094338Z-324-ct-san-proof/INDEX.md: rc=0 checks=0 -> PASS
+  # index under test: evidence/P8/20261201T094338Z-324-ct-san-proof/INDEX.md
+  # listed entries  : 37
+  PRESENT  37/37 entries byte-exact (size + sha256)
+  UNLISTED none
+  RESULT=PASS listed=37 present=37 missing_or_mismatch=0 unlisted=0
+
+===== index completeness: evidence/P8/20261201T102122Z-327-ct-gate-rollback/INDEX.md: rc=0 checks=0 -> PASS
+  # index under test: evidence/P8/20261201T102122Z-327-ct-gate-rollback/INDEX.md
+  # listed entries  : 20
+  PRESENT  20/20 entries byte-exact (size + sha256)
+  UNLISTED none
+  RESULT=PASS listed=20 present=20 missing_or_mismatch=0 unlisted=0
+
+===== static guards
+PASS  preflight issues get-only kubectl calls (no mutating verb in any call)  [verbs observed as first argv: none mutating]
+PASS  preflight touches Secret objects by name only, never with -o json
+PASS  rollback guards the delete list before the first mutation
+PASS  rollback's delete list is an explicit allow-list that refuses Secret/Trillian/Rekor
+PASS  rollback deletes only through the guarded object file (delete -f ct_path)
+PASS  rollback refuses to run unless the state is exactly FORWARD_STATE
+PASS  gate is fail-closed: explicit 200 check and non-zero exit on every other outcome
+PASS  gate has no allow-list bypass in executable code (no --fail / || true / set +e)
+
+PACKAGE=PASS checks=131 failed_steps=0
+EXIT=0

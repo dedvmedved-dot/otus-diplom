@@ -13,6 +13,7 @@
 | `05-legacy-verifier-320.txt` | 2483 | `d9ff6a5acc8e4c08f33591206aa7d5cd0e302135b0cd6dcb490b2f377b3c32e5` |
 | `06-preflight-live.txt` | 1855 | `f4a1563a0b3076108328eb125171481af62c35da971b459c8c54a9d3dbbb43d9` |
 | `07-index-completeness.txt` | 2515 | `d32d14f09cbda6583b996149b00b454e869a437b4386934534462190452bce66` |
+| `08-clean-clone-verify.txt` | 3326 | `01b8ef31182d465e85b4d832e404f95e5da1de4adb456a3c4823cb720ffd6e61` |
 | `fulcio-config-cm.json` | 1600 | `ba6a4b84206c719081338c1993015ff1962208dbf1ff30ad36e458bc6233ce3c` |
 | `fulcio-deployment.json` | 11917 | `2deefc9361c557048972bbe8ce684a5e85e1746aaad217f47afb05f7fc5eb9b7` |
 | `limited-ct-objects.yaml` | 9577 | `92066b4bc66645584ccda02441748cbb13d237f6acb1f25a4752eb8de53d870c` |
@@ -36,6 +37,7 @@
 | `03` | `python3 manifests/sigstore/ct-enable/build_limited_package.py --baseline …/values-baseline.yaml --patch-dir … --chart <scaffold> --out-dir <EV>`; затем то же с `--check-dir <EV>` |
 | `05` | `bash manifests/sigstore/ct-enable/verify_ct_enable.sh <chart>` |
 | `06` | на node-01: `python3 preflight_prestate.py --pre-dir . --package-dir . --expect pre`; `python3 rollback_fulcio_ct.py --dry-run` |
+| `08` | `python3 manifests/sigstore/ct-enable/verify_327_package.py --evidence <EV> --chart <scaffold>` в shallow-клоне ветки (SHA указан в шапке файла) |
 | `07` | `python3 manifests/sigstore/ct-enable/verify_evidence_index.py evidence/P8/20261201T094338Z-324-ct-san-proof/INDEX.md --allow-unlisted-defaults` + негативный контроль на копии без leaf |
 | `fulcio-*.json`, `trust-anchors-cm.json` | сохранённые объекты pre-state (байты `12-*` из #324; anchors — живое чтение 2026-12-01T10:21Z) |
 | `limited-*` | производные от рендера `320a+320b` (`03`) |
