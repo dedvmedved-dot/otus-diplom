@@ -1,0 +1,34 @@
+# rekor/trust read-only queries — 2026-12-01T09:49:42Z
+
+##### rekor: log info #####
+{"inactiveShards":null,"rootHash":"f26b6114370aba8d009a890132ba682276d6a5d4a792056a62e9f2c1e794d1fd","signedTreeHead":"rekor-695fc7d78f-9l62p - 2285622714593126149\n1\n8mthFDcKuo0AmokBMrpoInbWpdSnkgVqYunyweeU0f0=\n\n— rekor-695fc7d78f-9l62p BLaCqjBFAiEAjexfzKuL/AoBacsc3yHQQaS/Jd9vCKyxawmV9VdtOgsCIFncWkN9VfNCnS1c1B4GkTTMh31XUueknmGwK4ix9GoT\n","treeID":"2285622714593126149","treeSize":1}
+
+
+##### rekor: log info (alternate path) #####
+{"1fb829bfc9e32705f26b6114370aba8d009a890132ba682276d6a5d4a792056a62e9f2c1e794d1fd":{"body":"eyJhcGlWZXJzaW9uIjoiMC4wLjEiLCJraW5kIjoiaGFzaGVkcmVrb3JkIiwic3BlYyI6eyJkYXRhIjp7Imhhc2giOnsiYWxnb3JpdGhtIjoic2hhMjU2IiwidmFsdWUiOiI3MDZkOWEzOGI2ZGViYTdjMjg0ZTMxODQzNjgzNGU5OGYyYjZlNTBiYWZkNjhhZGNiNmVhYWE4MTdhZWZiYzUzIn19LCJzaWduYXR1cmUiOnsiY29udGVudCI6Ik1FUUNJQWZpWk1YVTBScGZaSExUUkp2bE9laGtMSVlLbFhxSk1taWpKV0dZcU92VkFpQlZmbExlU0VGYUY3V1liT2dVck5MQ0RvSkRnay9tRitIcGdScmpqUUxObkE9PSIsInB1YmxpY0tleSI6eyJjb25
+
+##### rekor: index/entries count heuristic #####
+error: unknown shorthand flag: 'X' in -X
+See 'kubectl get --help' for usage.
+
+
+##### trust: TUF root #####
+Error from server (ServiceUnavailable): error trying to reach service: dial tcp 10.244.190.60:8080: i/o timeout
+
+
+##### trust: targets listing (does it ship a ctlog anchor?) #####
+-- /targets/
+Error from server (ServiceUnavailable): error trying to reach service: dial tcp 10.244.190.60:8080: i/o timeout
+
+-- /targets.json
+Error from server (ServiceUnavailable): error trying to reach service: dial tcp 10.244.190.60:8080: i/o timeout
+
+-- /1.root.json
+Error from server (ServiceUnavailable): error trying to reach service: dial tcp 10.244.190.60:8080: i/o timeout
+
+
+##### Fulcio liveness/readiness through apiserver proxy (read-only GET) #####
+{"status":"SERVING"}
+
+
+# end — 2026-12-01T09:49:42Z

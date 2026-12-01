@@ -1,0 +1,40 @@
+# rehearsal workdir: /tmp/p8c324-rehearse.0Czf42
+# kit: /root/otus-324/manifests/sigstore/ct-enable
+# date: 2026-12-01T09:45:14Z
+BASE sha256 = 4a9106a4ccd0e05eb9b89f164553fa05a6ec123a3573b677e03f177e93808ea4
+
+## forward: 320a
+  Checking patch manifests/sigstore/values.yaml...
+  Applied patch manifests/sigstore/values.yaml cleanly.
+  exit=0 sha256=1ad87aec156ff7a1dfccf7695788923d73edeeab8dc0cfc1d0865234cfa4f997
+
+## forward: 320b on top of 320a
+  Checking patch manifests/sigstore/values.yaml...
+  Hunk #1 succeeded at 72 (offset 12 lines).
+  Applied patch manifests/sigstore/values.yaml cleanly.
+  exit=0 sha256=3dcd01089e6f453cebdffa8ee36fe35017959565f418a1e6dbeeded7ca9cbda8
+
+## reverse order check: 320b is undone BEFORE 320a
+
+## reverse: undo 320b FIRST
+  Checking patch manifests/sigstore/values.yaml...
+  Hunk #1 succeeded at 72 (offset -12 lines).
+  Applied patch manifests/sigstore/values.yaml cleanly.
+  exit=0 sha256=1ad87aec156ff7a1dfccf7695788923d73edeeab8dc0cfc1d0865234cfa4f997
+CHECK undo-320b restores the 320a-only state: PASS
+
+## reverse: undo 320a second
+  Checking patch manifests/sigstore/values.yaml...
+  Applied patch manifests/sigstore/values.yaml cleanly.
+  exit=0 sha256=4a9106a4ccd0e05eb9b89f164553fa05a6ec123a3573b677e03f177e93808ea4
+
+## byte-exact return to the baseline
+BYTE-EXACT: PASS  (4a9106a4ccd0e05eb9b89f164553fa05a6ec123a3573b677e03f177e93808ea4)
+
+## is the kit itself unchanged by the rehearsal?
+  ?? evidence/P8/20261201T094338Z-324-ct-san-proof/
+  03c40472f945a20a26a305d409340d58c0f04f6bc1df1afe6ce4504f408321dc  /root/otus-324/manifests/sigstore/ct-enable/320a-ct-enable.patch
+  16d21525799589e458e7ff791414c32a1347a7fbed9be34dcd97d38a2cedbab5  /root/otus-324/manifests/sigstore/ct-enable/320b-fulcio-forgejo-subject.patch
+  4a9106a4ccd0e05eb9b89f164553fa05a6ec123a3573b677e03f177e93808ea4  /root/otus-324/manifests/sigstore/ct-enable/values-baseline.yaml
+
+REHEARSAL RESULT=PASS baseline=4a9106a4ccd0e05eb9b89f164553fa05a6ec123a3573b677e03f177e93808ea4 a_only=1ad87aec156ff7a1dfccf7695788923d73edeeab8dc0cfc1d0865234cfa4f997 both=3dcd01089e6f453cebdffa8ee36fe35017959565f418a1e6dbeeded7ca9cbda8 back_after_320b=1ad87aec156ff7a1dfccf7695788923d73edeeab8dc0cfc1d0865234cfa4f997 final=4a9106a4ccd0e05eb9b89f164553fa05a6ec123a3573b677e03f177e93808ea4

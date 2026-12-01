@@ -1,0 +1,43 @@
+# evidence 13 — offline render vs REAL live pre-state (Deployment/fulcio)
+
+live   : /root/otus-324/evidence/P8/20261201T094338Z-324-ct-san-proof/12-live-fulcio-deployment.json
+render : /root/otus-324/evidence/P8/20261201T094338Z-324-ct-san-proof/03-render-after.yaml
+live pod-template sha256 : a8bbe6526cd4a08b91e59812d018e17b296858dac70450f3df0e1b1d3e271db4
+
+SAME           metadata.labels
+DIFF           spec.strategy
+               live   : {"rollingUpdate": {"maxSurge": "25%", "maxUnavailable": "25%"}, "type": "RollingUpdate"}
+               render : null
+SAME           pod.serviceAccountName
+DIFF [CRITICAL] pod.imagePullSecrets
+               live   : [{"name": "fulcio-registry-pull"}]
+               render : null
+SAME           pod.securityContext
+DIFF [CRITICAL] container.image
+               live   : git.aiopslab.online/aiopslab/fulcio:v1.10.2@sha256:f268bfac475259d2fcfc120eca9b0c775522c139e39a623ba8eda1856bd45168
+               render : ghcr.io/sigstore/fulcio:v1.10.2@sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f
+SAME           container.imagePullPolicy
+SAME           container.ports
+SAME           container.env names
+DIFF           container.args
+               live   : ["serve", "--port=5555", "--grpc-port=5554", "--ca=fileca", "--fileca-key", "/var/run/fulcio-secrets/key.pem", "--fileca-cert", "/var/run/fulcio-secrets/cert.pem", "--fileca-key-passwd", "$(PASSWORD)", "--ct-log-url=", "--config-path=/etc/fulcio-config/config.json"]
+               render : ["serve", "--port=5555", "--grpc-port=5554", "--ca=fileca", "--fileca-key", "/var/run/fulcio-secrets/key.pem", "--fileca-cert", "/var/run/fulcio-secrets/cert.pem", "--fileca-key-passwd", "$(PASSWORD)", "--ct-log-url=http://ctlog.sigstore.svc/sigstorescaffolding", "--config-path=/etc/fulcio-config/config.json"]
+DIFF           pod.initContainers
+               live   : []
+               render : ["check-ctlog-health"]
+SAME           container.volumeMounts
+SAME           pod.volumes
+SAME           container.livenessProbe
+SAME           container.readinessProbe
+
+fields differing: 5 of 15
+
+Interpretation:
+ * CRITICAL image      — the render pins ghcr.io/sigstore/fulcio@79e6617a…, the live contour
+   runs git.aiopslab.online/aiopslab/fulcio@f268bfac… (the only image that carries the
+   forgejo-subject provider). Applying the historical render would replace that provider.
+ * CRITICAL pull config— the live pod carries imagePullSecrets[fulcio-registry-pull]; the
+   render emits none, so an upgrade would drop the pull credential for the private registry.
+   The ServiceAccount fulcio has no imagePullSecrets either, so nothing would restore it.
+ * args               — exactly the two intended changes (--ct-log-url filled, disable gone).
+ * initContainers     — exactly the intended fail-closed health gate.

@@ -1,0 +1,54 @@
+# evidence 11 — SCT and SAN facts from ALREADY AVAILABLE certificates
+# no certificate was issued, requested, or downloaded from a private store
+
+### stand leaf from #248 (issued on the local stand, NOT by the live contour)
+file            : /root/forgejo-stand-evidence/issued-leaf.pem
+sha256(der)     : 0b3cd8a51723fbf85f7aaca090f0e3133e1bf3bff60944cdee74bf2182068999
+subject=
+issuer=CN = forgejo-intermediate-stand
+notBefore=Nov 30 05:13:32 2026 GMT | notAfter=Nov 30 05:23:32 2026 GMT
+SAN lines       :
+   X509v3 Subject Alternative Name: critical
+   othername: 1.3.6.1.4.1.57264.1.7::repo:aiopslab/otus-diplom:ref:refs/heads/main
+SAN literal     : 'repo:aiopslab/otus-diplom:ref:refs/heads/main'
+SAN == spec     : YES
+embedded SCT ext: ABSENT (OID 1.3.6.1.4.1.11129.2.4.2)
+SCT keyword hits: 0
+extension OIDs  : ['1.3.6.1.4.1.57264.1.1', '1.3.6.1.4.1.57264.1.24', '1.3.6.1.4.1.57264.1.8']
+
+### live Fulcio intermediate CA (published in trust-anchors)
+file            : /tmp/fi324.pem
+sha256(der)     : 82ec9c20ba63190aaea044b66743fd26c23480bd84ff462623f61fd92f400b05
+subject=O = aiopslab, CN = otus-diplom private Sigstore Fulcio Intermediate CA
+issuer=O = aiopslab, CN = otus-diplom private Sigstore Fulcio Root CA
+notBefore=Nov 29 22:07:34 2026 GMT | notAfter=Nov 28 22:07:34 2031 GMT
+SAN lines       :
+SAN literal     : None
+SAN == spec     : NO
+embedded SCT ext: ABSENT (OID 1.3.6.1.4.1.11129.2.4.2)
+SCT keyword hits: 0
+extension OIDs  : []
+
+### live Fulcio root CA (published in trust-anchors)
+file            : /tmp/fr324.pem
+sha256(der)     : ddc5db37e14d5e68f117486211ca8a5337064489f361ff495fab8ac258371da9
+subject=O = aiopslab, CN = otus-diplom private Sigstore Fulcio Root CA
+issuer=O = aiopslab, CN = otus-diplom private Sigstore Fulcio Root CA
+notBefore=Nov 29 21:56:53 2026 GMT | notAfter=Nov 26 21:56:53 2036 GMT
+SAN lines       :
+SAN literal     : None
+SAN == spec     : NO
+embedded SCT ext: ABSENT (OID 1.3.6.1.4.1.11129.2.4.2)
+SCT keyword hits: 0
+extension OIDs  : []
+
+### consequence
+stand leaf : proves the forgejo-subject provider CAN put the exact spec SAN on a
+             certificate. It is a STAND artifact: issuer CN=forgejo-intermediate-stand,
+             validity 10 minutes on 2026-11-30, no embedded SCT — the stand ran with CT
+             disabled, so it proves nothing about SCT issuance.
+live contour: no leaf certificate exists at all — Rekor holds exactly one entry (a
+             hashedrekord carrying the rekor key itself, no x509CertificateChain),
+             Fulcio runs with an EMPTY --ct-log-url, and no CT log exists in the cluster.
+             Therefore embedded SCT and official SAN cannot be verified against the
+             contour: NOT_READY.

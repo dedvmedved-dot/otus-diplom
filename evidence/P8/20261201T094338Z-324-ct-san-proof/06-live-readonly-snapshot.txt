@@ -1,0 +1,138 @@
+# live read-only snapshot — 2026-12-01T09:48:19Z on node-01
+
+##### 1. CT workload: does ANY ctlog/ctfe object exist? #####
+## kubectl get all,cm,role,rolebinding,sa -A | grep -i ctlog
+(no match)
+
+## kubectl get deploy,sts,ds,job,cronjob -A
+NAMESPACE              NAME                                                       READY   UP-TO-DATE   AVAILABLE   AGE
+cert-manager           deployment.apps/cert-manager                               1/1     1            1           42d
+cert-manager           deployment.apps/cert-manager-cainjector                    1/1     1            1           42d
+cert-manager           deployment.apps/cert-manager-webhook                       1/1     1            1           42d
+cnpg-system            deployment.apps/barman-cloud                               1/1     1            1           42d
+cnpg-system            deployment.apps/cnpg-controller-manager                    1/1     1            1           42d
+envoy-gateway-system   deployment.apps/envoy-gateway                              1/1     1            1           87d
+envoy-gateway-system   deployment.apps/envoy-sigstore-sigstore-gateway-8eabca5e   1/1     1            1           35h
+kube-system            deployment.apps/calico-kube-controllers                    1/1     1            1           96d
+kube-system            deployment.apps/coredns                                    2/2     2            2           98d
+kube-system            deployment.apps/metrics-server                             1/1     1            1           80d
+kube-system            deployment.apps/snapshot-controller                        2/2     2            2           75d
+metallb-system         deployment.apps/controller                                 1/1     1            1           89d
+piraeus-datastore      deployment.apps/linstor-affinity-controller                1/1     1            1           91d
+piraeus-datastore      deployment.apps/linstor-controller                         1/1     1            1           91d
+piraeus-datastore      deployment.apps/linstor-csi-controller                     1/1     1            1           91d
+piraeus-datastore      deployment.apps/piraeus-operator-controller-manager        1/1     1            1           91d
+piraeus-datastore      deployment.apps/piraeus-operator-gencert                   1/1     1            1           91d
+sigstore               deployment.apps/fulcio                                     1/1     1            1           35h
+sigstore               deployment.apps/rekor                                      1/1     1            1           35h
+sigstore               deployment.apps/rekor-redis                                1/1     1            1           35h
+sigstore               deployment.apps/trillian-logserver                         1/1     1            1           35h
+sigstore               deployment.apps/trillian-logsigner                         1/1     1            1           35h
+sigstore               deployment.apps/trillian-mysql                             1/1     1            1           35h
+sigstore               deployment.apps/trust                                      1/1     1            1           35h
+velero                 deployment.apps/velero                                     1/1     1            1           43d
+
+NAMESPACE           NAME                                       DESIRED   CURRENT   READY   UP-TO-DATE   AVAILABLE   NODE SELECTOR            AGE
+kube-system         daemonset.apps/calico-node                 3         3         3       3            3           kubernetes.io/os=linux   96d
+kube-system         daemonset.apps/kube-proxy                  3         3         3       3            3           kubernetes.io/os=linux   98d
+metallb-system      daemonset.apps/speaker                     3         3         3       3            3           kubernetes.io/os=linux   89d
+piraeus-datastore   daemonset.apps/ha-controller               3         3         3       3            3           <none>                   91d
+piraeus-datastore   daemonset.apps/linstor-csi-nfs-server      3         3         3       3            3           <none>                   91d
+piraeus-datastore   daemonset.apps/linstor-csi-node            3         3         3       3            3           <none>                   91d
+piraeus-datastore   daemonset.apps/linstor-satellite.node-01   1         1         1       1            1           <none>                   91d
+piraeus-datastore   daemonset.apps/linstor-satellite.node-02   1         1         1       1            1           <none>                   91d
+piraeus-datastore   daemonset.apps/linstor-satellite.node-03   1         1         1       1            1           <none>                   91d
+velero              daemonset.apps/node-agent                  3         3         3       3            3           <none>                   43d
+
+NAMESPACE   NAME                                                               STATUS     COMPLETIONS   DURATION   AGE
+velero      job.batch/p7c-b2-canary-default-kopia-maintain-job-1796109832014   Complete   1/1           4s         144m
+velero      job.batch/p7c-b2-canary-default-kopia-maintain-job-1796113732027   Complete   1/1           4s         79m
+velero      job.batch/p7c-b2-canary-default-kopia-maintain-job-1796117632037   Complete   1/1           4s         14m
+velero      job.batch/p7c-c-canary-default-kopia-maintain-job-1796108332011    Complete   1/1           4s         169m
+velero      job.batch/p7c-c-canary-default-kopia-maintain-job-1796112232023    Complete   1/1           4s         104m
+velero      job.batch/p7c-c-canary-default-kopia-maintain-job-1796116132033    Complete   1/1           4s         39m
+
+##### 2. Fulcio: args, image, revision #####
+## kubectl get deploy -n sigstore fulcio -o yaml (trimmed)
+revision           : 2
+image              : git.aiopslab.online/aiopslab/fulcio:v1.10.2@sha256:f268bfac475259d2fcfc120eca9b0c775522c139e39a623ba8eda1856bd45168
+imagePullPolicy    : IfNotPresent
+initContainers     : []
+args               :
+    serve
+    --port=5555
+    --grpc-port=5554
+    --ca=fileca
+    --fileca-key
+    /var/run/fulcio-secrets/key.pem
+    --fileca-cert
+    /var/run/fulcio-secrets/cert.pem
+    --fileca-key-passwd
+    $(PASSWORD)
+    --ct-log-url=
+    --config-path=/etc/fulcio-config/config.json
+volumes            : ['fulcio-config', 'oidc-info', 'fulcio-cert']
+conditions         : [('Available', 'True'), ('Progressing', 'True')]
+
+## running pod for fulcio
+NAME                      READY   STATUS    RESTARTS   AGE     IP               NODE      NOMINATED NODE   READINESS GATES
+fulcio-557c596478-6bznp   1/1     Running   0          6h47m   10.244.254.127   node-03   <none>           <none>
+fulcio-557c596478-6bznp               1/1     Running   0          6h47m
+
+##### 3. fulcio-config ConfigMap (non-secret) #####
+{
+  "OIDCIssuers": {
+    "https://git.aiopslab.online/api/actions": {
+      "ClientID": "sigstore",
+      "IssuerURL": "https://git.aiopslab.online/api/actions",
+      "Type": "github-workflow"
+    }
+  }
+}
+
+##### 4. published trust anchors / SPKI (non-secret public keys) #####
+configmap/kube-root-ca.crt
+configmap/trust-anchors
+## ConfigMap/kube-root-ca.crt keys:
+   ca.crt: 1107 bytes  first='-----BEGIN CERTIFICATE-----'
+## ConfigMap/trust-anchors keys:
+   current.json: 107 bytes  first='{'
+   v1.fulcio-intermediate.pem: 782 bytes  first='-----BEGIN CERTIFICATE-----'
+   v1.fulcio-root.pem: 745 bytes  first='-----BEGIN CERTIFICATE-----'
+   v1.manifest.json: 1157 bytes  first='{'
+   v1.rekor.pem: 178 bytes  first='-----BEGIN PUBLIC KEY-----'
+
+##### 5. is a ctlog anchor published? #####
+ctlog mention in ConfigMap data: (none)
+
+##### 6. any already-issued Fulcio leaf certificate available (public, in-cluster)? #####
+## Secrets are NOT read. Only non-secret hints are collected.
+## pods whose image is a signer/verifier (would hold a leaf):
+   sigstore/fulcio-557c596478-6bznp  git.aiopslab.online/aiopslab/fulcio:v1.10.2@sha256:f268bfac475259d2fcfc120eca9b0c775522c139e39a623ba8eda1856bd45168
+   sigstore/rekor-695fc7d78f-9l62p  ghcr.io/sigstore/rekor/rekor-server:v1.6.5@sha256:29ee6c1e9393760a685c84edd8d931afd35ebfe0b99367ff5447ef3d4d335090
+   sigstore/trillian-logserver-7c9bfb86bc-9znpl  ghcr.io/sigstore/scaffolding/trillian_log_server:v1.8.0@sha256:ec7c9ee7a48ebdd4ca53ed68e493f1cb389fb7c899f60b9648ff72ab91504f1f
+   sigstore/trillian-logsigner-fc88f89c8-56lgc  ghcr.io/sigstore/scaffolding/trillian_log_signer:v1.8.0@sha256:fdb1df30f2adb33f4986d3fe6e298c0b68739b6774bff7c21490a279e2c595d5
+
+## Rekor entries (public transparency log) — tree size and any fulcio-issued leaf:
+  File "<string>", line 8
+    print(f"   ConfigMap/{it[\"metadata\"][\"name\"]} key {k}: {v[:200].replace(chr(10),\" \")}")
+                                                                                                ^
+SyntaxError: f-string expression part cannot include a backslash
+
+##### 7. portal namespace reality (digest question) #####
+NAME              READY   STATUS    RESTARTS   AGE
+pod/portal-db-1   2/2     Running   0          42d
+pod/portal-db-2   2/2     Running   0          42d
+pod/portal-db-3   2/2     Running   0          42d
+
+NAME                   TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)    AGE
+service/portal-db-r    ClusterIP   10.108.123.23   <none>        5432/TCP   42d
+service/portal-db-ro   ClusterIP   10.96.132.53    <none>        5432/TCP   42d
+service/portal-db-rw   ClusterIP   10.97.204.143   <none>        5432/TCP   42d
+## any deployment of the Portal MVP anywhere:
+(no Portal deployment)
+
+##### 8. cosign / verifier position reachability (read-only) #####
+## security policy objects affecting sigstore:
+
+# end of snapshot 2026-12-01T09:48:19Z

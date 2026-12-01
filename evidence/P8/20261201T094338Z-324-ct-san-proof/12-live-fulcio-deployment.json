@@ -1,0 +1,231 @@
+{
+    "apiVersion": "apps/v1",
+    "kind": "Deployment",
+    "metadata": {
+        "annotations": {
+            "deployment.kubernetes.io/revision": "2",
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"metadata\":{\"annotations\":{},\"labels\":{\"app.kubernetes.io/instance\":\"sigstore\",\"app.kubernetes.io/managed-by\":\"Helm\",\"app.kubernetes.io/name\":\"fulcio\",\"app.kubernetes.io/version\":\"1.10.2\",\"helm.sh/chart\":\"fulcio-2.11.7\"},\"name\":\"fulcio\",\"namespace\":\"sigstore\"},\"spec\":{\"replicas\":1,\"selector\":{\"matchLabels\":{\"app.kubernetes.io/instance\":\"sigstore\",\"app.kubernetes.io/name\":\"fulcio\"}},\"template\":{\"metadata\":{\"annotations\":{\"checksum/config\":\"5fefcea7821a65fd9851604a63107cc2b551096b7deb1be4aa5e7205b6a23a7d\"},\"labels\":{\"app.kubernetes.io/instance\":\"sigstore\",\"app.kubernetes.io/managed-by\":\"Helm\",\"app.kubernetes.io/name\":\"fulcio\",\"app.kubernetes.io/version\":\"1.10.2\",\"helm.sh/chart\":\"fulcio-2.11.7\"}},\"spec\":{\"automountServiceAccountToken\":true,\"containers\":[{\"args\":[\"serve\",\"--port=5555\",\"--grpc-port=5554\",\"--ca=fileca\",\"--fileca-key\",\"/var/run/fulcio-secrets/key.pem\",\"--fileca-cert\",\"/var/run/fulcio-secrets/cert.pem\",\"--fileca-key-passwd\",\"$(PASSWORD)\",\"--ct-log-url=\",\"--config-path=/etc/fulcio-config/config.json\"],\"env\":[{\"name\":\"PASSWORD\",\"valueFrom\":{\"secretKeyRef\":{\"key\":\"password\",\"name\":\"fulcio-server-secret\"}}}],\"image\":\"ghcr.io/sigstore/fulcio:v1.10.2@sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f\",\"imagePullPolicy\":\"IfNotPresent\",\"livenessProbe\":{\"failureThreshold\":3,\"httpGet\":{\"path\":\"/healthz\",\"port\":5555,\"scheme\":\"HTTP\"},\"periodSeconds\":10,\"successThreshold\":1,\"timeoutSeconds\":1},\"name\":\"fulcio\",\"ports\":[{\"containerPort\":5555,\"protocol\":\"TCP\"},{\"containerPort\":5554,\"protocol\":\"TCP\"},{\"containerPort\":2112,\"protocol\":\"TCP\"}],\"readinessProbe\":{\"failureThreshold\":3,\"httpGet\":{\"path\":\"/healthz\",\"port\":5555,\"scheme\":\"HTTP\"},\"periodSeconds\":10,\"successThreshold\":1,\"timeoutSeconds\":1},\"volumeMounts\":[{\"mountPath\":\"/etc/fulcio-config\",\"name\":\"fulcio-config\"},{\"mountPath\":\"/var/run/fulcio\",\"name\":\"oidc-info\"},{\"mountPath\":\"/var/run/fulcio-secrets\",\"name\":\"fulcio-cert\",\"readOnly\":true}]}],\"securityContext\":{\"runAsNonRoot\":true,\"runAsUser\":65533},\"serviceAccountName\":\"fulcio\",\"volumes\":[{\"configMap\":{\"name\":\"fulcio-config\"},\"name\":\"fulcio-config\"},{\"name\":\"oidc-info\",\"projected\":{\"sources\":[{\"configMap\":{\"items\":[{\"key\":\"ca.crt\",\"mode\":438,\"path\":\"ca.crt\"}],\"name\":\"kube-root-ca.crt\"}}]}},{\"name\":\"fulcio-cert\",\"secret\":{\"items\":[{\"key\":\"private\",\"path\":\"key.pem\"},{\"key\":\"cert\",\"path\":\"cert.pem\"}],\"secretName\":\"fulcio-server-secret\"}}]}}}}\n"
+        },
+        "creationTimestamp": "2026-11-29T22:05:37Z",
+        "generation": 2,
+        "labels": {
+            "app.kubernetes.io/instance": "sigstore",
+            "app.kubernetes.io/managed-by": "Helm",
+            "app.kubernetes.io/name": "fulcio",
+            "app.kubernetes.io/version": "1.10.2",
+            "helm.sh/chart": "fulcio-2.11.7"
+        },
+        "name": "fulcio",
+        "namespace": "sigstore",
+        "resourceVersion": "58783624",
+        "uid": "d17ef04e-75be-46d3-8e55-b60b4bda17cd"
+    },
+    "spec": {
+        "progressDeadlineSeconds": 600,
+        "replicas": 1,
+        "revisionHistoryLimit": 10,
+        "selector": {
+            "matchLabels": {
+                "app.kubernetes.io/instance": "sigstore",
+                "app.kubernetes.io/name": "fulcio"
+            }
+        },
+        "strategy": {
+            "rollingUpdate": {
+                "maxSurge": "25%",
+                "maxUnavailable": "25%"
+            },
+            "type": "RollingUpdate"
+        },
+        "template": {
+            "metadata": {
+                "annotations": {
+                    "checksum/config": "5fefcea7821a65fd9851604a63107cc2b551096b7deb1be4aa5e7205b6a23a7d"
+                },
+                "labels": {
+                    "app.kubernetes.io/instance": "sigstore",
+                    "app.kubernetes.io/managed-by": "Helm",
+                    "app.kubernetes.io/name": "fulcio",
+                    "app.kubernetes.io/version": "1.10.2",
+                    "helm.sh/chart": "fulcio-2.11.7"
+                }
+            },
+            "spec": {
+                "automountServiceAccountToken": true,
+                "containers": [
+                    {
+                        "args": [
+                            "serve",
+                            "--port=5555",
+                            "--grpc-port=5554",
+                            "--ca=fileca",
+                            "--fileca-key",
+                            "/var/run/fulcio-secrets/key.pem",
+                            "--fileca-cert",
+                            "/var/run/fulcio-secrets/cert.pem",
+                            "--fileca-key-passwd",
+                            "$(PASSWORD)",
+                            "--ct-log-url=",
+                            "--config-path=/etc/fulcio-config/config.json"
+                        ],
+                        "env": [
+                            {
+                                "name": "PASSWORD",
+                                "valueFrom": {
+                                    "secretKeyRef": {
+                                        "key": "password",
+                                        "name": "fulcio-server-secret"
+                                    }
+                                }
+                            }
+                        ],
+                        "image": "git.aiopslab.online/aiopslab/fulcio:v1.10.2@sha256:f268bfac475259d2fcfc120eca9b0c775522c139e39a623ba8eda1856bd45168",
+                        "imagePullPolicy": "IfNotPresent",
+                        "livenessProbe": {
+                            "failureThreshold": 3,
+                            "httpGet": {
+                                "path": "/healthz",
+                                "port": 5555,
+                                "scheme": "HTTP"
+                            },
+                            "periodSeconds": 10,
+                            "successThreshold": 1,
+                            "timeoutSeconds": 1
+                        },
+                        "name": "fulcio",
+                        "ports": [
+                            {
+                                "containerPort": 5555,
+                                "protocol": "TCP"
+                            },
+                            {
+                                "containerPort": 5554,
+                                "protocol": "TCP"
+                            },
+                            {
+                                "containerPort": 2112,
+                                "protocol": "TCP"
+                            }
+                        ],
+                        "readinessProbe": {
+                            "failureThreshold": 3,
+                            "httpGet": {
+                                "path": "/healthz",
+                                "port": 5555,
+                                "scheme": "HTTP"
+                            },
+                            "periodSeconds": 10,
+                            "successThreshold": 1,
+                            "timeoutSeconds": 1
+                        },
+                        "resources": {},
+                        "terminationMessagePath": "/dev/termination-log",
+                        "terminationMessagePolicy": "File",
+                        "volumeMounts": [
+                            {
+                                "mountPath": "/etc/fulcio-config",
+                                "name": "fulcio-config"
+                            },
+                            {
+                                "mountPath": "/var/run/fulcio",
+                                "name": "oidc-info"
+                            },
+                            {
+                                "mountPath": "/var/run/fulcio-secrets",
+                                "name": "fulcio-cert",
+                                "readOnly": true
+                            }
+                        ]
+                    }
+                ],
+                "dnsPolicy": "ClusterFirst",
+                "imagePullSecrets": [
+                    {
+                        "name": "fulcio-registry-pull"
+                    }
+                ],
+                "restartPolicy": "Always",
+                "schedulerName": "default-scheduler",
+                "securityContext": {
+                    "runAsNonRoot": true,
+                    "runAsUser": 65533
+                },
+                "serviceAccount": "fulcio",
+                "serviceAccountName": "fulcio",
+                "terminationGracePeriodSeconds": 30,
+                "volumes": [
+                    {
+                        "configMap": {
+                            "defaultMode": 420,
+                            "name": "fulcio-config"
+                        },
+                        "name": "fulcio-config"
+                    },
+                    {
+                        "name": "oidc-info",
+                        "projected": {
+                            "defaultMode": 420,
+                            "sources": [
+                                {
+                                    "configMap": {
+                                        "items": [
+                                            {
+                                                "key": "ca.crt",
+                                                "mode": 438,
+                                                "path": "ca.crt"
+                                            }
+                                        ],
+                                        "name": "kube-root-ca.crt"
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    {
+                        "name": "fulcio-cert",
+                        "secret": {
+                            "defaultMode": 420,
+                            "items": [
+                                {
+                                    "key": "private",
+                                    "path": "key.pem"
+                                },
+                                {
+                                    "key": "cert",
+                                    "path": "cert.pem"
+                                }
+                            ],
+                            "secretName": "fulcio-server-secret"
+                        }
+                    }
+                ]
+            }
+        }
+    },
+    "status": {
+        "availableReplicas": 1,
+        "conditions": [
+            {
+                "lastTransitionTime": "2026-11-29T22:08:22Z",
+                "lastUpdateTime": "2026-11-29T22:08:22Z",
+                "message": "Deployment has minimum availability.",
+                "reason": "MinimumReplicasAvailable",
+                "status": "True",
+                "type": "Available"
+            },
+            {
+                "lastTransitionTime": "2026-11-29T22:05:37Z",
+                "lastUpdateTime": "2026-12-01T03:01:03Z",
+                "message": "ReplicaSet \"fulcio-557c596478\" has successfully progressed.",
+                "reason": "NewReplicaSetAvailable",
+                "status": "True",
+                "type": "Progressing"
+            }
+        ],
+        "observedGeneration": 2,
+        "readyReplicas": 1,
+        "replicas": 1,
+        "terminatingReplicas": 0,
+        "updatedReplicas": 1
+    }
+}

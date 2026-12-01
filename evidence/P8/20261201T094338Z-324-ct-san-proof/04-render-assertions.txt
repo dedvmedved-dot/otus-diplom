@@ -1,0 +1,48 @@
+# render under test : /root/otus-324/evidence/P8/20261201T094338Z-324-ct-san-proof/03-render-after.yaml  sha256=3eb4e1c3c527383a9db616993dd3872c9803ed7a677133d50693bd9a9d7d5223
+# documents         : 43 (baseline 31)
+
+PASS  exactly one Deployment/fulcio in ns sigstore
+PASS  fulcio --ct-log-url is exactly [['--ct-log-url=http://ctlog.sigstore.svc/sigstorescaffolding']]
+PASS  no empty --ct-log-url argument remains
+PASS  fulcio does not pass a disable-CT flag
+PASS  initContainer check-ctlog-health present (initContainers=['check-ctlog-health'])
+PASS  health gate WAITS on the CT log: sh -c until curl --max-time 10 http://ctlog.sigstore.svc/sigstorescaffolding/ct/v1/get-roots ; do echo waiting…
+PASS  health-gate image digest-pinned: docker.io/curlimages/curl@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40
+PASS  health gate cannot be bypassed (no continueOnError)
+PASS  fulcio is a long-running Deployment (rollout blocks on the gate)
+PASS  Deployment/ctlog rendered in ns sigstore
+PASS  ctlog image digest-pinned: ghcr.io/sigstore/scaffolding/ct_server:v0.7.40@sha256:b3f5962d293621c9026b9e81e09a4e32c08cfb79ccce4e933c6d3cc11b415d1d
+PASS  ctlog reads log_config from the mounted keys dir: ['--http_endpoint=0.0.0.0:6962', '--metrics_endpoint=0.0.0.0:6963', '--log_config=/ctfe-keys/config', '--alsologtostderr']
+PASS  log config mounted from Secret ctlog-secret (mounts=[('keys', '/ctfe-keys')], volumes=[('keys', 'ctlog-secret')])
+PASS  ctlog key/config come from Secret ctlog-secret
+PASS  Service/ctlog rendered
+PASS  Service/ctlog port mapping {'name': '6962-tcp', 'port': 80, 'protocol': 'TCP', 'targetPort': 6962}
+PASS  Job/sigstore-ctlog-createctconfig rendered
+PASS  Job/ctlog-createtree rendered
+PASS  createctconfig arg --fulcio-url=http://fulcio.sigstore.svc
+PASS  createctconfig arg --log-prefix=sigstorescaffolding
+PASS  createctconfig arg --trillian-server=trillian-logserver.sigstore:8091
+PASS  createctconfig arg --pubkeysecret=ctlog-public-key
+PASS  createctconfig arg --secret=ctlog-secret
+PASS  createctconfig arg --configmap=ctlog-config
+PASS  createctconfig carries all 6 args: ['--configmap=ctlog-config', '--secret=ctlog-secret', '--pubkeysecret=ctlog-public-key', '--fulcio-url=http://fulcio.sigstore.svc', '--trillian-server=trillian-logserver.sigstore:8091', '--log-prefix=sigstorescaffolding']
+PASS  createctconfig --log-prefix ['sigstorescaffolding'] == CT URL path 'sigstorescaffolding'
+# CT-related RBAC/SA objects: [('Role', 'ctlog-cm-operator'), ('Role', 'ctlog-secret-operator'), ('RoleBinding', 'ctlog-cm-operator'), ('RoleBinding', 'ctlog-secret-operator'), ('ServiceAccount', 'ctlog'), ('ServiceAccount', 'ctlog-createtree'), ('ServiceAccount', 'sigstore-ctlog-createctconfig'), ('ServiceAccount', 'sigstore-rekor-createtree')]
+PASS  8 CT-related Role/RoleBinding/ServiceAccount objects rendered
+PASS  exactly one ConfigMap/fulcio-config
+PASS  exactly one OIDC issuer (['https://git.aiopslab.online/api/actions'])
+PASS  Type == spec literal exactly: 'forgejo-subject'
+PASS  Type literal appears verbatim in the render text (no truncation by templating)
+PASS  Subject == spec literal exactly: 'repo:aiopslab/otus-diplom:ref:refs/heads/main'
+PASS  Subject literal appears verbatim in the render text (no truncation by templating)
+PASS  Workflow == spec literal exactly: 'p8c-portal-forgejo-release.yml'
+PASS  Workflow literal appears verbatim in the render text (no truncation by templating)
+PASS  WorkflowRef == spec literal exactly: 'aiopslab/otus-diplom/.forgejo/workflows/p8c-portal-forgejo-release.yml@refs/heads/main'
+PASS  WorkflowRef literal appears verbatim in the render text (no truncation by templating)
+PASS  IssuerURL unchanged: 'https://git.aiopslab.online/api/actions'
+PASS  ClientID/audience unchanged: 'sigstore'
+PASS  negative control: unpatched render carries an EMPTY --ct-log-url
+PASS  negative control: unpatched render has no ctlog object at all
+PASS  negative control: unpatched render is still Type=github-workflow (SAN not issuable)
+
+RENDER RESULT=PASS checks=42 failed=0

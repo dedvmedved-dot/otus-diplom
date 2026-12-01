@@ -1,0 +1,292 @@
+# evidence 14 — the ONLY objects a limited CT deployment would add, extracted from the
+# render produced in evidence 03 (12 CT-related objects out of 43 documents).
+# PREPARED, NOT APPLIED.
+#
+# INCLUDED : ServiceAccount ctlog / ctlog-createtree / sigstore-ctlog-createctconfig,
+#            Role+RoleBinding ctlog-cm-operator / ctlog-secret-operator,
+#            ConfigMap ctlog-config, Service ctlog, Deployment ctlog,
+#            Job sigstore-ctlog-createctconfig, Job ctlog-createtree.
+# EXCLUDED : everything else in that render — Fulcio Deployment, Rekor, Trillian,
+#            other ServiceAccounts, Secrets. The live contour already runs those, and
+#            upgrading them from the historical fixture is forbidden by the order and by
+#            manifests/sigstore/ct-enable/README.md §"Почему нельзя применять полный рендер".
+# ALSO EXCLUDED: sigstore-rekor-createtree — it already exists in the live cluster
+#            (ns sigstore, 35h old, observed in evidence 10) and is not a CT object.
+#
+# The ctlog signing key and the Trillian tree are NOT in this file: they are created
+# inside the cluster by these Jobs (Secret ctlog-secret / ctlog-public-key, new tree ID).
+# Nothing here publishes a public key: the ctlog anchor role is a separate допуск.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: sigstore-ctlog-createctconfig
+  namespace: sigstore
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ctlog-createtree
+  namespace: sigstore
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ctlog
+  namespace: sigstore
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ctlog-config
+  namespace: sigstore
+data:
+  __placeholder: '###################################################################
+
+    # Just a placeholder so that reapplying this won''t overwrite treeID
+
+    # if it already exists. This caused grief, do not remove.
+
+    ###################################################################
+
+    '
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: ctlog-cm-operator
+  namespace: sigstore
+rules:
+- apiGroups:
+  - ''
+  resources:
+  - configmaps
+  resourceNames:
+  - ctlog-config
+  verbs:
+  - get
+  - update
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: ctlog-secret-operator
+  namespace: sigstore
+rules:
+- apiGroups:
+  - ''
+  resources:
+  - configmaps
+  resourceNames:
+  - ctlog-config
+  verbs:
+  - get
+  - update
+- apiGroups:
+  - ''
+  resources:
+  - secrets
+  verbs:
+  - create
+  - get
+  - update
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ctlog-cm-operator
+  namespace: sigstore
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: ctlog-cm-operator
+subjects:
+- kind: ServiceAccount
+  name: ctlog-createtree
+  namespace: sigstore
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ctlog-secret-operator
+  namespace: sigstore
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: ctlog-secret-operator
+subjects:
+- kind: ServiceAccount
+  name: sigstore-ctlog-createctconfig
+  namespace: sigstore
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ctlog
+  namespace: sigstore
+spec:
+  ports:
+  - name: 6962-tcp
+    port: 80
+    protocol: TCP
+    targetPort: 6962
+  - name: 6963-tcp
+    port: 6963
+    protocol: TCP
+    targetPort: 6963
+  selector:
+    app.kubernetes.io/name: ctlog
+    app.kubernetes.io/instance: sigstore
+  type: ClusterIP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ctlog
+  namespace: sigstore
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ctlog
+      app.kubernetes.io/instance: sigstore
+  template:
+    metadata:
+      annotations:
+        checksum/config: 202f942e223a4b834c8bdfb78ae369ec972f5d6c1e7404ca8358204f97ce05fd
+        prometheus.io/path: /metrics
+        prometheus.io/port: '6963'
+        prometheus.io/scrape: 'true'
+      labels:
+        helm.sh/chart: ctlog-0.2.71
+        app.kubernetes.io/name: ctlog
+        app.kubernetes.io/instance: sigstore
+        app.kubernetes.io/version: 0.7.40
+        app.kubernetes.io/managed-by: Helm
+    spec:
+      serviceAccountName: ctlog
+      containers:
+      - name: ctlog
+        image: ghcr.io/sigstore/scaffolding/ct_server:v0.7.40@sha256:b3f5962d293621c9026b9e81e09a4e32c08cfb79ccce4e933c6d3cc11b415d1d
+        imagePullPolicy: IfNotPresent
+        args:
+        - --http_endpoint=0.0.0.0:6962
+        - --metrics_endpoint=0.0.0.0:6963
+        - --log_config=/ctfe-keys/config
+        - --alsologtostderr
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: 6962
+          initialDelaySeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /healthz
+            port: 6962
+          initialDelaySeconds: 10
+        volumeMounts:
+        - name: keys
+          mountPath: /ctfe-keys
+          readOnly: true
+        ports:
+        - containerPort: 6962
+          protocol: TCP
+        - containerPort: 6963
+          protocol: TCP
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65533
+      volumes:
+      - name: keys
+        secret:
+          secretName: ctlog-secret
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: sigstore-ctlog-createctconfig
+  namespace: sigstore
+spec:
+  ttlSecondsAfterFinished: 3600
+  backoffLimit: 6
+  template:
+    metadata:
+      labels:
+        helm.sh/chart: ctlog-0.2.71
+        app.kubernetes.io/name: ctlog
+        app.kubernetes.io/instance: sigstore
+        app.kubernetes.io/version: 0.7.40
+        app.kubernetes.io/managed-by: Helm
+    spec:
+      serviceAccountName: sigstore-ctlog-createctconfig
+      restartPolicy: Never
+      automountServiceAccountToken: true
+      initContainers:
+      - name: wait-for-createtree-configmap
+        image: docker.io/curlimages/curl:8.17.0@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40
+        imagePullPolicy: IfNotPresent
+        command:
+        - sh
+        - -c
+        - 'until curl --fail --header "Authorization: Bearer $(cat /var/run/secrets/kubernetes.io/serviceaccount/token)" --cacert /var/run/secrets/kubernetes.io/serviceaccount/ca.crt --max-time 10 https://kubernetes.default.svc/api/v1/namespaces/$(NAMESPACE)/configmaps/ctlog-config
+          | grep ''"treeID":''; do echo waiting for Configmap ctlog-config; sleep 5; done;'
+        env:
+        - name: NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+      containers:
+      - name: sigstore-ctlog-createctconfig
+        image: ghcr.io/sigstore/scaffolding/createctconfig:v0.7.33@sha256:e591f98e3899aa86772a2b033d4a0353ba99db2d17d684970731fb6f829456b6
+        imagePullPolicy: IfNotPresent
+        args:
+        - --configmap=ctlog-config
+        - --secret=ctlog-secret
+        - --pubkeysecret=ctlog-public-key
+        - --fulcio-url=http://fulcio.sigstore.svc
+        - --trillian-server=trillian-logserver.sigstore:8091
+        - --log-prefix=sigstorescaffolding
+        env:
+        - name: NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65533
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ctlog-createtree
+  namespace: sigstore
+spec:
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        helm.sh/chart: ctlog-0.2.71
+        app.kubernetes.io/name: ctlog
+        app.kubernetes.io/instance: sigstore
+        app.kubernetes.io/version: 0.7.40
+        app.kubernetes.io/managed-by: Helm
+    spec:
+      serviceAccountName: ctlog-createtree
+      restartPolicy: Never
+      automountServiceAccountToken: true
+      containers:
+      - name: ctlog-createtree
+        image: ghcr.io/sigstore/scaffolding/createtree:v0.7.33@sha256:4c845ced03d86217e61652659d0b9718771eb15265d8251173c94c388f0d0aad
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+        args:
+        - --namespace=$(NAMESPACE)
+        - --configmap=ctlog-config
+        - --display_name=ctlog-tree
+        - --admin_server=trillian-logserver.sigstore:8091
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65533

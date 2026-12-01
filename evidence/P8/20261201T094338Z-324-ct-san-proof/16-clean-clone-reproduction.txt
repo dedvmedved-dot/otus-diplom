@@ -1,0 +1,25 @@
+# 16 — reproduction from a FRESH clone of this branch (no local state)
+# clone: /tmp/verify324b  HEAD=a563b6342a35277c01ca74597d436cc5dfa84766  shallow=true
+# chart: /tmp/chart324/scaffold 0.6.125 (tree-sha256 032783af…)
+# date : 2026-12-01T10:01:29Z
+
+$ bash manifests/sigstore/ct-enable/verify_ct_enable.sh /tmp/chart324/scaffold
+exit=0
+
+RESULT=PASS checks=32 failed=0
+
+$ bash evidence/.../scripts/rehearse_reverse.sh manifests/sigstore/ct-enable
+exit=0
+CHECK undo-320b restores the 320a-only state: PASS
+BYTE-EXACT: PASS  (4a9106a4ccd0e05eb9b89f164553fa05a6ec123a3573b677e03f177e93808ea4)
+REHEARSAL RESULT=PASS baseline=4a9106a4ccd0e05eb9b89f164553fa05a6ec123a3573b677e03f177e93808ea4 a_only=1ad87aec156ff7a1dfccf7695788923d73edeeab8dc0cfc1d0865234cfa4f997 both=3dcd01089e6f453cebdffa8ee36fe35017959565f418a1e6dbeeded7ca9cbda8 back_after_320b=1ad87aec156ff7a1dfccf7695788923d73edeeab8dc0cfc1d0865234cfa4f997 final=4a9106a4ccd0e05eb9b89f164553fa05a6ec123a3573b677e03f177e93808ea4
+
+$ bash evidence/.../scripts/apply_in_worktree.sh $PWD /tmp/ev324-c3 /tmp/chart324/scaffold
+exit=0
+PASS  render assertions: RESULT=PASS (04-render-assertions.txt)
+PASS  the only modified path is manifests/sigstore/values.yaml
+APPLY RESULT=PASS
+
+$ tail -2 /tmp/ev324-c3/04-render-assertions.txt
+
+RENDER RESULT=PASS checks=42 failed=0

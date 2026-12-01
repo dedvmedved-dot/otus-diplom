@@ -1,0 +1,226 @@
+# Приватный Sigstore — значения Helm для umbrella chart `scaffold`
+# (sigstore/scaffold) v0.6.125.
+#
+# Роль: engineer. Наряд #190 (rework #184 по review-189.md). Статус: подготовка —
+# НЕ применяется к кластеру до admission с оператором по #162.
+#
+# ЗАКРЕПЛЕНИЕ (НЕ «resolve at deploy time»): chart + subcharts + образы закреплены
+# по версии И digest. Полевые имена сверены с фактической схемой chart (scaffold
+# v0.6.125, subcharts fulcio 2.11.7 / rekor 1.8.15 / trillian 0.5.0) офлайн-
+# рендером (см. evidence/.../render/). Chart digest (index.yaml):
+#   scaffold-0.6.125.tgz  sha256=2f6b5f4da8d699ad57d4ef9604f88026b65f2a239ed0dbd415fa5f48c19da1e6
+#
+# Состав: ТОЛЬКО Fulcio + Rekor + Trillian. CT log, Timestamp Authority и живой
+# TUF-сервер НЕ разворачиваются (ctlog/tsa/tuf отключены, Fulcio `disable_ct_log`).
+# Корневой материал TUF распространяется статически (trusted-root.json).
+#
+# ВНИМАНИЕ (review-187 п.1/п.2): НЕСОВМЕСТИМОСТИ. Стандартный Fulcio
+# `github-workflow` НЕ выдаёт требуемый точный SAN (выдаёт URI-SAN из
+# `https://github.com/`+job_workflow_ref) — STOP, ARCHITECT DECISION REQUIRED.
+# Без CT log штатная cosign v3.1.3 verify keyless bundle несовместима
+# (требует SCT при IgnoreSCT=false) — STOP, без флагов обхода. См.
+# fulcio-config.yaml и trust-verification.md §7. Развёртывание до решения
+# архитектора НЕ выполняет функцию доверия для требуемого SAN.
+#
+# ВНИМАНИЕ (review-189 п.2): HTTPS-МАРШРУТ. Services `fulcio`/`rekor` рендерятся
+# HTTP-only (порт 80 -> targetPort 5555/3000), порта 443/TLS на них НЕТ; Ingress
+# `fulcio.<contour>`/`rekor.<contour>` идут на порт 80 и имеют tls: []. Approved
+# origins `https://fulcio.sigstore.svc.cluster.local` и
+# `https://rekor.sigstore.svc.cluster.local` требуют ТЕРМИНАЦИИ TLS на маршруте
+# `.svc.cluster.local`, которая здесь НЕ задана и НЕ проверяется офлайн/живо —
+# STOP, ARCHITECT DECISION REQUIRED (HTTP или смена origins НЕ разрешаются).
+
+# --- Контур: единый namespace `sigstore` (создаётся оператором, create=false) ---
+# Scaffold chart по умолчанию разносит компоненты по отдельным namespaces
+# (fulcio-system/rekor-system/trillian-system); здесь явно сведено в единый
+# namespace `sigstore` (forceNamespace), чтобы соответствовать контуру по #162.
+
+fulcio:
+  enabled: true
+  namespace:
+    create: false
+    name: sigstore
+  forceNamespace: sigstore
+  # health-gate перед стартом Fulcio: curl ЖДЁТ доступности CT log, поэтому
+  # rollout не поднимется с непустым --ct-log-url и мёртвым CT (fail-closed).
+  # Образ curl закреплён digest'ом в chart default (curlimages/curl@sha256:935d9100…).
+  init:
+    enabled: true
+  createcerts:
+    # review-187 п.3: createcerts генерирует СВОЙ одноуровневый CA и перезаписал бы
+    # Secret `fulcio-server-secret` — конфликт с ручной генерацией корней
+    # (root+intermediate) в bootstrap.md. Отключён: Secret создаёт bootstrap.md
+    # (keys `private`/`cert`/`password`, см. bootstrap.md §4).
+    enabled: false
+    fullnameOverride: fulcio-createcerts
+  # Внутренний CT log Fulcio ВКЛЮЧЁН (P8C #320, patch 320a): Fulcio обязан
+  # получать SCT — без него штатная keyless-верификация cosign v3.1.3
+  # (IgnoreSCT=false) отказывает. Имена ниже собираются в --ct-log-url
+  # (helper fulcio.ctlog.url) и должны совпадать с log-prefix createctconfig.
+  ctlog:
+    name: ctlog
+    namespace:
+      name: sigstore
+    createctconfig:
+      logPrefix: sigstorescaffolding
+  # OIDC-конфигурация (см. fulcio-config.yaml): issuer/audience/SAN — литералы.
+  # Рендерится в ConfigMap `<fulcio.fullname>-config` -> config.json.
+  config:
+    format: json
+    contents:
+      OIDCIssuers:
+        "https://git.aiopslab.online/api/actions":
+          IssuerURL: "https://git.aiopslab.online/api/actions"
+          ClientID: "sigstore"
+          # P8C #320, patch 320b: выдача на provider `forgejo-subject`
+          # (реализован в образе Fulcio @sha256:f268bfac…, см. #248/#255/#304).
+          # `github-workflow` не принимает Forgejo-токен (нет job_workflow_ref)
+          # и не выдаёт требуемый SAN. Три пина ниже — подписанные claims
+          # id_token Forgejo Actions, проверяемые точным равенством.
+          Type: "forgejo-subject"
+          Subject: "repo:aiopslab/otus-diplom:ref:refs/heads/main"
+          Workflow: "p8c-portal-forgejo-release.yml"
+          WorkflowRef: "aiopslab/otus-diplom/.forgejo/workflows/p8c-portal-forgejo-release.yml@refs/heads/main"
+  server:
+    # review-187 п.3: имя Service = `fulcio`, чтобы DNS
+    # `fulcio.sigstore.svc.cluster.local` РАВНЯЛСЯ approved origin из
+    # signing-config/trusted-root/gate (НЕ `fulcio-server`).
+    fullnameOverride: fulcio
+    # Приватный CA (root+intermediate) формируется bootstrap.md; Fulcio fileca
+    # подписывает листья промежуточным ключом (cert.pem = chain int+root).
+    args:
+      certificateAuthority: fileca
+      # CT ВКЛЮЧЁН (P8C #320, patch 320a): сертификат обязан нести SCT.
+      # Пустой --ct-log-url (текущее состояние контура) оставлял сертификат
+      # без SCT, что делает keyless-verify невозможным.
+      disable_ct_log: false
+    image:
+      registry: ghcr.io
+      repository: sigstore/fulcio
+      # crane digest ghcr.io/sigstore/fulcio:v1.10.2
+      version: v1.10.2@sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f
+      pullPolicy: IfNotPresent
+    ingress:
+      http:
+        enabled: true
+        className: envoy
+        hosts:
+          - host: "fulcio.<contour>"     # согласуется при admission (#162)
+            path: /
+        tls: []
+  # Секрет пароля админки Fulcio — внешний (НЕ в Git): <fulcio-admin-password>.
+
+# CT log (ctfe) — отдельный сервис в том же namespace sigstore (единый NS
+# контура, см. комментарий выше). createctconfig создаёт дерево в ОБЩЕМ
+# Trillian и ключ журнала; публичный SPKI попадает в Secret `ctlog-public-key`
+# и должен быть опубликован как роль `ctlog` в anchors (см. README, шаг 4).
+ctlog:
+  enabled: true
+  namespace:
+    create: false
+    name: sigstore
+  forceNamespace: sigstore
+  trillian:
+    namespace: sigstore
+    logServer:
+      name: trillian-logserver
+      portRPC: 8091
+  createctconfig:
+    fulcioURL: "http://fulcio.sigstore.svc"
+
+rekor:
+  enabled: true
+  namespace:
+    create: false
+    name: sigstore
+  forceNamespace: sigstore
+  fullnameOverride: rekor
+  server:
+    # review-187 п.3: имя Service = `rekor`, чтобы DNS
+    # `rekor.sigstore.svc.cluster.local` РАВНЯЛСЯ approved origin (НЕ `rekor-server`).
+    fullnameOverride: rekor
+    # review-187 п.3: подпись журнала — ПОДГОТОВЛЕННЫМ ключом (file signer) из
+    # Secret `rekor-signer` (bootstrap.md §4c), НЕ `memory`. Значение — путь к
+    # PEM-ключу; rekor v1.6.5 трактует любое значение, отличное от
+    # `memory`/`kms://…`/`tink`, как путь file-signer
+    # (pkg/signer/signer.go: New -> default NewFile(signer, pass)).
+    signer: /var/run/rekor-signer/rekor.key
+    signerFileSecretOptions:
+      secretName: rekor-signer
+      secretMountPath: /var/run/rekor-signer
+      privateKeySecretKey: rekor.key
+      secretMountSubPath: rekor.key
+    image:
+      registry: ghcr.io
+      repository: sigstore/rekor/rekor-server
+      # crane digest ghcr.io/sigstore/rekor/rekor-server:v1.6.5
+      version: v1.6.5@sha256:29ee6c1e9393760a685c84edd8d931afd35ebfe0b99367ff5447ef3d4d335090
+      pullPolicy: IfNotPresent
+    ingress:
+      enabled: true
+      className: envoy
+      hosts:
+        - host: "rekor.<contour>"        # согласуется при admission (#162)
+          path: /
+      tls: []
+  # Rekor использует ОБЩИЙ Trillian (верхнего уровня), не свой встроенный.
+  # review-187 п.3: forceNamespace должен быть `sigstore`, иначе init-контейнер,
+  # аргумент Rekor и createtree обращаются к `trillian-logserver.trillian-system`.
+  trillian:
+    enabled: false
+    forceNamespace: sigstore
+    logServer:
+      name: trillian-logserver
+  redis:
+    enabled: true
+    image:
+      registry: docker.io
+      repository: redis
+      # -- 6.2.17-alpine3.21
+      version: sha256:148bb5411c184abd288d9aaed139c98123eeb8824c5d3fce03cf721db58066d8
+      pullPolicy: IfNotPresent
+
+trillian:
+  enabled: true
+  namespace:
+    create: false
+    name: sigstore
+  forceNamespace: sigstore
+  fullnameOverride: trillian
+  logServer:
+    name: trillian-logserver
+    fullnameOverride: trillian-logserver
+    image:
+      registry: ghcr.io
+      repository: sigstore/scaffolding/trillian_log_server
+      # -- trillian v1.8.0 (scaffolding v0.7.42)
+      version: v1.8.0@sha256:ec7c9ee7a48ebdd4ca53ed68e493f1cb389fb7c899f60b9648ff72ab91504f1f
+      pullPolicy: IfNotPresent
+  logSigner:
+    name: trillian-logsigner
+    fullnameOverride: trillian-logsigner
+    image:
+      registry: ghcr.io
+      repository: sigstore/scaffolding/trillian_log_signer
+      # -- trillian v1.8.0 (scaffolding v0.7.42)
+      version: v1.8.0@sha256:fdb1df30f2adb33f4986d3fe6e298c0b68739b6774bff7c21490a279e2c595d5
+      pullPolicy: IfNotPresent
+  mysql:
+    image:
+      registry: gcr.io
+      repository: trillian-opensource-ci/db_server
+      version: sha256:2a685a38dd0129cceb646c232d285383f614c7e6fa51ff8f512aef78e4298461
+      pullPolicy: IfNotPresent
+
+# --- НЕ разворачивается (приватный контур одобряет только Fulcio/OIDC/Rekor) ---
+tuf:
+  enabled: false
+
+tsa:
+  enabled: false
+
+# --- Без публичного fallback --------------------------------------------------
+# Ни один образ/эндпоинт не ссылается на *.sigstore.dev. Все caUrls/oidcUrls/
+# rekorTlogUrls привязаны к приватным внутрикластерным эндпоинтам
+# fulcio.sigstore.svc.cluster.local / rekor.sigstore.svc.cluster.local
+# (теперь РАВНЫ именам Service `fulcio` / `rekor` в namespace `sigstore`).
