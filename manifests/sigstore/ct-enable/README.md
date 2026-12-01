@@ -1,139 +1,19 @@
-# CT/SCT + issuer-Fulcio: подготовленный (НЕ применённый) diff для подписи Portal MVP
+# 320a/320b: офлайн-проверка CT и конфигурации Fulcio
 
-P8C #320 (наряд #319). Роль: engineer. **Ничего из этого каталога не применено
-к кластеру.** Применение — отдельная мутация прода под sign-off (§«Предмет
-sign-off»), с готовым откатом.
+**NOT_READY. Эти патчи не являются планом обновления или отката рабочего контура.** Решение архитектора по #322: принять результаты диагностики #320, не выносить этот комплект на производственный sign-off. Ни один патч в кластер не применялся.
 
-Разбор готовности: `docs/p8/320-ct-oidc-readiness.md`.
+## Воспроизведение
 
-## Что лежит здесь
+Требуются Helm, Git и Python 3 с PyYAML. В чистом клоне выполнить `bash manifests/sigstore/ct-enable/verify_ct_enable.sh`. Для загрузки chart нужны сеть и доступные для записи каталоги Helm; без сети передать путь к распакованному `scaffold` 0.6.125 первым аргументом. Ожидается `RESULT=PASS checks=32 failed=0`.
 
-| Файл | Назначение |
-|---|---|
-| `320a-ct-enable.patch` | включает CT log (ctfe) и непустой `--ct-log-url` у Fulcio |
-| `320b-fulcio-forgejo-subject.patch` | переключает Fulcio на провайдер `forgejo-subject` (требуемый SAN + привязка к workflow) |
-| `fulcio-config.forgejo-subject.json` | точный целевой `config.json` ConfigMap `sigstore/fulcio-config` (справочно и для сверки) |
-| `verify_ct_enable.sh` | офлайн-проверка: применимость патчей, ожидаемый рендер, откат |
-| `verify_ct_enable.py` | реализация проверок (32 утверждения) |
-| `values-baseline.yaml` | **фикстура**: байт-в-байт принятая спецификация `manifests/sigstore/values.yaml` (править нельзя, sha256 закреплён в проверке) |
-| `values-baseline.provenance.txt` | происхождение фикстуры: commit/blob/sha256 и правила использования |
+`values-baseline.yaml` — историческая фикстура `2dcc9ddcb09b47cf7328bcfd16df2cdb765cae2c` (см. `values-baseline.provenance.txt`), а не текущие release values. Временное дерево используется для `git apply` и `git apply -R`. Без патчей URL CT пуст, объектов ctlog нет; с патчами проверяются CT Service, Job, аргументы Fulcio и конфигурация `forgejo-subject` с тремя литералами. Обратный diff возвращает байты values; сравнение рендеров нормализует содержимое Secret и исключает верхнеуровневые metadata.annotations. Это не испытание отката кластера.
 
-## База и происхождение
+## Почему нельзя применять полный рендер
 
-- Файл, который патчи меняют: `manifests/sigstore/values.yaml`.
-- Базовая ревизия: commit `2dcc9ddcb09b47cf7328bcfd16df2cdb765cae2c`,
-  blob `37ad5534734a397805143835147c0711531b2ac2`,
-  sha256 `4a9106a4ccd0e05eb9b89f164553fa05a6ec123a3573b677e03f177e93808ea4`.
-- На `main` каталога `manifests/sigstore/**` нет, поэтому патчи оформлены как
-  diff к принятой спецификации (см. §9 отчёта, решение «за владельца» №1).
-- Chart, под который рассчитан рендер: `sigstore/scaffold` **0.6.125**
-  (subcharts `fulcio 2.11.7`, `rekor 1.8.15`, `trillian 0.5.0`, `ctlog 0.2.72`).
+С обоими патчами в Deployment/fulcio остаётся `ghcr.io/sigstore/fulcio:v1.10.2@sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f`. В снимке `10-live-contour.txt` работает `git.aiopslab.online/aiopslab/fulcio:v1.10.2@sha256:f268bfac475259d2fcfc120eca9b0c775522c139e39a623ba8eda1856bd45168`. Полный upgrade из фикстуры или откат на неё подменил бы образ, на котором основан вывод о наличии провайдера. Рендер также содержит ServiceAccount, Role и RoleBinding для CT. Совпадение URL и литералов в ConfigMap не снимает этих расхождений.
 
-## Проверка (офлайн, без кластера)
+## Граница допуска
 
-```
-# chart скачивается в temp (нужна сеть до sigstore.github.io) …
-bash manifests/sigstore/ct-enable/verify_ct_enable.sh
+Предмет этого комплекта — только локальный рендер 320a/320b и его обратное применение к фикстуре. Производственный допуск не запрашивается. В него нельзя молча включить выпуск пробного сертификата, изменение anchors, чтение Secret, изменение tools-гейта/пинов, запуск подписи Portal или изменение сетевой политики.
 
-# … или использовать уже распакованный chart
-bash manifests/sigstore/ct-enable/verify_ct_enable.sh /path/to/scaffold
-```
-
-Ожидаемый результат: `RESULT=PASS checks=31 failed=0`.
-
-Проверяется, среди прочего: негативный контроль (без патчей рендер даёт
-пустой `--ct-log-url=` и ни одного ctlog-объекта), digest-пины образов,
-адрес Trillian у createctconfig, fail-closed initContainer, точные литералы
-SAN/workflow в `fulcio-config`, и откат (`git apply -R` → файл побайтово равен
-базе, рендер структурно равен базовому).
-
-## Что именно применяется (порядок)
-
-Все шаги — один согласованный допуск, порядок важен.
-
-1. **Подготовить базу.** Взять `manifests/sigstore/values.yaml` принятой
-   ревизии и применить патчи:
-   ```
-   git apply manifests/sigstore/ct-enable/320a-ct-enable.patch \
-             manifests/sigstore/ct-enable/320b-fulcio-forgejo-subject.patch
-   ```
-2. **Снять pre-state (обязательно до записи).** Сохранить `Deployment/fulcio`,
-   `ConfigMap/fulcio-config`, `ConfigMap/trust-anchors` и список имён
-   `Secret` в `sigstore` (значения Secret не читаются).
-3. **Применить значения.** `helm upgrade --install scaffold sigstore/scaffold
-   --version 0.6.125 -n sigstore -f values.yaml` (или staged-apply
-   отрендеренного манифеста). Создаются: `Deployment/ctlog`,
-   `Service/ctlog`, `ConfigMap/ctlog-config`, `Job sigstore-ctlog-createctconfig`,
-   `Secret/ctlog-secret` (ключ журнала, генерируется Job'ом — Hermes его не
-   читает), `Secret/ctlog-public-key`; изменяется `Deployment/fulcio`
-   (`--ct-log-url=http://ctlog.sigstore.svc/sigstorescaffolding`, initContainer
-   `check-ctlog-health`) и `ConfigMap/fulcio-config`.
-4. **Дождаться.** `kubectl -n sigstore rollout status deploy/ctlog` и
-   `deploy/fulcio` в бюджете ≤ 5 мин; Job createctconfig → `Complete`.
-5. **Опубликовать CT-якорь.** Из `Secret/ctlog-public-key` взять SPKI (публичная
-   часть — не секрет), записать `v1.ctlog.pem` и роль `ctlog` в
-   `v1/manifest.json` (`sha256`, `derSha256Fingerprint`,
-   `logId.keyId = base64(sha256(DER SPKI))`, `baseUrl` одобренного origin),
-   обновить CM `trust-anchors`. Две независимые сверки (каталог anchors на
-   фиксированном коммите + live CM) — как для v1 (no-TOFU).
-6. **Согласовать гейт.** `verify_keyless_trust_config` в tools-пине сейчас
-   ЗАПРЕЩАЕТ непустой `ctlogs`; он должен разрешать ровно этот ключ. Это
-   отдельное изменение tools-пина (`PINNED_TOOLS_SHA`, `POLICY_WORKFLOW_SHA`)
-   и отдельный предмет ревью — не входит в эти патчи.
-
-## Критерии приёмки (после применения)
-
-- `kubectl -n sigstore get deploy ctlog` → 1/1 Ready, restarts=0;
-- args `deploy/fulcio` содержат **непустой** `--ct-log-url=http://ctlog.sigstore.svc/sigstorescaffolding`;
-- `GET http://ctlog.sigstore.svc/sigstorescaffolding/ct/v1/get-roots` из pod-сети → 200, отдаёт ровно один root;
-- пробный (одноразовый, не Portal) сертификат содержит embedded SCT, проверенный инструментом #271;
-- `trust-anchors`: 4 роли, `v1.ctlog.pem` совпадает по sha256 с SPKI из Secret, `logId.keyId` совпадает;
-- `fulcio-config` = `fulcio-config.forgejo-subject.json` (сверка по байтам).
-
-## Откат
-
-**320b (SAN):**
-```
-kubectl -n sigstore create configmap fulcio-config \
-  --from-file=config.json=<pre-state>/fulcio-config.json --dry-run=client -o yaml \
-  | kubectl apply -f -
-kubectl -n sigstore rollout restart deployment/fulcio
-```
-Проверка: `Type` вернулся в `github-workflow`, пины отсутствуют, `fulcio` Ready,
-restarts=0; новые сертификаты не выдаются (выдача и так запрещена).
-
-**320a (CT):**
-```
-helm upgrade --install scaffold sigstore/scaffold --version 0.6.125 -n sigstore \
-  -f <pre-state>/values.yaml            # базовая спецификация без патчей
-kubectl -n sigstore delete deploy/ctlog svc/ctlog job/sigstore-ctlog-createctconfig \
-  --ignore-not-found
-kubectl -n sigstore delete secret/ctlog-secret secret/ctlog-public-key \
-  cm/ctlog-config --ignore-not-found
-```
-Проверка: `--ct-log-url=` снова пуст, ctlog-объектов нет, `deploy/fulcio` Ready,
-restarts=0, ролей в `trust-anchors` снова ровно 3. Образ Fulcio не менялся —
-возврат образа не требуется.
-
-Офлайн-эквивалент отката проверен в `verify_ct_enable.sh` (шаг 7): обратное
-применение патчей даёт побайтово исходный файл и структурно идентичный рендер.
-
-## Предмет sign-off (точный перечень)
-
-Допуск испрашивается ровно на следующее, и ни на что больше:
-
-1. Запись `ConfigMap/sigstore/fulcio-config` с `Type: forgejo-subject` и тремя
-   пинами (`Subject`, `Workflow`, `WorkflowRef`) — без смены issuer/audience.
-2. Развёртывание CT log в `sigstore` (`ctlog` Deployment/Service/ConfigMap,
-   Job'ы createctconfig/createtree) — **создаёт Secret с приватным ключом
-   журнала, сгенерированным в кластере**; Hermes его не читает и не переносит.
-3. Изменение `Deployment/fulcio`: непустой `--ct-log-url` и initContainer
-   health-gate → rollout пода Fulcio (образ НЕ меняется).
-4. Публикация CT-якоря: `v1.ctlog.pem` + роль `ctlog` в
-   `trust-anchors`/`v1/manifest.json`.
-5. (Вне этих патчей, требуется тем же допуском) изменение tools-гейта под
-   ровно этот CT-ключ и пересчёт пинов `PINNED_TOOLS_SHA`/`POLICY_WORKFLOW_SHA`.
-
-НЕ входит в предмет: публикация образа Portal, подпись Portal, деплой Portal,
-изменение `SecurityPolicy`/`clientCIDRs`, изменение защиты `main`, чтение
-любых Secret, генерация ключей вне кластера.
+До запроса конкретной мутации инженер должен подготовить ограниченный diff к фактическому несекретному pre-state: закрепить live image и его pull-настройки, перечислить затронутые объекты (включая RBAC, Jobs, создаваемые ключи и дерево Trillian), исключить посторонние изменения; показать откат именно к этому pre-state, включая сохранность ключа и дерева. Публикация публичного SPKI и изменение verifier требуют собственных подготовленных изменений. После отдельного допуска нужны Ready CT/Fulcio, доступность из позиции подписанта и криптографическая проверка embedded SCT. Офлайн-тест этого не устанавливает.

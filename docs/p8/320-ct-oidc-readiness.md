@@ -44,7 +44,7 @@ origins из позиции запуска не подтверждён (см. §
 
 | # | Свойство | Ожидание (по принятому контракту) | Наблюдение (факт) | Источник |
 |---|---|---|---|---|
-| 1 | digest Portal MVP | `git.aiopslab.online/aiopslab/otus-diplom-portal@sha256:83f65aefccd9b6dbbbcef041ed819392e2633abdf6c4369b41229eeef4d36846` — единственный допустимый предмет подписи; в lock — `VERIFIED` только после подписи и двух attestation | `portal/versions.lock: image.digest: NOT_VERIFIED`; `portal/manifests/deployment.yaml` содержит `@sha256:REPLACE_WITH_VERIFIED_DIGEST` (строки 33 и 173); в ns `portal` нет Deployment/StatefulSet приложения Portal (жив только кластер CNPG `portal-db-1..3` с сервисами `portal-db-r/-ro/-rw`); образ в registry не оставлен (#231: throwaway-тег удалён). Анонимный `HEAD /v2/aiopslab/otus-diplom-portal/manifests/{latest,candidate,main}` → **401** (пакет приватный, наличие digest без credentials не наблюдается) | PR#232 head `286381058803c4a64a935ab90bb027682089b702`: `evidence/P8/20261129T235745Z-task-p8c-r1-portal-mvp/15-image-digests.json` (blob `2b148ae89406ac722846d55d4883cb19698ec781`) и `result.md`; live: `evidence/…-320-…/10-live-contour.txt`, `11-live-https-oidc-registry.txt` |
+| 1 | digest Portal MVP | `git.aiopslab.online/aiopslab/otus-diplom-portal@sha256:83f65aefccd9b6dbbbcef041ed819392e2633abdf6c4369b41229eeef4d36846` — единственный допустимый предмет подписи; в lock — `VERIFIED` только после подписи и двух attestation | `portal/versions.lock: image.digest: NOT_VERIFIED`; `portal/manifests/deployment.yaml` содержит `@sha256:REPLACE_WITH_VERIFIED_DIGEST` (строки 33 и 173); в ns `portal` нет Deployment/StatefulSet приложения Portal (жив только кластер CNPG `portal-db-1..3` с сервисами `portal-db-r/-ro/-rw`); образ в registry не оставлен (#231: throwaway-тег удалён). Анонимный `HEAD /v2/aiopslab/otus-diplom-portal/manifests/{latest,candidate,main}` → **401** (пакет приватный, наличие digest без credentials не наблюдается) | PR#232 head `286381058803c4a64a935ab90bb027682089b702`: `evidence/P8/20261129T235745Z-task-p8c-r1-portal-mvp/15-image-digests.json` (blob `2b148ae89406ac722846d55d4883cb19698ec781`) и `result.md`; live: `evidence/…-320-…/10-live-contour.txt`, `11-live-https-oidc-registry.txt`, `14-portal-namespace.txt` (namespace) |
 | 2 | issuer (OIDC) | `iss` = `https://git.aiopslab.online/api/actions` (точное равенство), `aud` = `sigstore` | **Совпадает.** Discovery `GET /api/actions/.well-known/openid-configuration` → 200; `issuer=https://git.aiopslab.online/api/actions`, `jwks_uri=…/.well-known/keys`. Fulcio `IssuerURL`/`ClientID` в CM = те же значения | live: `11-live-https-oidc-registry.txt`; CM: `10-live-contour.txt` |
 | 3 | SAN сертификата | литерал `repo:aiopslab/otus-diplom:ref:refs/heads/main` (OtherName SAN, без regex и без URI-конструирования), плюс привязка к workflow: `workflow=p8c-portal-forgejo-release.yml`, `workflow_ref=aiopslab/otus-diplom/.forgejo/workflows/p8c-portal-forgejo-release.yml@refs/heads/main` | **Не выполняется.** В CM `Type: github-workflow`, пины `Subject/Workflow/WorkflowRef` отсутствуют (`pinned Subject=False Workflow=False WorkflowRef=False`). В id_token Forgejo `job_workflow_ref` **отсутствует** (claims: `workflow`, `workflow_ref` — есть), т.е. штатный провайдер выдачу отвергнет | live CM + discovery; контракт: PR#243 head `45fbe2f3e155e1d46c29656396d2714bb7709a7b` (`§43`/`§44`); реализация: PR#249 head `d846a1f311762f908e5faf66c52b139ecc45a204` |
 | 4 | Fulcio → CT | непустой `--ct-log-url`; каждый выданный сертификат несёт SCT | **Отсутствует.** Аргумент `--ct-log-url=` (пустой) у Deployment `sigstore/fulcio` (revision 2, образ `…/aiopslab/fulcio:v1.10.2@sha256:f268bfac…45168`, pod Ready, restarts=0) | live: `10-live-contour.txt` (args) |
@@ -69,7 +69,7 @@ origins из позиции запуска не подтверждён (см. §
 - Контракт `forgejo-subject` и его привязка к workflow доказаны офлайн
   (#242/#245, стенд #248 с одноразовыми ключами); прямой опрос бинаря в
   контуре не выполнялся (distroless, запуск контейнера = отдельная мутация).
-- Подготовленный diff и его откат проверены офлайн (§6), 31/31 PASS.
+- Подготовленный diff и его откат проверены офлайн (§6), 32/32 PASS.
 
 **Подтверждено в рабочем контуре (read-only):** пункты 2, 4, 5, 6, 7, 8, 9
 таблицы §2. Пункты 1, 3 и 10 — расхождения/неготовность, зафиксированные по
@@ -118,9 +118,9 @@ sha256 `4a9106a4ccd0e05eb9b89f164553fa05a6ec123a3573b677e03f177e93808ea4`).
 | `README.md` | контракт применения, порядок, проверки, откат, предмет sign-off | — |
 
 Оба патча применяются независимо (проверено `git apply --check` по
-отдельности и вместе), т.е. допуск можно давать по частям.
+отдельности и вместе), но это не основание для допуска в рабочий контур.
 
-## 6. Проверка результата (выполнена офлайн, 31/31 PASS)
+## 6. Проверка результата (выполнена офлайн, 32/32 PASS)
 
 ```
 $ bash manifests/sigstore/ct-enable/verify_ct_enable.sh [chart-dir]
@@ -151,14 +151,8 @@ CT под нагрузкой, приём сертификата cosign'ом — 
 
 ## 7. Откат (на случай применения; не выполнялся)
 
-Порядок и критерии — `manifests/sigstore/ct-enable/README.md` §«Откат».
-Кратко: (1) снять `320b` — вернуть CM `fulcio-config` к `github-workflow`
-и `kubectl rollout restart deployment/fulcio`; (2) снять `320a` — `helm upgrade`
-базовой спецификацией и удалить объекты `ctlog*` (Deployment, Service, Job,
-Secret `ctlog-secret`, `ctlog-public-key`, ConfigMap `ctlog-config`);
-(3) вернуть `trust-anchors` к трём ролям; (4) проверить: `--ct-log-url=` пуст,
-ctlog-workload'ов нет, ролей в манифесте ровно 3, `fulcio` Ready, restarts=0.
-Откат 320a не возвращает образ Fulcio — образ не менялся.
+Порядок и критерии — `manifests/sigstore/ct-enable/README.md` §«Граница допуска».
+Откат проверен только на фикстуре. Полный upgrade и откат из неё запрещены: рендер возвращает upstream-образ вместо live digest провайдера. Рабочий план отката не подготовлен.
 
 ## 8. Ограниченный запуск подписи (для отдельного допуска, не выполнялся)
 
@@ -210,8 +204,7 @@ issuer ≠ `…/api/actions`; SCT отсутствует или не прове�
 1. **База diff'а** — принятая спецификация `2dcc9dd` (blob `37ad5534…`), а не
    новые манифесты: на `main` `manifests/sigstore/**` отсутствует, копия
    нарушила бы правило единственного источника. Решено оформить патчи.
-2. **Разделение на два патча** (CT и SAN) — чтобы допуск можно было давать
-   по частям и чтобы откат одного не задевал другой.
+2. **Разделение на два патча** (CT и SAN) — для независимой проверки на фикстуре; допуска в прод нет.
 3. **CT-лог в namespace `sigstore`**, а не в дефолтном `ctlog-system`:
    контур живёт одним NS, отдельный NS добавил бы объекты вне контура.
 4. **Fail-closed health-gate** (`init.enabled: true`): с непустым
