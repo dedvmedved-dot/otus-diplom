@@ -140,6 +140,46 @@ def gate_routes(anchors_cm):
         "/der-two-certs-second-bad": (200, body([b64, "bm90LWEtY2VydA=="]),
                                       "a later element is not a DER certificate"),
     }
+    # ---- #331: control bytes anywhere in the document, not only in an element.
+    # The reader runs inside awk, which is handed lines; a byte below 0x20 that is
+    # not TAB/LF/CR makes the answer invalid JSON for any parser, so it must be
+    # refused wherever it sits - in an additional key, in an additional string
+    # value, between tokens or after the document. Each negative gets a TWIN that
+    # is the same body with that one byte replaced by a space: the twin must be
+    # ACCEPTED, which is what makes the refusal attributable to the byte and not to
+    # a broken fixture. 0x7F is included as a POSITIVE on purpose: JSON forbids only
+    # 0x00-0x1F, so a DEL inside a string is legal and must not be refused.
+    good_b = json.dumps({"certificates": [b64]}).encode()
+    ctl = {"vtab": b"\x0b", "ff": b"\x0c", "soh": b"\x01", "us": b"\x1f",
+           "esc": b"\x1b", "nul": b"\x00"}
+    for nm, bad in ctl.items():
+        hexb = "0x%02x" % bad[0]
+        places = {
+            "value": (b'{"certificates":["' + b64.encode() + b'"],"note":"a' + bad + b'b"}',
+                      b'{"certificates":["' + b64.encode() + b'"],"note":"a b"}',
+                      f"control byte {hexb} inside an extra string value"),
+            "key": (b'{"certificates":["' + b64.encode() + b'"],"k' + bad + b'z":1}',
+                    b'{"certificates":["' + b64.encode() + b'"],"k z":1}',
+                    f"control byte {hexb} inside an extra key"),
+            "outside": (b'{"certificates":["' + b64.encode() + b'"]' + bad + b'}',
+                        b'{"certificates":["' + b64.encode() + b'"] }',
+                        f"control byte {hexb} between tokens (not JSON whitespace)"),
+            "trailing": (good_b + bad, good_b + b" ",
+                         f"control byte {hexb} after the document"),
+        }
+        for place, (bad_body, twin, why) in places.items():
+            if nm in ("us", "esc") and place != "value":
+                continue          # 0x1b/0x1f in one position is enough
+            r[f"/json-ctl-{nm}-{place}"] = (200, bad_body, why, f"control byte {hexb} at byte offset")
+            r[f"/ok-ctl-{nm}-twin-{place}"] = (200, twin, "the twin with a space is valid JSON")
+    # legal whitespace between tokens must keep working (the fix must not make the
+    # reader reject what JSON allows); CRLF and mixed runs of spaces/tabs included
+    ws_body = json.dumps({"certificates": [b64, second]}).encode().replace(b", ", b",\r\n\t ")
+    r["/ok-whitespace-mixed"] = (200, ws_body, "space, CR, LF and TAB between tokens")
+    r["/ok-whitespace-leading-trailing"] = (200, b"\r\n\t " + good_b + b" \t\r\n",
+                                            "legal whitespace around the document")
+    r["/ok-del-in-value"] = (200, b'{"certificates":["' + b64.encode() + b'"],"note":"a\x7fb"}',
+                             "0x7F is not a JSON control character")
     return r
 
 
@@ -158,7 +198,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_header("Content-Length", "0")
             self.end_headers()
             return
-        code, payload, _why = self.routes.get(path, (500, b"no route", "unknown route"))
+        spec = self.routes.get(path, (500, b"no route", "unknown route"))
+        code, payload = spec[0], spec[1]
         self.send_response(code)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(payload)))
@@ -175,7 +216,9 @@ class Server(socketserver.ThreadingTCPServer):
 
 
 def gate_shells(work, gate_script, pinned_rootfs):
-    """(label, argv prefix) for every userspace the gate must behave identically in."""
+    """(label, argv prefix, script path inside that userspace) for every userspace
+    the gate must behave identically in. prefix + [script] runs the gate;
+    prefix + ["-c", cmd] runs a probe."""
     script = os.path.join(work, "gate-under-test.sh")
     open(script, "w").write(gate_script)
     os.chmod(script, 0o755)
@@ -185,19 +228,85 @@ def gate_shells(work, gate_script, pinned_rootfs):
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         open(dst, "w").write(gate_script)
         os.chmod(dst, 0o755)
-        out.append(("pinned-image", ["chroot", pinned_rootfs, "/bin/sh", "/tmp/gate-under-test.sh"]))
+        out.append(("pinned-image", ["chroot", pinned_rootfs, "/bin/sh"], "/tmp/gate-under-test.sh"))
     for cand in (["busybox", "sh"], ["dash"]):
         try:
             if subprocess.run(cand + ["-c", "exit 0"], capture_output=True).returncode == 0:
-                out.append((" ".join(cand), cand + [script]))
+                out.append((" ".join(cand), cand, script))
         except FileNotFoundError:
             continue
     return out
 
 
+def gate_tr_set(gate_script):
+    """The `tr -d` set the gate carries, taken literally out of its source line (no
+    regex escaping: the set contains backslashes and quotes)."""
+    for line in gate_script.splitlines():
+        if line.startswith("bad_bytes=") and "tr -d '" in line:
+            return line.split("tr -d '", 1)[1].split("'", 1)[0]
+    return None
+
+
+def byte_scan_pin(gate_script, work, shells, pinned_rootfs):
+    """The document-wide scan is a tr set: pin the set the SCRIPT carries, run in
+    the image. busybox tr reads at most three octal digits per escape, so a set
+    written with four (\\0377) silently becomes \\037 + '7', the range becomes
+    reversed and is dropped - TAB, LF and CR would be deleted and every control
+    byte would survive, i.e. the gate would accept them again. Feeding all 256 byte
+    values through the set shows exactly which bytes survive: the 29 that JSON
+    forbids and nothing else (TAB, LF, CR and everything from 0x20 up must go)."""
+    print("\n== A2. document-wide byte scan: the tr set the gate carries, executed in the image ==")
+    trset = gate_tr_set(gate_script)
+    ok = check("the gate counts forbidden bytes with `tr -d <set> | wc -c` on the raw body",
+               trset is not None, trset or "no `bad_bytes=` line found in the gate")
+    if not ok:
+        return
+    forbidden = [b for b in range(256) if b < 0x20 and b not in (9, 10, 13)]
+    ladder = bytes(range(256))
+    host = os.path.join(work, "byte-ladder.bin")
+    open(host, "wb").write(ladder)
+    if pinned_rootfs:
+        open(os.path.join(pinned_rootfs, "tmp", "byte-ladder.bin"), "wb").write(ladder)
+    for label, prefix, _script in shells:
+        path = "/tmp/byte-ladder.bin" if label == "pinned-image" else host
+        r = subprocess.run(prefix + ["-c", f"tr -d '{trset}' < {path} | od -An -v -tu1"] +
+                           [], capture_output=True, text=True)
+        left = [int(x) for x in r.stdout.split()]
+        check(f"[{label}] the set leaves exactly the {len(forbidden)} bytes a JSON document "
+              f"forbids, and no byte it allows",
+              left == forbidden, f"survivors={left[:32]} rc={r.returncode}")
+        r = subprocess.run(prefix + ["-c", f"tr -d '{trset}' < {path} | wc -c"],
+                           capture_output=True, text=True)
+        check(f"[{label}] the set deletes the other {256 - len(forbidden)} byte values "
+              f"(TAB, LF, CR and 0x20-0xFF)", r.stdout.strip() == str(len(forbidden)),
+              f"left={r.stdout.strip()}")
+
+
+def json_oracle(routes):
+    """Python's json IS the reference for "syntactically valid JSON": every fixture
+    the gate is asked to ACCEPT must parse, and every control-byte fixture must not
+    (otherwise the fixture would be evidence for the wrong thing)."""
+    print("\n== A3. cross-check of the fixtures against a real JSON parser ==")
+    problems = []
+    for route, spec in routes.items():
+        payload = spec[1]
+        try:
+            json.loads(payload.decode("utf-8"))
+            valid = True
+        except Exception:
+            valid = False
+        if route.startswith("/ok") and not valid:
+            problems.append(f"{route}: the gate must ACCEPT this, but json rejects it")
+        if "-ctl-" in route and not route.startswith("/ok") and valid:
+            problems.append(f"{route}: the gate must REFUSE this, but json accepts it")
+    check(f"json.loads agrees with every fixture ({len(routes)} routes)", not problems,
+          "; ".join(problems[:2]) or "accepted == valid, control-byte == invalid")
+
+
 def gate_tests(gate_script, anchors_cm, work, pinned_rootfs=None):
     print("\n== A. init gate: one negative control per contract boundary + positives ==")
     routes = gate_routes(anchors_cm)
+    json_oracle(routes)
     Handler.routes = routes
     srv = Server(("127.0.0.1", 0), Handler)
     port = srv.server_address[1]
@@ -209,10 +318,12 @@ def gate_tests(gate_script, anchors_cm, work, pinned_rootfs=None):
     else:
         check("gate is exercised inside the pinned image rootfs (not only on the host)", False,
               "no --pinned-rootfs given: the in-image run is mandatory for this package")
+    byte_scan_pin(gate_script, work, shells, pinned_rootfs)
     try:
-        for label, cmd in shells:
+        for label, prefix, script in shells:
+            cmd = prefix + [script]
             for route in sorted(routes):
-                code, _payload, _why = routes[route]
+                code, _payload, _why, *mention = routes[route]
                 want_ok = route.startswith("/ok")
                 env = dict(os.environ, CT_ROOTS_URL=f"http://127.0.0.1:{port}{route}",
                            CT_GATE_TIMEOUT="5")
@@ -224,8 +335,13 @@ def gate_tests(gate_script, anchors_cm, work, pinned_rootfs=None):
                     # the gate's own refusal: rc 1 and its own diagnostic - not a
                     # missing applet (127), a syntax error (2) or a killed process
                     ok = r.returncode == 1 and "CT-GATE:" in out
+                    if ok and mention:
+                        # the refusal must come from the document-wide byte scan and
+                        # name the offending byte and its offset, not from a generic
+                        # grammar error somewhere else in the document
+                        ok = mention[0] in out
                 first = (out.strip().splitlines() or [""])[0][:100]
-                check(f"[{label}] {route:28s} -> {'ACCEPT' if want_ok else 'REFUSE'}",
+                check(f"[{label}] {route:32s} -> {'ACCEPT' if want_ok else 'REFUSE'}",
                       ok, f"rc={r.returncode} {first}")
             env = dict(os.environ, CT_ROOTS_URL="http://127.0.0.1:1/ct/v1/get-roots",
                        CT_GATE_TIMEOUT="3")
@@ -502,6 +618,10 @@ def main():
                          "runs in that exact userspace (chroot). Required by verify_327_package.py.")
     ap.add_argument("--gate-from-kit", action="store_true",
                     help="use ctlog-get-roots-gate.sh instead of the rendered initContainer (debug only)")
+    ap.add_argument("--gate-file",
+                    help="debug only: run the matrix against this candidate script instead of the "
+                         "packaged gate, e.g. the pre-fix gate, to show that the matrix is not "
+                         "vacuous. The byte-identity check to the kit is then reported as skipped.")
     a = ap.parse_args()
     kit = os.path.abspath(a.kit)
     package_dir = os.path.abspath(a.package_dir)
@@ -520,6 +640,11 @@ def main():
           f"{len(gate_script)} vs {len(kit_script)} bytes")
     if a.gate_from_kit:
         gate_script = kit_script
+    if a.gate_file:
+        gate_script = open(a.gate_file).read()
+        print(f"NOTE  gate under test is the candidate {a.gate_file} "
+              f"({len(gate_script)} bytes): the byte-identity check above is not about it, and a "
+              f"REFUSE here would be the matrix working, not the package failing")
 
     anchors_cm = json.load(open(os.path.join(pre_dir, "trust-anchors-cm.json")))
     work = tempfile.mkdtemp(prefix="p8c327-test-")

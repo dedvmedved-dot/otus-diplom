@@ -187,6 +187,18 @@ def main():
                    '= "200"' in gate_code and "exit 1" in gate_code and "exit 0" in gate_code))
     guards.append(("gate has no allow-list bypass in executable code (no --fail / || true / set +e)",
                    "--fail" not in gate_code and "|| true" not in gate_code and "set +e" not in gate_code))
+    # #331 remark: a control byte that is not LF/TAB/CR was accepted inside an
+    # additional key or an additional string value, so rc=0 did not imply valid JSON
+    scan_line = gate_code.split("bad_bytes=", 1)[1].split("\n", 1)[0] if "bad_bytes=" in gate_code else ""
+    guards.append(("the control-byte scan reads the raw body and runs before the JSON reader",
+                   'bad_bytes="$(tr -d ' in gate_code
+                   and "tr -d '\\011\\012\\015" in gate_code
+                   and '< "$tmp"' in scan_line
+                   and gate_code.index("bad_bytes=") < gate_code.index("awk -v diag="),
+                   scan_line.strip()[:70]))
+    guards.append(("the string reader refuses every byte below 0x20, not only LF, TAB and CR",
+                   'if (c < " ") {' in gate_code and "export LC_ALL=C" in gate_code,
+                   "byte comparison in the C locale"))
     for g in guards:
         name, ok = g[0], g[1]
         detail = f"  [{g[2]}]" if len(g) > 2 else ""

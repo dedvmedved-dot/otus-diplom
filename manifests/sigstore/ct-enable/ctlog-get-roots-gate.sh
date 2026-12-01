@@ -13,6 +13,8 @@
 #   2. the body is one complete JSON document (no leading/trailing data) whose root
 #      is an object with exactly one top-level "certificates" key, whose value is
 #      an array of at least one string, every element matching the base64 grammar;
+#      no byte below 0x20 other than TAB, LF and CR appears anywhere in the body,
+#      and none of those three appears inside a string;
 #   3. every element DECODES (base64 -d) to a DER SEQUENCE whose length header
 #      accounts for the payload exactly: header length + declared content length
 #      == decoded size. Indefinite length (0x80), non-minimal length, a short or
@@ -34,6 +36,24 @@
 # real parse: the whole document goes through a strict JSON reader, every array
 # element is decoded from base64, and the DER length header is compared with the
 # actual decoded size. Exit 0 now means what the contract above says.
+#
+# WHY A DOCUMENT-WIDE BYTE SCAN (#331 review)
+# The first version of the reader below rejected a raw LF, TAB or CR inside a
+# string and left every other control byte to the grammar, so a body carrying
+# 0x01, 0x0B, 0x0C or 0x1F inside an additional key or an additional string value
+# was accepted: rc=0 did not imply a syntactically valid JSON document, because
+# parse_string() is used for keys and for the values of the fields that are not
+# "certificates" (the base64 check only ever sees the array elements).
+# Raising the check inside parse_string() is not enough on its own: the reader
+# runs inside awk, and awk is handed LINES, not bytes. Observed with the busybox
+# of the pinned image: a NUL inside a string survives substr() and was refused,
+# while a NUL between tokens or after the closing brace made the reader see a
+# SHORTER document and the same body was accepted - the input normalisation
+# ("doc = doc $0 \"\\n\"") turned an invalid answer into a valid one. The body is
+# therefore examined as BYTES, before the parser runs: below 0x20 only TAB
+# (0x09), LF (0x0A) and CR (0x0D) may appear in a JSON document at all, and even
+# those three are rejected inside a string. The comparison is done in the C
+# locale so it is a byte comparison on every shell and awk in the image.
 #
 # WHY get-roots AND NOT add-chain
 # get-roots is a pure read. add-chain would append an entry to the log, i.e. the
@@ -73,6 +93,10 @@
 # answering the read API with a well-formed certificate set", which is exactly
 # checks 1-5.
 set -u
+# Byte semantics everywhere (awk string comparison, tr ranges, base64, od): the
+# control-byte rule below is expressed in bytes, so the locale must not be able to
+# turn one byte into one character or to reorder a comparison.
+export LC_ALL=C
 
 fail() {
     echo "CT-GATE: FAIL: $*" >&2
@@ -102,6 +126,28 @@ if [ "$rc" -ne 0 ]; then
 fi
 [ "$code" = "200" ] || fail "unexpected HTTP status ${code:-none} (want 200) from $url"
 [ -s "$tmp" ] || fail "empty body from $url"
+
+# 2a. Document-wide control-byte rule, checked on the BYTES curl wrote and before
+#     awk is allowed to normalise them into lines (see the header). TAB, LF and CR
+#     are the only values below 0x20 a JSON document may contain at all; tr deletes
+#     exactly those three plus every byte from 0x20 up, so what is left is the
+#     number of bytes that must not be there. Cost is one sequential pass, and the
+#     second pass below only runs when the answer is already REFUSE.
+#     The octal escapes are three digits at most (busybox tr reads \0377 as \037
+#     followed by a literal '7', i.e. a reversed range it drops silently) - the
+#     in-image test pins that the set really deletes everything from 0x20 up.
+bad_bytes="$(tr -d '\011\012\015\40-\377' < "$tmp" | wc -c)"
+if [ "$bad_bytes" -ne 0 ]; then
+    # "<byte offset> <byte value>" of the frontmost byte below 0x20 that JSON does
+    # not allow anywhere. Reached only when the count above already found one, so
+    # the cost of walking the od output is not paid on an accepted answer.
+    set -- $(od -An -v -tu1 "$tmp" | awk '{ for (i = 1; i <= NF; i++) {
+        b = $i + 0; off++
+        if (b < 32 && b != 9 && b != 10 && b != 13) { print off, b; exit } } }')
+    [ "$#" -eq 2 ] || \
+        fail "the body contains ${bad_bytes} byte(s) below 0x20 other than TAB, LF and CR, and the frontmost one could not be located"
+    fail "the body contains the control byte $(printf '0x%02x' "$2") at byte offset $1: no byte below 0x20 other than TAB, LF and CR may appear in a JSON document, and a get-roots answer contains no control byte at all"
+fi
 
 # 2. Strict JSON read: the document must parse completely, the root must be an
 #    object, "certificates" must be a top-level array of base64 strings. The
@@ -250,7 +296,10 @@ function parse_string(   c, out) {
             err = "a JSON string escape at offset " pos " is not accepted in a get-roots answer"
             return ""
         }
-        if (c == "\n" || c == "\t" || c == "\r") {
+        if (c < " ") {
+            # every byte below 0x20, not only the three the previous version named:
+            # the document-wide scan has already refused such a body, this is the
+            # second line of defence for whatever awk does hand to the reader
             err = "a raw control character inside a JSON string at offset " pos
             return ""
         }

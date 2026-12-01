@@ -357,6 +357,13 @@ def main():
               "indefinite-length" in script and "non-minimal DER length" in script)
         check("gate requires the first inner element to be a SEQUENCE (TBSCertificate)",
               "not an X.509 Certificate" in script)
+        # ---- #331: control bytes are refused as BYTES, before the reader runs
+        check("gate refuses control bytes document-wide, on the bytes curl wrote",
+              "bad_bytes=" in script and "tr -d '" in script
+              and script.index("bad_bytes=") < script.index("awk -v diag="),
+              "the scan line precedes the invocation of the JSON reader")
+        check("gate's string reader rejects every byte below 0x20, not only LF, TAB and CR",
+              'if (c < " ") {' in script and "export LC_ALL=C" in script)
         # ---- every command the gate invokes must exist in the pinned image
         inv_image, inv_words = applet_inventory(os.path.join(a.patch_dir, APPLET_FILE))
         gate_words = shell_command_words(script)
