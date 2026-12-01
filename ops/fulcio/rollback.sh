@@ -18,7 +18,10 @@
 #     with it, and the ONE normalised pull-secret list is used both for the
 #     ownership precondition and for verification (code 17, no kubectl call).
 #     "Explicitly provided" covers the environment variables as well as the
-#     flags, including an explicitly empty pull-secret list;
+#     flags, including an explicitly empty pull-secret list; both sources are
+#     cross-checked INDEPENDENTLY, so the CLI cannot hide an environment claim
+#     that contradicts the manifest, and two contradicting explicit claims are
+#     refused as well;
 #   * removes the Secret ONLY after the restored state has been verified
 #     against the pre-mutation manifest: exact image string AND a present,
 #     equal digest, canonical pod-template sha256, and the pull-secret list.
@@ -86,13 +89,36 @@ SECRET=${SECRET:-fulcio-registry-pull}
 # secrets", so a saved manifest that lists one is a CONTRADICTION to be refused,
 # not a value to be silently overwritten (review #16086, item 1). Presence has
 # to be captured before the defaults below are applied, hence the ${VAR+set}
-# probes against the raw environment.
+# probes against the raw environment. The VALUES are captured here too, BEFORE
+# the argv loop runs: a CLI flag must never overwrite an environment claim before
+# that claim has been cross-checked against the manifest, or
+# `EXPECTED_IMAGE="" --expected-image <manifest image>` hides the contradiction
+# and the Secret is deleted on a state that the operator explicitly did not claim
+# (review #312, item 1).
 ENV_IMAGE_SET=0
 ENV_SHA_SET=0
 ENV_PULL_SET=0
-[ "${EXPECTED_IMAGE+set}" = set ]           && ENV_IMAGE_SET=1
-[ "${EXPECTED_TEMPLATE_SHA256+set}" = set ] && ENV_SHA_SET=1
-[ "${EXPECTED_PULL_SECRETS+set}" = set ]    && ENV_PULL_SET=1
+ENV_EXPECTED_IMAGE=
+ENV_EXPECTED_TEMPLATE_SHA256=
+ENV_EXPECTED_PULL_SECRETS=
+if [ "${EXPECTED_IMAGE+set}" = set ]; then
+  ENV_IMAGE_SET=1
+  ENV_EXPECTED_IMAGE=$EXPECTED_IMAGE
+fi
+if [ "${EXPECTED_TEMPLATE_SHA256+set}" = set ]; then
+  ENV_SHA_SET=1
+  ENV_EXPECTED_TEMPLATE_SHA256=$EXPECTED_TEMPLATE_SHA256
+fi
+if [ "${EXPECTED_PULL_SECRETS+set}" = set ]; then
+  ENV_PULL_SET=1
+  ENV_EXPECTED_PULL_SECRETS=$EXPECTED_PULL_SECRETS
+fi
+
+# CLI-side presence, kept apart from the environment for the same reason: the
+# manifest cross-check has to see what came from where.
+CLI_IMAGE_SET=0
+CLI_SHA_SET=0
+CLI_PULL_SET=0
 
 BUDGET=${WAIT_BUDGET_SECONDS:-90}
 EXPECTED_IMAGE=${EXPECTED_IMAGE:-}
@@ -138,7 +164,10 @@ Environment equivalents: KUBECTL NS DEPLOY SECRET WAIT_BUDGET_SECONDS
 EXPECTED_IMAGE EXPECTED_TEMPLATE_SHA256 EXPECTED_PULL_SECRETS PRE_MANIFEST.
 A variable that is SET — including EXPECTED_PULL_SECRETS="" — counts as an
 explicit claim and is cross-checked against --pre-manifest; a contradiction is
-code 17 with no kubectl call.
+code 17 with no kubectl call. The environment and the flags are checked
+separately: a --expected-* flag that agrees with the manifest does NOT excuse a
+contradicting environment variable, and two contradicting explicit claims are
+refused too (code 17).
 
 Exit codes: 0 ok, 10 restore failed, 11 rollout not complete, 12 budget
 exceeded, 13 image/digest mismatch, 14 template mismatch, 15 state unreadable,
@@ -195,9 +224,9 @@ while [ "$#" -gt 0 ]; do
         --deployment)               DEPLOY=$VAL ;;
         --secret)                   SECRET=$VAL ;;
         --budget)                   BUDGET=$VAL ;;
-        --expected-image)           EXPECTED_IMAGE=$VAL; IMAGE_SET=1 ;;
-        --expected-template-sha256) EXPECTED_TEMPLATE_SHA256=$VAL; SHA_SET=1 ;;
-        --expected-pull-secrets)    EXPECTED_PULL_SECRETS=$VAL; PULL_SECRETS_SET=1 ;;
+        --expected-image)           EXPECTED_IMAGE=$VAL; IMAGE_SET=1; CLI_IMAGE_SET=1 ;;
+        --expected-template-sha256) EXPECTED_TEMPLATE_SHA256=$VAL; SHA_SET=1; CLI_SHA_SET=1 ;;
+        --expected-pull-secrets)    EXPECTED_PULL_SECRETS=$VAL; PULL_SECRETS_SET=1; CLI_PULL_SET=1 ;;
         --pre-manifest)             PRE_MANIFEST=$VAL ;;
       esac
       shift 2
@@ -261,15 +290,34 @@ if [ -n "$PRE_MANIFEST" ]; then
   [ -n "$M_IMAGE" ] && [ -n "$M_SHA" ] || die 17 expected-state-unavailable kept \
     "manifest '$PRE_MANIFEST' does not describe an image/pod template"
   M_PULL=$(norm_pull "$M_PULL")
-  if [ "$IMAGE_SET" -eq 1 ] && [ "$EXPECTED_IMAGE" != "$M_IMAGE" ]; then
+  # Every explicitly provided expectation is cross-checked ON ITS OWN, one source
+  # at a time (review #312, item 1). The effective value used from here on is
+  # resolved CLI-over-environment, so comparing only that value lets a CLI flag
+  # which agrees with the manifest swallow an environment claim that contradicts
+  # it — `EXPECTED_IMAGE="" --expected-image <manifest image>` used to pass and
+  # then delete the Secret. All three expectations are handled identically, and
+  # the environment is checked FIRST so its contradiction is the one reported.
+  if [ "$ENV_IMAGE_SET" -eq 1 ] && [ "$ENV_EXPECTED_IMAGE" != "$M_IMAGE" ]; then
+    die 17 expected-state-conflict kept \
+      "environment EXPECTED_IMAGE '${ENV_EXPECTED_IMAGE}' contradicts the saved manifest '${M_IMAGE}'; a CLI flag cannot override an explicit environment claim; nothing executed"
+  fi
+  if [ "$ENV_SHA_SET" -eq 1 ] && [ "$ENV_EXPECTED_TEMPLATE_SHA256" != "$M_SHA" ]; then
+    die 17 expected-state-conflict kept \
+      "environment EXPECTED_TEMPLATE_SHA256 '${ENV_EXPECTED_TEMPLATE_SHA256}' contradicts the saved manifest '${M_SHA}'; a CLI flag cannot override an explicit environment claim; nothing executed"
+  fi
+  if [ "$ENV_PULL_SET" -eq 1 ] && [ "$(norm_pull "$ENV_EXPECTED_PULL_SECRETS")" != "$M_PULL" ]; then
+    die 17 expected-state-conflict kept \
+      "environment EXPECTED_PULL_SECRETS '$(norm_pull "$ENV_EXPECTED_PULL_SECRETS")' contradict the saved manifest '${M_PULL}'; a CLI flag cannot override an explicit environment claim; nothing executed"
+  fi
+  if [ "$CLI_IMAGE_SET" -eq 1 ] && [ "$EXPECTED_IMAGE" != "$M_IMAGE" ]; then
     die 17 expected-state-conflict kept \
       "explicitly provided image '${EXPECTED_IMAGE}' contradicts the saved manifest '${M_IMAGE}'; nothing executed"
   fi
-  if [ "$SHA_SET" -eq 1 ] && [ "$EXPECTED_TEMPLATE_SHA256" != "$M_SHA" ]; then
+  if [ "$CLI_SHA_SET" -eq 1 ] && [ "$EXPECTED_TEMPLATE_SHA256" != "$M_SHA" ]; then
     die 17 expected-state-conflict kept \
       "explicitly provided template sha256 '${EXPECTED_TEMPLATE_SHA256}' contradicts the saved manifest '${M_SHA}'; nothing executed"
   fi
-  if [ "$PULL_SECRETS_SET" -eq 1 ] && [ "$(norm_pull "$EXPECTED_PULL_SECRETS")" != "$M_PULL" ]; then
+  if [ "$CLI_PULL_SET" -eq 1 ] && [ "$(norm_pull "$EXPECTED_PULL_SECRETS")" != "$M_PULL" ]; then
     die 17 expected-state-conflict kept \
       "explicitly provided imagePullSecrets '$(norm_pull "$EXPECTED_PULL_SECRETS")' contradict the saved manifest '${M_PULL}'; nothing executed"
   fi
@@ -277,6 +325,26 @@ if [ -n "$PRE_MANIFEST" ]; then
   [ "$SHA_SET" -eq 1 ]             || EXPECTED_TEMPLATE_SHA256=$M_SHA
   [ "$PULL_SECRETS_SET" -eq 1 ]    || EXPECTED_PULL_SECRETS=$M_PULL
   log "expectations derived from $PRE_MANIFEST and cross-checked"
+fi
+
+# Two explicit claims that contradict EACH OTHER are refused as well, manifest or
+# not: silently preferring one source is the same defect class as letting a CLI
+# flag hide an environment claim (review #312, item 1). Unreachable when the
+# manifest path above already ran, because both sources were checked against it.
+if [ "$ENV_IMAGE_SET" -eq 1 ] && [ "$CLI_IMAGE_SET" -eq 1 ] \
+   && [ "$ENV_EXPECTED_IMAGE" != "$EXPECTED_IMAGE" ]; then
+  die 17 expected-state-conflict kept \
+    "environment EXPECTED_IMAGE '${ENV_EXPECTED_IMAGE}' contradicts --expected-image '${EXPECTED_IMAGE}'; state one claim or make them agree; nothing executed"
+fi
+if [ "$ENV_SHA_SET" -eq 1 ] && [ "$CLI_SHA_SET" -eq 1 ] \
+   && [ "$ENV_EXPECTED_TEMPLATE_SHA256" != "$EXPECTED_TEMPLATE_SHA256" ]; then
+  die 17 expected-state-conflict kept \
+    "environment EXPECTED_TEMPLATE_SHA256 '${ENV_EXPECTED_TEMPLATE_SHA256}' contradicts --expected-template-sha256 '${EXPECTED_TEMPLATE_SHA256}'; state one claim or make them agree; nothing executed"
+fi
+if [ "$ENV_PULL_SET" -eq 1 ] && [ "$CLI_PULL_SET" -eq 1 ] \
+   && [ "$(norm_pull "$ENV_EXPECTED_PULL_SECRETS")" != "$(norm_pull "$EXPECTED_PULL_SECRETS")" ]; then
+  die 17 expected-state-conflict kept \
+    "environment EXPECTED_PULL_SECRETS '$(norm_pull "$ENV_EXPECTED_PULL_SECRETS")' contradict --expected-pull-secrets '$(norm_pull "$EXPECTED_PULL_SECRETS")'; state one claim or make them agree; nothing executed"
 fi
 
 EXPECTED_PULL_SECRETS=$(norm_pull "$EXPECTED_PULL_SECRETS")

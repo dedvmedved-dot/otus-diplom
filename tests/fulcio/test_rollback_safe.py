@@ -30,6 +30,13 @@ PR #308 (issue #307, comment 16014):
       contradiction with the saved manifest is code 17 with zero calls;
   R6  a digest only authorises cleanup in the documented `sha256:<64 hex>`
       form, so two identical malformed references are refused;
+  R9  an environment expectation is cross-checked against the manifest on its
+      own: a `--expected-*` flag that agrees with the manifest cannot hide an
+      environment claim that contradicts it, and two contradicting explicit
+      claims are refused (review #312, item 1);
+  R10 a digest followed by a trailing LF is not the documented form, so it never
+      authorises cleanup (review #312, item 2: `$` + `.match()` accepted it;
+      `fullmatch` does not);
   R7  the deadline runs on a monotonic clock and its boundary is compared in
       nanoseconds, so a sub-second overrun cannot print PASS (driven by a stub
       clock — no wall-clock sleeping);
@@ -61,7 +68,7 @@ HISTORICAL_EVIDENCE = "evidence/P8/20261201T0300Z-304-fulcio-image-mutation"
 HISTORICAL_SHA = "e7d7a14b74c5c59924bcc000ca14abe5d6ec760d"
 NEW_IMAGE_FROM_304 = ("git.aiopslab.online/aiopslab/fulcio:v1.10.2@"
                       "sha256:f268bfac475259d2fcfc120eca9b0c775522c139e39a623ba8eda1856bd45168")
-EXPECTED_MIN_TESTS = 51   # main() fails if fewer tests than this actually run
+EXPECTED_MIN_TESTS = 59   # main() fails if fewer tests than this actually run
 
 STUB_CLOCK = r'''#!/usr/bin/env python3
 """Stub monotonic clock for the deadline tests (NOW_NS_CMD).
@@ -610,6 +617,122 @@ class FulcioRollbackSafeTest(unittest.TestCase):
         proc = self.run_rollback(env_extra={"EXPECTED_PULL_SECRETS": "   "})
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertIn("secret=absent", proc.stdout)
+
+    # ------------- R9: the CLI cannot hide an environment claim (review #312, 1)
+    def test_cli_flag_cannot_hide_env_image_conflict_with_manifest(self):
+        """Review #312 item 1: `EXPECTED_IMAGE=` + `--expected-image <manifest>`.
+
+        The flag used to overwrite the environment value *before* the manifest
+        cross-check, so the contradiction vanished and the procedure reached
+        `RESULT=PASS … secret=absent` after a real `delete secret`.
+        """
+        proc = self.run_rollback(env_extra={"EXPECTED_IMAGE": ""},
+                                 argv=["--expected-image", self.image])
+        self.assert_failure(proc, 17, "expected-state-conflict")
+        self.assert_secret_kept(proc)
+        self.assert_no_calls(proc)
+        self.assertIn("environment EXPECTED_IMAGE", proc.stdout)
+        self.assertNotIn("RESULT=PASS", proc.stdout)
+
+    def test_cli_flag_cannot_hide_env_template_sha_conflict_with_manifest(self):
+        proc = self.run_rollback(env_extra={"EXPECTED_TEMPLATE_SHA256": ""},
+                                 argv=["--expected-template-sha256", self.template_sha])
+        self.assert_failure(proc, 17, "expected-state-conflict")
+        self.assert_secret_kept(proc)
+        self.assert_no_calls(proc)
+        self.assertIn("environment EXPECTED_TEMPLATE_SHA256", proc.stdout)
+
+    def test_cli_flag_cannot_hide_env_pull_secrets_conflict_with_manifest(self):
+        # The environment says "no pull secrets", the manifest references one and
+        # the flag repeats the manifest list: the environment claim still loses.
+        proc = self.run_rollback(explicit_expectations=False,
+                                 manifest=self.manifest_with_secret,
+                                 env_extra={"EXPECTED_IMAGE": self.image,
+                                            "EXPECTED_TEMPLATE_SHA256": self.template_sha,
+                                            "EXPECTED_PULL_SECRETS": ""},
+                                 argv=["--expected-pull-secrets", "fulcio-registry-pull"])
+        self.assert_failure(proc, 17, "expected-state-conflict")
+        self.assert_secret_kept(proc)
+        self.assert_no_calls(proc)
+        self.assertIn("environment EXPECTED_PULL_SECRETS", proc.stdout)
+
+    def test_env_and_cli_agreeing_with_manifest_is_not_a_conflict(self):
+        """Non-vacuity for R9: agreement on both channels must still succeed."""
+        proc = self.run_rollback(argv=["--expected-image", self.image,
+                                       "--expected-template-sha256", self.template_sha,
+                                       "--expected-pull-secrets", ""])
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("RESULT=PASS code=0", proc.stdout)
+        self.assertIn("secret=absent", proc.stdout)
+
+    def test_env_and_cli_contradicting_without_manifest_is_refused(self):
+        """Two contradicting explicit claims are refused even with no manifest."""
+        proc = self.run_rollback(with_manifest=False,
+                                 argv=["--expected-image", NEW_IMAGE_FROM_304])
+        self.assert_failure(proc, 17, "expected-state-conflict")
+        self.assert_secret_kept(proc)
+        self.assert_no_calls(proc)
+        self.assertIn("contradicts --expected-image", proc.stdout)
+
+    # ------------- R10: only the exact documented digest (review #312, item 2)
+    def sha_of(self, deployment):
+        proc = _run([sys.executable, str(HELPER), "template-sha256",
+                     "--deployment-json", "-"], input=json.dumps(deployment))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        return proc.stdout.strip()
+
+    def test_trailing_newline_in_digest_from_cli_blocks_cleanup(self):
+        """Review #312 item 2: `$` + `.match()` accepted `sha256:<64 hex>\\n`.
+
+        The expected and the read-back image both carry the valid fixture digest
+        plus one LF and the template sha256 is recomputed for that template, so
+        the image comparison is "equal" — only the digest form can stop the
+        DELETE. `fullmatch` must report `13 image-digest-invalid`.
+        """
+        image = self.image + "\n"
+        deployment = self.deployment(image=image)
+        proc = self.run_rollback(self.scenario(deployment=deployment),
+                                 with_manifest=False,
+                                 explicit_expectations=False,
+                                 argv=["--expected-image", image],
+                                 env_extra={"EXPECTED_TEMPLATE_SHA256": self.sha_of(deployment),
+                                            "EXPECTED_PULL_SECRETS": ""})
+        self.assert_failure(proc, 13, "image-digest-invalid")
+        self.assert_secret_kept(proc)
+        self.assertNotIn("delete", self.labels(proc.calls))
+        self.assertEqual(self.labels(proc.calls), ["undo", "status", "get"])
+        self.assertIn("CHECK image status=ok", proc.stdout)
+        self.assertIn("CHECK image-digest status=mismatch", proc.stdout)
+        self.assertIn("documented sha256:<64 hex>", proc.stdout)
+
+    def test_trailing_newline_in_digest_from_environment_blocks_cleanup(self):
+        """Same trailing LF, stated through EXPECTED_IMAGE instead of the flag."""
+        image = self.image + "\n"
+        deployment = self.deployment(image=image)
+        proc = self.run_rollback(self.scenario(deployment=deployment),
+                                 with_manifest=False,
+                                 explicit_expectations=False,
+                                 env_extra={"EXPECTED_IMAGE": image,
+                                            "EXPECTED_TEMPLATE_SHA256": self.sha_of(deployment),
+                                            "EXPECTED_PULL_SECRETS": ""})
+        self.assert_failure(proc, 13, "image-digest-invalid")
+        self.assert_secret_kept(proc)
+        self.assertNotIn("delete", self.labels(proc.calls))
+        self.assertIn("CHECK image-digest status=mismatch", proc.stdout)
+
+    def test_helper_rejects_digest_with_trailing_newline(self):
+        """Helper level: the LF form is malformed, not "missing"."""
+        for image in (self.image + "\n",
+                      self.image + "\r\n",
+                      self.image + "\n\n"):
+            proc = _run([sys.executable, str(HELPER), "verify",
+                         "--deployment-json", "-",
+                         "--expected-image", image,
+                         "--expected-template-sha256", self.template_sha,
+                         "--expected-pull-secrets", ""],
+                        input=json.dumps(self.deployment(image=image)))
+            self.assertEqual(proc.returncode, 3, "%r -> %s" % (image, proc.stdout))
+            self.assertIn("VERDICT=FAIL reason=image-digest-invalid", proc.stdout)
 
     # ------------------------------------------- R6: documented digest format
     def test_matching_malformed_digest_blocks_cleanup(self):

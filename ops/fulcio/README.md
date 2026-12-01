@@ -30,14 +30,20 @@ defects, both reported in #306/#307:
    it includes an explicitly empty value: `EXPECTED_PULL_SECRETS=""` states "the
    pre-state had no pull secrets", so a manifest that lists one is a
    contradiction, not a default to be overwritten (`reason=expected-state-conflict`).
+   Both sources are cross-checked **independently and before the CLI can touch
+   them**: a `--expected-*` flag that agrees with the manifest does not excuse a
+   contradicting environment variable, and two contradicting explicit claims are
+   refused too — otherwise `EXPECTED_IMAGE="" --expected-image <manifest image>`
+   would hide the contradiction and authorise the Secret deletion.
 2. **Secret is removed only after a verified success.** Verification compares
    the read-back Deployment against those expectations: exact image string
    **and** a digest that is present on both sides, equal, and in the documented
-   `sha256:<64 lowercase hex>` form, canonical pod-template sha256, and the
-   pull-secret list. A matching *tag-only* reference carries no digest, and two
-   matching *malformed* references prove just as little, so neither ever
-   authorises cleanup (`code=13 reason=image-digest-missing` /
-   `reason=image-digest-invalid`).
+   `sha256:<64 lowercase hex>` form — matched with `fullmatch`, so a stray
+   trailing newline is not "the documented form" — canonical pod-template
+   sha256, and the pull-secret list. A matching *tag-only* reference carries no
+   digest, and two matching *malformed* references (including one with a
+   trailing LF) prove just as little, so neither ever authorises cleanup
+   (`code=13 reason=image-digest-missing` / `reason=image-digest-invalid`).
 3. **Ownership is checked before anything runs.** If the pre-mutation
    `imagePullSecrets` reference the Secret, the procedure refuses (code 17):
    that Secret was not created by order #304 and removing it would break pulls.
@@ -149,7 +155,9 @@ The suite drives `rollback.sh` with a stub `kubectl` (no cluster, no
 mutations) and — for the deadline boundary — a stub `NOW_NS_CMD` clock: success,
 every error code above, budget/grace accounting, delete-state reporting, argv
 validation, manifest/expectation contradictions (CLI *and* environment
-presence), digest-format rejection, monotonic-clock/sub-second deadline
+presence, checked independently — an agreeing flag never hides a contradicting
+environment variable), digest-format rejection (including a digest followed by a
+trailing LF), monotonic-clock/sub-second deadline
 precision, ordering (delete strictly after verification), `--timeout` slicing,
 and the guarantee that the #304 evidence file is untouched. It is deliberately
 not *vacuously* green: a missing PyYAML is an error rather than a skip, and the

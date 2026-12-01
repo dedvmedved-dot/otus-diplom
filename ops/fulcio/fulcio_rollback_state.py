@@ -112,7 +112,7 @@ def image_digest(image: str) -> str:
     return digest if sep else ""
 
 
-DIGEST_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
+DIGEST_RE = re.compile(r"sha256:[0-9a-f]{64}")
 
 
 def digest_is_valid(digest: str) -> bool:
@@ -122,8 +122,15 @@ def digest_is_valid(digest: str) -> bool:
     references pass, e.g. `img@sha256:12ab` or `img@tag`: the two strings were
     equal, so cleanup was authorised although nothing about the pulled bytes was
     proven (review #16086, item 2).
+
+    The match is a FULL match on purpose. `^sha256:[0-9a-f]{64}$` with
+    `re.match()` also accepts the same digest followed by one trailing newline,
+    because `$` matches just before a final `\n`; a read-back image carrying a
+    stray LF therefore compared equal AND digest-valid and authorised the
+    Secret deletion (review #312, item 2). `fullmatch` consumes the whole
+    string, so only the exact documented form passes.
     """
-    return bool(digest) and DIGEST_RE.match(digest) is not None
+    return bool(digest) and DIGEST_RE.fullmatch(digest) is not None
 
 
 def _load_yaml(path: str) -> dict:
