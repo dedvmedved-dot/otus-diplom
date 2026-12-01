@@ -41,3 +41,11 @@ $ PYTHONPATH=<dir with yaml.py raising ImportError> python3 tests/fulcio/test_ro
      rc=0, output='<empty: this branch adds/tracks nothing under that path>'
   d) the historical blob is still addressable by its pinned commit:
      sha256 6a14e238b4555a4f5a9669102255e940731876667ddfebd2efe049d02fcbd166  -
+
+## Note on SHAs
+The clone above was taken at `d7fb8e7` (source `0cda026` + the first evidence
+commit) — i.e. before this transcript itself was committed. Nothing the suite
+reads changed afterwards: `git diff --stat d7fb8e7..HEAD -- ops/ tests/` is
+empty, so the measured 59/59 applies to the current branch head as well. The
+source commit `0cda026a91b4537fce36edb2f2f68092a0b1aba0` is what a reviewer
+should pin.
