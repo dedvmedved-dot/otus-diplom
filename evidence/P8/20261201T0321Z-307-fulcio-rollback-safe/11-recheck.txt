@@ -1,0 +1,50 @@
+TASK=#307 re-check after tests-only hardening commit
+UTC=2026-12-01T03:24:11Z
+CONTEXT=fresh clone of engineer/307-fulcio-rollback-safe (single-branch), so 'main' does not resolve -> exercises the non-vacuous path via origin/main
+HEAD=8a7cda65d0577bbafcc3939bf69b887dd14b5f3a
+PRODUCTION_SOURCE_UNCHANGED_SHA=780b4ea699d09965ac21ffcc0e6cead2e987964e
+
+### ops/ artefact hashes (must equal the 780b4ea values)
+023649c081438ce4dafa7ba8cc68ee4bceee8e10a75b71acc07f0b6c54c47592  ops/fulcio/rollback.sh
+296ad72ce436d69b470e65cb66a16bd074c26f170239f3e2f4f405e28e33d687  ops/fulcio/fulcio_rollback_state.py
+b29ab5e97c2703460427d382cff11e507e61f3a6ef5d2bf550144bab37058c7f  ops/fulcio/README.md
+
+### git ls-tree HEAD -- evidence/P8/20261201T0300Z-304-fulcio-image-mutation/ (must be empty)
+(end, empty = branch adds nothing there)
+
+### git diff --name-status origin/main...HEAD
+A	evidence/P8/20261201T0321Z-307-fulcio-rollback-safe/10-test-run.txt
+A	evidence/P8/20261201T0321Z-307-fulcio-rollback-safe/result.md
+A	ops/fulcio/README.md
+A	ops/fulcio/fulcio_rollback_state.py
+A	ops/fulcio/rollback.sh
+A	tests/fulcio/fixtures/fulcio-deploy-pre-304.provenance.txt
+A	tests/fulcio/fixtures/fulcio-deploy-pre-304.yaml
+A	tests/fulcio/test_rollback_safe.py
+
+### suite: python3 tests/fulcio/test_rollback_safe.py -v
+test_budget_above_hard_cap_rejected_before_any_call (__main__.FulcioRollbackSafeTest.test_budget_above_hard_cap_rejected_before_any_call) ... ok
+test_budget_exhaustion_exits_12_and_keeps_secret (__main__.FulcioRollbackSafeTest.test_budget_exhaustion_exits_12_and_keeps_secret) ... ok
+test_expected_values_roundtrip_through_live_json (__main__.FulcioRollbackSafeTest.test_expected_values_roundtrip_through_live_json) ... ok
+test_fallback_apply_recovers_and_still_verifies (__main__.FulcioRollbackSafeTest.test_fallback_apply_recovers_and_still_verifies) ... ok
+test_historical_304_evidence_is_not_rewritten (__main__.FulcioRollbackSafeTest.test_historical_304_evidence_is_not_rewritten) ... ok
+test_image_mismatch_exits_13 (__main__.FulcioRollbackSafeTest.test_image_mismatch_exits_13) ... ok
+test_missing_expectations_exits_17_without_calls (__main__.FulcioRollbackSafeTest.test_missing_expectations_exits_17_without_calls) ... ok
+test_prestate_referencing_the_secret_is_rejected (__main__.FulcioRollbackSafeTest.test_prestate_referencing_the_secret_is_rejected) ... ok
+test_pull_secrets_drift_exits_16 (__main__.FulcioRollbackSafeTest.test_pull_secrets_drift_exits_16) ... ok
+test_restore_failure_keeps_secret_and_exits_10 (__main__.FulcioRollbackSafeTest.test_restore_failure_keeps_secret_and_exits_10) ... ok
+test_rollout_status_timeout_is_sliced_from_the_budget (__main__.FulcioRollbackSafeTest.test_rollout_status_timeout_is_sliced_from_the_budget) ... ok
+test_secret_delete_failure_exits_20 (__main__.FulcioRollbackSafeTest.test_secret_delete_failure_exits_20) ... ok
+test_state_unreadable_exits_15 (__main__.FulcioRollbackSafeTest.test_state_unreadable_exits_15) ... ok
+test_success_removes_secret_after_verification (__main__.FulcioRollbackSafeTest.test_success_removes_secret_after_verification) ... ok
+test_success_with_keep_secret_flag (__main__.FulcioRollbackSafeTest.test_success_with_keep_secret_flag) ... ok
+test_tag_only_drift_exits_13_with_digest_note (__main__.FulcioRollbackSafeTest.test_tag_only_drift_exits_13_with_digest_note) ... ok
+test_template_mismatch_exits_14 (__main__.FulcioRollbackSafeTest.test_template_mismatch_exits_14) ... ok
+test_undo_failure_without_fallback_exits_10 (__main__.FulcioRollbackSafeTest.test_undo_failure_without_fallback_exits_10) ... ok
+test_wait_failure_keeps_secret_and_exits_11 (__main__.FulcioRollbackSafeTest.test_wait_failure_keeps_secret_and_exits_11) ... ok
+
+----------------------------------------------------------------------
+Ran 19 tests in 5.770s
+
+OK
+rc=0
