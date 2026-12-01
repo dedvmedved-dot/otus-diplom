@@ -189,13 +189,27 @@ def main():
                    "--fail" not in gate_code and "|| true" not in gate_code and "set +e" not in gate_code))
     # #331 remark: a control byte that is not LF/TAB/CR was accepted inside an
     # additional key or an additional string value, so rc=0 did not imply valid JSON
-    scan_line = gate_code.split("bad_bytes=", 1)[1].split("\n", 1)[0] if "bad_bytes=" in gate_code else ""
+    scan_idx = gate_code.find('> "$scan"')
     guards.append(("the control-byte scan reads the raw body and runs before the JSON reader",
-                   'bad_bytes="$(tr -d ' in gate_code
+                   'scan="$tmp.scan"' in gate_code
                    and "tr -d '\\011\\012\\015" in gate_code
-                   and '< "$tmp"' in scan_line
-                   and gate_code.index("bad_bytes=") < gate_code.index("awk -v diag="),
-                   scan_line.strip()[:70]))
+                   and scan_idx >= 0
+                   and '< "$tmp"' in gate_code.split('> "$scan"')[0].split("tr -d ", 1)[-1]
+                   and scan_idx < gate_code.index("awk -v diag="),
+                   f"scan at {scan_idx}, reader at {gate_code.find('awk -v diag=')}"))
+    # #332 remark: a pipeline carries only the status of its last command, so a
+    # failing tr/wc turned an unexamined body into rc=0; every step must be checked
+    guards.append(("the scan cannot fail open: tr and wc each have their own status check before awk",
+                   "tr_rc=$?" in gate_code and "wc_rc=$?" in gate_code
+                   and '[ "$tr_rc" -eq 0 ] ||' in gate_code
+                   and '[ "$wc_rc" -eq 0 ] ||' in gate_code
+                   and gate_code.index("tr_rc=$?") < gate_code.index("wc_rc=$?")
+                   < gate_code.index("awk -v diag=")
+                   and "| wc -c" not in gate_code,
+                   "separate commands, no pipeline"))
+    guards.append(("the scan's byte count is validated as a number before it is compared",
+                   'case "$bad_bytes" in' in gate_code and "*[!0-9]*" in gate_code
+                   and gate_code.index('case "$bad_bytes" in') < gate_code.index('if [ "$bad_bytes" -ne 0 ]')))
     guards.append(("the string reader refuses every byte below 0x20, not only LF, TAB and CR",
                    'if (c < " ") {' in gate_code and "export LC_ALL=C" in gate_code,
                    "byte comparison in the C locale"))

@@ -53,7 +53,11 @@
 # therefore examined as BYTES, before the parser runs: below 0x20 only TAB
 # (0x09), LF (0x0A) and CR (0x0D) may appear in a JSON document at all, and even
 # those three are rejected inside a string. The comparison is done in the C
-# locale so it is a byte comparison on every shell and awk in the image.
+# locale so it is a byte comparison on every shell and awk in the image. The scan
+# itself is fail-closed (#332 review): its read, its filter and its count are three
+# commands whose statuses are checked individually, because in a pipeline only the
+# last status survives and a broken tr/wc would have turned an unexamined body
+# into an ACCEPT with rc=0.
 #
 # WHY get-roots AND NOT add-chain
 # get-roots is a pure read. add-chain would append an entry to the log, i.e. the
@@ -111,7 +115,7 @@ max_bytes="${CT_GATE_MAX_BYTES:-4194304}"
 
 tmp="${TMPDIR:-/tmp}/ct-gate.$$"
 cleanup() {
-    rm -f "$tmp" "$tmp.err" "$tmp.awk" "$tmp.diag" "$tmp.certs" "$tmp.b64" "$tmp.der"
+    rm -f "$tmp" "$tmp.err" "$tmp.awk" "$tmp.diag" "$tmp.certs" "$tmp.b64" "$tmp.der" "$tmp.scan"
 }
 trap cleanup EXIT INT TERM
 
@@ -136,7 +140,31 @@ fi
 #     The octal escapes are three digits at most (busybox tr reads \0377 as \037
 #     followed by a literal '7', i.e. a reversed range it drops silently) - the
 #     in-image test pins that the set really deletes everything from 0x20 up.
-bad_bytes="$(tr -d '\011\012\015\40-\377' < "$tmp" | wc -c)"
+#     WHY THREE SEPARATE COMMANDS WITH EXPLICIT STATUS CHECKS (#332 review)
+#     This used to be one pipeline, `tr -d <set> < "$tmp" | wc -c`. A pipeline
+#     reports the status of its LAST command only, so a `tr` that could not open,
+#     read or filter the body still left `wc` to answer 0 on empty input: the scan
+#     then claimed "no forbidden byte" and the reader parsed a document that had
+#     never been examined, i.e. the check failed OPEN. The same held when `wc`
+#     itself failed or printed something that is not a number: the `[ ... -ne 0 ]`
+#     test errored, its non-zero status was read as "condition false", and awk ran
+#     anyway. Each step now writes its own status into a variable that is checked
+#     BEFORE the next step and long before awk: a failed read, a failed filter or a
+#     missing count is an unconditional refusal with a diagnostic, never an ACCEPT.
+scan="$tmp.scan"
+tr -d '\011\012\015\40-\377' < "$tmp" > "$scan"
+tr_rc=$?
+[ "$tr_rc" -eq 0 ] || \
+    fail "control-byte scan failed: tr exited ${tr_rc} while filtering $tmp, so the body was not scanned and cannot be accepted"
+bad_bytes="$(wc -c < "$scan")"
+wc_rc=$?
+[ "$wc_rc" -eq 0 ] || \
+    fail "control-byte scan failed: wc exited ${wc_rc} while counting the filtered bytes of $tmp, so the body was not scanned and cannot be accepted"
+case "$bad_bytes" in
+    '' | *[!0-9]*)
+        fail "control-byte scan failed: wc reported '${bad_bytes}' instead of a byte count for $tmp, so the body was not scanned and cannot be accepted"
+        ;;
+esac
 if [ "$bad_bytes" -ne 0 ]; then
     # "<byte offset> <byte value>" of the frontmost byte below 0x20 that JSON does
     # not allow anywhere. Reached only when the count above already found one, so

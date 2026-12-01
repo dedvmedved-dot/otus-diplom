@@ -240,9 +240,10 @@ def gate_shells(work, gate_script, pinned_rootfs):
 
 def gate_tr_set(gate_script):
     """The `tr -d` set the gate carries, taken literally out of its source line (no
-    regex escaping: the set contains backslashes and quotes)."""
+    regex escaping: the set contains backslashes and quotes). #332: the scan is no
+    longer a pipeline, so the set is read from the `tr` command line itself."""
     for line in gate_script.splitlines():
-        if line.startswith("bad_bytes=") and "tr -d '" in line:
+        if "tr -d '" in line:
             return line.split("tr -d '", 1)[1].split("'", 1)[0]
     return None
 
@@ -257,8 +258,8 @@ def byte_scan_pin(gate_script, work, shells, pinned_rootfs):
     forbids and nothing else (TAB, LF, CR and everything from 0x20 up must go)."""
     print("\n== A2. document-wide byte scan: the tr set the gate carries, executed in the image ==")
     trset = gate_tr_set(gate_script)
-    ok = check("the gate counts forbidden bytes with `tr -d <set> | wc -c` on the raw body",
-               trset is not None, trset or "no `bad_bytes=` line found in the gate")
+    ok = check("the gate filters the raw body with `tr -d <set>` and counts the survivors with `wc -c`",
+               trset is not None, trset or "no `tr -d '<set>'` line found in the gate")
     if not ok:
         return
     forbidden = [b for b in range(256) if b < 0x20 and b not in (9, 10, 13)]
@@ -280,6 +281,109 @@ def byte_scan_pin(gate_script, work, shells, pinned_rootfs):
         check(f"[{label}] the set deletes the other {256 - len(forbidden)} byte values "
               f"(TAB, LF, CR and 0x20-0xFF)", r.stdout.strip() == str(len(forbidden)),
               f"left={r.stdout.strip()}")
+
+
+def _shim_dir(label, pinned_rootfs, work, tag):
+    """Where a wrapper for one userspace lives, and the path to prefix PATH with:
+    inside the image rootfs for the pinned-image shell, in the work dir otherwise."""
+    if label == "pinned-image":
+        d = os.path.join(pinned_rootfs, "tmp", "shim-" + tag)
+        prefix = "/tmp/shim-" + tag
+    else:
+        d = os.path.join(work, "shim-" + tag)
+        prefix = d
+    os.makedirs(d, exist_ok=True)
+    return d, prefix
+
+
+def _write_shim(d, tool, text):
+    p = os.path.join(d, tool)
+    open(p, "w").write(text)
+    os.chmod(p, 0o755)
+    return p
+
+
+def scan_fault_tests(routes, work, shells, pinned_rootfs, port):
+    """#332 review: the document-wide scan must fail CLOSED.
+
+    The scan was one pipeline, `tr -d <set> | wc -c`. A pipeline carries only the
+    status of its last command, so a `tr` that could not read or filter the body
+    still left `wc` answering 0 on empty input: the check said "no forbidden byte",
+    the reader parsed a document nobody had examined, and the gate exited 0. A `wc`
+    that failed, or printed a word instead of a count, made the `[ ... -ne 0 ]`
+    test error out - a non-zero status read as "condition false" - and awk ran
+    anyway. Both are fail-open paths on a VALID body: the answer itself gives the
+    gate no reason to refuse, so a refusal here can only come from the scan.
+
+    Each control below puts a wrapper named `tr` (or `wc`) earlier on PATH so that
+    it fails, fetches /ok, and requires the gate's own refusal with its own
+    diagnostic. The passthrough twin of the same wrapper must still ACCEPT: that is
+    what proves the refusal above is the fault and not the wrapper's presence.
+    """
+    print("\n== A4. the control-byte scan cannot fail open: a broken tr/wc must REFUSE (#332 review)")
+    base_path = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    url = f"http://127.0.0.1:{port}/ok"
+    check("the fault controls below are aimed at a VALID answer (nothing else to refuse)",
+          routes["/ok"][0] == 200 and routes["/ok"][2] == "ok", "/ok")
+    for label, prefix, script in shells:
+        # A wrapper on PATH can only be hit if the shell resolves `tr`/`wc` through
+        # PATH. busybox built with a standalone shell dispatches its own applets
+        # internally and never looks at PATH: such a userspace cannot be faulted
+        # this way at all, and saying so is part of the control, not a silent skip.
+        d, pathd = _shim_dir(label, pinned_rootfs, work, "probe")
+        _write_shim(d, "tr", "#!/bin/sh\nexit 7\n")
+        probe = subprocess.run(prefix + ["-c", "PATH=%s:$PATH; tr </dev/null; exit $?" % pathd],
+                               env=dict(os.environ, PATH=base_path), capture_output=True, text=True)
+        interceptable = probe.returncode == 7
+        if not interceptable:
+            check(f"[{label}] this shell dispatches tr internally (applet table, not PATH), so a "
+                  f"PATH wrapper cannot model a broken applet: the fault controls below apply to "
+                  f"the userspaces where interception works, and the negative control in 06 shows "
+                  f"the fail-open on this gate's predecessor", True,
+                  f"probe rc={probe.returncode} (7 would mean the wrapper ran)")
+            continue
+        check(f"[{label}] PATH resolves tr to a wrapper (fault injection is possible here)",
+              interceptable, "probe rc=7")
+        real = {}
+        for tool in ("tr", "wc"):
+            r = subprocess.run(prefix + ["-c", f"command -v {tool}"], capture_output=True, text=True)
+            real[tool] = r.stdout.strip().splitlines()[0] if r.stdout.strip() else ""
+            check(f"[{label}] the real {tool} the passthrough twin will wrap is resolvable",
+                  bool(real[tool]), real[tool] or "command -v said nothing")
+        cases = [
+            ("tr-exit-1", "tr", "#!/bin/sh\nexit 1\n",
+             "control-byte scan failed: tr exited 1",
+             "tr exits 1 and writes nothing (read/filter error)"),
+            ("wc-exit-1", "wc", "#!/bin/sh\nexit 1\n",
+             "control-byte scan failed: wc exited 1",
+             "wc exits 1 and writes nothing (count error)"),
+            ("wc-garbage", "wc", "#!/bin/sh\nprintf 'not-a-count\\n'\nexit 0\n",
+             "instead of a byte count",
+             "wc exits 0 but reports a non-number"),
+        ]
+        for tag, tool, body, needle, why in cases:
+            d, pathd = _shim_dir(label, pinned_rootfs, work, tag)
+            _write_shim(d, tool, body)
+            env = dict(os.environ, CT_ROOTS_URL=url, CT_GATE_TIMEOUT="5",
+                       PATH=pathd + ":" + base_path)
+            r = subprocess.run(prefix + [script], env=env, capture_output=True, text=True)
+            out = (r.stderr or "") + (r.stdout or "")
+            ok = (r.returncode == 1 and "CT-GATE: OK" not in out
+                  and "control-byte scan failed" in out and needle in out)
+            first = (out.strip().splitlines() or [""])[0][:90]
+            check(f"[{label}] valid body + {why} -> REFUSE, never ACCEPT", ok,
+                  f"rc={r.returncode} {first}")
+        for tag, tool in (("tr-pass", "tr"), ("wc-pass", "wc")):
+            d, pathd = _shim_dir(label, pinned_rootfs, work, tag)
+            _write_shim(d, tool, f'#!/bin/sh\nexec {real[tool]} "$@"\n')
+            env = dict(os.environ, CT_ROOTS_URL=url, CT_GATE_TIMEOUT="5",
+                       PATH=pathd + ":" + base_path)
+            r = subprocess.run(prefix + [script], env=env, capture_output=True, text=True)
+            first = ((r.stdout or "").strip().splitlines() or [""])[0][:90]
+            check(f"[{label}] twin: passthrough {tool} wrapper, same valid body -> ACCEPT "
+                  f"(so the refusal above is the fault, not PATH)", 
+                  r.returncode == 0 and "CT-GATE: OK" in (r.stdout or ""),
+                  f"rc={r.returncode} {first}")
 
 
 def json_oracle(routes):
@@ -320,6 +424,7 @@ def gate_tests(gate_script, anchors_cm, work, pinned_rootfs=None):
               "no --pinned-rootfs given: the in-image run is mandatory for this package")
     byte_scan_pin(gate_script, work, shells, pinned_rootfs)
     try:
+        scan_fault_tests(routes, work, shells, pinned_rootfs, port)
         for label, prefix, script in shells:
             cmd = prefix + [script]
             for route in sorted(routes):
