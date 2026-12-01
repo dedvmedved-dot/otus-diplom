@@ -1,0 +1,13 @@
+# ns portal inventory (read-only) — P8C #320, claim row 1 of the readiness table
+# utc: 2026-12-01T08:50:13Z
+# cmd: kubectl -n portal get deploy,sts,pod,svc -o wide
+NAME              READY   STATUS    RESTARTS   AGE   IP               NODE      NOMINATED NODE   READINESS GATES
+pod/portal-db-1   2/2     Running   0          42d   10.244.254.108   node-03   <none>           <none>
+pod/portal-db-2   2/2     Running   0          42d   10.244.190.50    node-01   <none>           <none>
+pod/portal-db-3   2/2     Running   0          42d   10.244.184.22    node-02   <none>           <none>
+
+NAME                   TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)    AGE   SELECTOR
+service/portal-db-r    ClusterIP   10.108.123.23   <none>        5432/TCP   42d   cnpg.io/cluster=portal-db,cnpg.io/podRole=instance
+service/portal-db-ro   ClusterIP   10.96.132.53    <none>        5432/TCP   42d   cnpg.io/cluster=portal-db,cnpg.io/instanceRole=replica
+service/portal-db-rw   ClusterIP   10.97.204.143   <none>        5432/TCP   42d   cnpg.io/cluster=portal-db,cnpg.io/instanceRole=primary
+# note: no Portal application Deployment/StatefulSet exists; only the CNPG portal-db cluster.
