@@ -1,0 +1,29 @@
+# 16 — reproduction from a FRESH clone of this branch (no local state)
+# clone: /tmp/verify324  HEAD=ae41b62a98f929fd0faed022d158df87a4be1517  shallow=true
+# chart: /tmp/chart324/scaffold 0.6.125
+# date : 2026-12-01T09:59:33Z
+
+$ bash manifests/sigstore/ct-enable/verify_ct_enable.sh /tmp/chart324/scaffold
+PASS  rolled-back render is structurally identical to the baseline render  [Secrets redacted; document set compared by kind/namespace/name]
+
+RESULT=PASS checks=32 failed=0
+exit=0
+
+$ bash evidence/.../scripts/rehearse_reverse.sh manifests/sigstore/ct-enable
+CHECK undo-320b restores the 320a-only state: PASS
+BYTE-EXACT: PASS  (4a9106a4ccd0e05eb9b89f164553fa05a6ec123a3573b677e03f177e93808ea4)
+REHEARSAL RESULT=PASS baseline=4a9106a4ccd0e05eb9b89f164553fa05a6ec123a3573b677e03f177e93808ea4 a_only=1ad87aec156ff7a1dfccf7695788923d73edeeab8dc0cfc1d0865234cfa4f997 both=3dcd01089e6f453cebdffa8ee36fe35017959565f418a1e6dbeeded7ca9cbda8 back_after_320b=1ad87aec156ff7a1dfccf7695788923d73edeeab8dc0cfc1d0865234cfa4f997 final=4a9106a4ccd0e05eb9b89f164553fa05a6ec123a3573b677e03f177e93808ea4
+
+$ bash evidence/.../scripts/apply_in_worktree.sh $PWD /tmp/ev324-clean2 /tmp/chart324/scaffold
+exit=0
+PASS  render before: helm template exit 0 -> 03-render-before.yaml (1118 lines)
+PASS  render after: helm template exit 0 -> 03-render-after.yaml (1473 lines)
+PASS  render assertions: RESULT=PASS (04-render-assertions.txt)
+PASS  the only modified path is manifests/sigstore/values.yaml
+PASS  no other new files in the worktree
+APPLY RESULT=PASS
+
+$ tail -3 /tmp/ev324-clean2/04-render-assertions.txt
+PASS  negative control: unpatched render is still Type=github-workflow (SAN not issuable)
+
+RENDER RESULT=PASS checks=40 failed=0
