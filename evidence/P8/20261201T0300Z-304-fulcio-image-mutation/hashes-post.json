@@ -1,0 +1,23 @@
+{
+  "configmap/trust-anchors": {
+    "keys": [
+      "current.json",
+      "v1.fulcio-intermediate.pem",
+      "v1.fulcio-root.pem",
+      "v1.manifest.json",
+      "v1.rekor.pem"
+    ],
+    "keys_count": 5,
+    "sha256": "7fd24095297b0a264c4d6fe4bcc2e3e95bafad97bbe927ca3660e96ad2b3f4e4"
+  },
+  "secret/fulcio-tls": {
+    "keys": [
+      "ca.crt",
+      "tls.crt",
+      "tls.key"
+    ],
+    "keys_count": 3,
+    "sha256": "85b34ac57b2cf411af4d804623f78ea537b97b16521ba99de1caa0dc5555c120"
+  },
+  "utc": "2026-12-01T03:01:12Z"
+}

@@ -1,0 +1,11 @@
+# deployment/fulcio: normalized pre (revision 1) vs post (revision 2) diff
+# only spec.template.spec.containers[0].image and .imagePullSecrets[0].name changed;
+# the rest are server-managed metadata/status fields.
+DIFF .metadata.annotations.deployment.kubernetes.io/revision | 1 -> 2
+DIFF .metadata.generation | 1 -> 2
+DIFF .metadata.resourceVersion | 57934661 -> 58783624
+DIFF .spec.template.spec.containers[0].image | ghcr.io/sigstore/fulcio:v1.10.2@sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f -> git.aiopslab.online/aiopslab/fulcio:v1.10.2@sha256:f268bfac475259d2fcfc120eca9b0c775522c139e39a623ba8eda1856bd45168
+DIFF .spec.template.spec.imagePullSecrets[0].name | None -> fulcio-registry-pull
+DIFF .status.conditions[1].lastUpdateTime | 2026-11-29T22:08:22Z -> 2026-12-01T03:01:03Z
+DIFF .status.conditions[1].message | ReplicaSet "fulcio-85c6d44b4d" has successfully progressed. -> ReplicaSet "fulcio-557c596478" has successfully progressed.
+DIFF .status.observedGeneration | 1 -> 2

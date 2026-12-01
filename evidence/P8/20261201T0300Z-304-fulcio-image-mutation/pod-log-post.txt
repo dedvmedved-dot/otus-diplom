@@ -1,0 +1,7 @@
+=== fulcio pod log after mutation (trimmed: startup lines + health probe summary) ===
+2026-12-01T03:01:02.991Z	[34mINFO[0m	app/grpc.go:242	listening on grpc at [::]:5554
+2026-12-01T03:01:02.992Z	[34mINFO[0m	app/http.go:138	listening on http at 0.0.0.0:5555
+2026-12-01T03:01:02.992Z	[34mINFO[0m	app/grpc.go:290	listening on grpc at @fulcio-legacy-grpc-socket
+
+health Check calls OK: 55 (all code=OK)
+fatal/panic occurrences in full log: 0 (full log lines: 58)

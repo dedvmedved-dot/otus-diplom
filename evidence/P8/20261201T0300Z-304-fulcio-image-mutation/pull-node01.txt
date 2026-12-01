@@ -1,0 +1,63 @@
+=== Fulcio v1.10.2 -- read-only registry pull verification (cluster node) ===
+node:    node-01
+utc:     2026-12-01T02:58:56Z
+python:  3.11.2
+request: git.aiopslab.online/aiopslab/fulcio:v1.10.2 @ sha256:f268bfac475259d2fcfc120eca9b0c775522c139e39a623ba8eda1856bd45168
+
+credential file: /root/299-mut/pull.token mode=600 owner_uid=0 (value never printed)
+
+--- 1. anonymous /v2/ (expected 401) ---
+  HTTP 401
+  realm host/path: git.aiopslab.online/v2/token
+  [PASS] anonymous /v2/ rejected (401) -- HTTP 401
+
+--- 2. bearer token for scope repository:aiopslab/fulcio:pull ---
+  HTTP 200
+  token payload (values redacted): UserID=1 Scope=read:package access=[]
+  [PASS] bearer token issued for pull scope -- access entries: 0
+  [PASS] credential carries no push/publish action on the repository -- publisher capability absent
+
+--- 3. manifest by digest (sha256:f268bfac475259d2fcfc120eca9b0c775522c139e39a623ba8eda1856bd45168) ---
+  HTTP 200
+  Content-Type: application/vnd.oci.image.manifest.v1+json
+  Docker-Content-Digest: sha256:f268bfac475259d2fcfc120eca9b0c775522c139e39a623ba8eda1856bd45168
+  body sha256: sha256:f268bfac475259d2fcfc120eca9b0c775522c139e39a623ba8eda1856bd45168 (4130 bytes)
+  [PASS] manifest body digest == requested digest
+  [PASS] Docker-Content-Digest == requested digest
+  mediaType: application/vnd.oci.image.manifest.v1+json  schemaVersion: 2
+  [PASS] manifest is a single image manifest (not an index) -- layers key present
+
+--- 4. tag v1.10.2 resolves to the same digest ---
+  HTTP 200  Docker-Content-Digest: sha256:f268bfac475259d2fcfc120eca9b0c775522c139e39a623ba8eda1856bd45168
+  [PASS] tag v1.10.2 -> sha256:f268bfac475259d2fcfc120eca9b0c775522c139e39a623ba8eda1856bd45168 -- tag digest sha256:f268bfac475259d2fcfc120eca9b0c775522c139e39a623ba8eda1856bd45168
+
+--- 5. config + all layer blobs: availability, digest, size ---
+  entries: config=1 layers=14 total=15
+  [PASS] layer count is 14 (as in #298 publication) -- 14 layers
+  [PASS] config sha256:2db217daab5c16b926ef389b0bdad1ded813008f66e3a6624fca81a94c3260b3 -- bytes=3023 size_hdr=3023 0.18s
+  [PASS] layer[00] sha256:185077e7ac798254175b5ed4af0aff70acd9dbf06bf8e49e9e65a878e8749cca -- bytes=124171 size_hdr=124171 0.31s
+  [PASS] layer[01] sha256:d692be7c9024d96f8016f8e40d98d1c969a3544d668d089c16699ea09b8824e2 -- bytes=12742 size_hdr=12742 0.22s
+  [PASS] layer[02] sha256:212b1f7d3e10fd8e857607e330991748224c01d7be4f6e79e2c9e51e55cf28c6 -- bytes=298446 size_hdr=298446 0.37s
+  [PASS] layer[03] sha256:b1213256d5165e17df5f226814f0019aa76ffdc810821b0107e7c756fa71e61d -- bytes=266492 size_hdr=266492 0.36s
+  [PASS] layer[04] sha256:c22a0f6417395f1c73015c97bd3056c372066fe2c303aec0e940d15852d42178 -- bytes=31891 size_hdr=31891 0.22s
+  [PASS] layer[05] sha256:ee996d17e8fb2973f9f62463c1a3e06e4c5446cc83afe4901e85af9be2afede0 -- bytes=77 size_hdr=77 0.17s
+  [PASS] layer[06] sha256:998242e1fcf2e9dfba2241a02c1bb7127dbb65541306bb53d8d4da1de3d37384 -- bytes=195 size_hdr=195 0.17s
+  [PASS] layer[07] sha256:07776a16f0dcbce4734839b00410807de3e2d5bd42527fdf55687f01922bc7bb -- bytes=130 size_hdr=130 0.17s
+  [PASS] layer[08] sha256:a3a1e4d7f35d5aecbf98100357e5e355b60dc482ad16e6005c55bad442d2c153 -- bytes=168 size_hdr=168 0.17s
+  [PASS] layer[09] sha256:e5d29e20b1588bab96c88250910745c1d2affd561e70553c6bced1d14948f30d -- bytes=87 size_hdr=87 0.18s
+  [PASS] layer[10] sha256:1faef3177528ea441cc1c677bd17913b3af170dbd50a969c518a00882350f05b -- bytes=360 size_hdr=360 0.17s
+  [PASS] layer[11] sha256:4b4facb2dae090966d5e7f37ab9e0eddfdb8769dcb97cb721e91e9d40fec4953 -- bytes=318 size_hdr=318 0.17s
+  [PASS] layer[12] sha256:50e713eae801efd8d67fb7097172d0d5cc455d070d6fc82a8705d5fdb8b42451 -- bytes=141211 size_hdr=141211 0.32s
+  [PASS] layer[13] sha256:81e4fc5797f91ef56ce84850afded68ca48c13a998e06c4cf2e5e8391d3143cb -- bytes=24494895 size_hdr=24494895 2.89s
+
+  transferred (streamed, discarded): 25374206 bytes
+
+--- 6. locally cached image state untouched (no pull into containerd) ---
+  method: HTTP API v2 pull with per-blob sha256 verification;
+  no blob written to /var/lib/containerd, no image record created.
+
+--- result ---
+  checks: 23, passed: 23, failed: 0
+  verifying node: node-01
+  exit: 0
+{"node": "node-01", "utc": "2026-12-01T02:59:02Z", "digest": "sha256:f268bfac475259d2fcfc120eca9b0c775522c139e39a623ba8eda1856bd45168", "checks_total": 23, "checks_failed": 0, "layers": 14, "bytes_streamed": 25374206}
