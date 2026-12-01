@@ -24,6 +24,7 @@ UTC runid `20261201T083122Z`. Роль: engineer. Наряд #319 (commit `e13c3
 | `20-offline-render-verify.txt` | офлайн-проверка подготовленного diff и отката: `RESULT=PASS checks=32 failed=0` |
 | `raw/p8c320/*.json` | сырые `kubectl -o json` снимки центральных объектов (Fulcio/Rekor Deployment, CM `fulcio-config`, CM `trust-anchors`) — без Secret |
 | `raw/p8c320/inventory-compact.txt` | компактный вид инвентаря (workload'ы/pods/services/namespaces); полные JSON-дампы этих четырёх объектов не коммитились — они воспроизводятся `harness/capture-live-10.sh`, а их полное содержимое отражено в `10-live-contour.txt` |
+| `21-fresh-clone-verify.txt` | проверка из чистого single-branch клона ветки тем же harness'ом: `RESULT=PASS checks=32 failed=0` |
 | `harness/*` | скрипты сбора и проверки (воспроизводимость) |
 
 ## Как воспроизвести
