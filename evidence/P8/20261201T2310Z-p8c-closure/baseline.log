@@ -1,0 +1,471 @@
+$ go version
+go version go1.27.3 linux/amd64
+exit: 0
+$ go build ./...
+go: downloading k8s.io/api v0.36.2
+go: downloading k8s.io/apimachinery v0.36.2
+go: downloading k8s.io/client-go v0.36.2
+go: downloading github.com/jackc/pgx/v5 v5.11.0
+go: downloading k8s.io/klog/v2 v2.140.0
+go: downloading gopkg.in/inf.v0 v0.9.1
+go: downloading k8s.io/utils v0.0.0-20260210185600-b8788abfbbc2
+go: downloading sigs.k8s.io/randfill v1.0.0
+go: downloading golang.org/x/net v0.49.0
+go: downloading k8s.io/kube-openapi v0.0.0-20260317180543-43fb72c5454a
+go: downloading sigs.k8s.io/structured-merge-diff/v6 v6.3.2
+go: downloading github.com/go-logr/logr v1.4.3
+go: downloading github.com/jackc/puddle/v2 v2.2.2
+go: downloading sigs.k8s.io/json v0.0.0-20250730193827-2d320260d730
+go: downloading github.com/fxamacker/cbor/v2 v2.9.0
+go: downloading sigs.k8s.io/yaml v1.6.0
+go: downloading github.com/google/gnostic-models v0.7.0
+go: downloading google.golang.org/protobuf v1.36.12-0.20260120151049-f2248ac996af
+go: downloading golang.org/x/time v0.14.0
+go: downloading golang.org/x/term v0.39.0
+go: downloading golang.org/x/oauth2 v0.34.0
+go: downloading github.com/jackc/pgpassfile v1.0.0
+go: downloading github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761
+go: downloading golang.org/x/text v0.33.0
+go: downloading github.com/json-iterator/go v1.1.12
+go: downloading go.yaml.in/yaml/v2 v2.4.3
+go: downloading golang.org/x/sync v0.19.0
+go: downloading github.com/x448/float16 v0.8.4
+go: downloading go.yaml.in/yaml/v3 v3.0.4
+go: downloading github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc
+go: downloading golang.org/x/sys v0.40.0
+go: downloading github.com/modern-go/concurrent v0.0.0-20180306012644-bacd9c7ef1dd
+go: downloading github.com/modern-go/reflect2 v1.0.3-0.20250322232337-35a7c28c31ee
+go: downloading github.com/go-openapi/swag v0.23.0
+go: downloading github.com/go-openapi/jsonreference v0.20.2
+go: downloading gopkg.in/evanphx/json-patch.v4 v4.13.0
+go: downloading github.com/emicklei/go-restful/v3 v3.13.0
+go: downloading github.com/mailru/easyjson v0.7.7
+go: downloading github.com/go-openapi/jsonpointer v0.21.0
+go: downloading github.com/josharian/intern v1.0.0
+exit: 0
+$ go vet ./...
+go: downloading github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
+exit: 0
+$ go test ./...
+ok  	github.com/dedvmedved-dot/otus-diplom/portal/cmd/portal	0.019s
+ok  	github.com/dedvmedved-dot/otus-diplom/portal/internal/auth	0.006s
+ok  	github.com/dedvmedved-dot/otus-diplom/portal/internal/collectors	3.501s
+?   	github.com/dedvmedved-dot/otus-diplom/portal/internal/config	[no test files]
+ok  	github.com/dedvmedved-dot/otus-diplom/portal/internal/httpapi	0.332s
+?   	github.com/dedvmedved-dot/otus-diplom/portal/internal/model	[no test files]
+ok  	github.com/dedvmedved-dot/otus-diplom/portal/internal/store	0.223s
+?   	github.com/dedvmedved-dot/otus-diplom/portal/migrations	[no test files]
+ok  	github.com/dedvmedved-dot/otus-diplom/portal/networkpolicy	0.074s
+?   	github.com/dedvmedved-dot/otus-diplom/portal/web	[no test files]
+exit: 0
+$ govulncheck -show verbose ./...
+Fetching vulnerabilities from the database...
+
+Checking the code against the vulnerabilities...
+
+The package pattern matched the following 10 root packages:
+  github.com/dedvmedved-dot/otus-diplom/portal/internal/auth
+  github.com/dedvmedved-dot/otus-diplom/portal/internal/model
+  github.com/dedvmedved-dot/otus-diplom/portal/internal/collectors
+  github.com/dedvmedved-dot/otus-diplom/portal/internal/config
+  github.com/dedvmedved-dot/otus-diplom/portal/internal/store
+  github.com/dedvmedved-dot/otus-diplom/portal/web
+  github.com/dedvmedved-dot/otus-diplom/portal/internal/httpapi
+  github.com/dedvmedved-dot/otus-diplom/portal/migrations
+  github.com/dedvmedved-dot/otus-diplom/portal/cmd/portal
+  github.com/dedvmedved-dot/otus-diplom/portal/networkpolicy
+Govulncheck scanned the following 44 modules and the go1.27.3 standard library:
+  github.com/dedvmedved-dot/otus-diplom/portal
+  github.com/davecgh/go-spew@v1.1.2-0.20180830191138-d8f796af33cc
+  github.com/emicklei/go-restful/v3@v3.13.0
+  github.com/fxamacker/cbor/v2@v2.9.0
+  github.com/go-logr/logr@v1.4.3
+  github.com/go-openapi/jsonpointer@v0.21.0
+  github.com/go-openapi/jsonreference@v0.20.2
+  github.com/go-openapi/swag@v0.23.0
+  github.com/google/gnostic-models@v0.7.0
+  github.com/google/uuid@v1.6.0
+  github.com/jackc/pgpassfile@v1.0.0
+  github.com/jackc/pgservicefile@v0.0.0-20240606120523-5a60cdf6a761
+  github.com/jackc/pgx/v5@v5.11.0
+  github.com/jackc/puddle/v2@v2.2.2
+  github.com/josharian/intern@v1.0.0
+  github.com/json-iterator/go@v1.1.12
+  github.com/mailru/easyjson@v0.7.7
+  github.com/modern-go/concurrent@v0.0.0-20180306012644-bacd9c7ef1dd
+  github.com/modern-go/reflect2@v1.0.3-0.20250322232337-35a7c28c31ee
+  github.com/munnerz/goautoneg@v0.0.0-20191010083416-a7dc8b61c822
+  github.com/x448/float16@v0.8.4
+  go.yaml.in/yaml/v2@v2.4.3
+  go.yaml.in/yaml/v3@v3.0.4
+  golang.org/x/net@v0.49.0
+  golang.org/x/oauth2@v0.34.0
+  golang.org/x/sync@v0.19.0
+  golang.org/x/sys@v0.40.0
+  golang.org/x/term@v0.39.0
+  golang.org/x/text@v0.33.0
+  golang.org/x/time@v0.14.0
+  google.golang.org/protobuf@v1.36.12-0.20260120151049-f2248ac996af
+  gopkg.in/evanphx/json-patch.v4@v4.13.0
+  gopkg.in/inf.v0@v0.9.1
+  gopkg.in/yaml.v3@v3.0.1
+  k8s.io/api@v0.36.2
+  k8s.io/apimachinery@v0.36.2
+  k8s.io/client-go@v0.36.2
+  k8s.io/klog/v2@v2.140.0
+  k8s.io/kube-openapi@v0.0.0-20260317180543-43fb72c5454a
+  k8s.io/utils@v0.0.0-20260210185600-b8788abfbbc2
+  sigs.k8s.io/json@v0.0.0-20250730193827-2d320260d730
+  sigs.k8s.io/randfill@v1.0.0
+  sigs.k8s.io/structured-merge-diff/v6@v6.3.2
+  sigs.k8s.io/yaml@v1.6.0
+
+=== Symbol Results ===
+
+Vulnerability #1: GO-2026-6859
+    HTTP/1 server crash due to MaxBytesReader header race in net/http
+  More info: https://pkg.go.dev/vuln/GO-2026-6859
+  Standard library
+    Found in: net/http@go1.27.3
+    Fixed in: net/http@go1.27.4
+    Example traces found:
+      #1: internal/collectors/transport.go:133:19: collectors.deadlineBody.Close calls http2.transportResponseBody.Close, which eventually calls http.CanonicalHeaderKey
+      #2: internal/collectors/metrics.go:38:24: collectors.Collector.collectBarmanMetrics calls http.Client.Do
+      #3: internal/collectors/collect_methods.go:957:80: collectors.Collector.collectDatabase calls dynamic.dynamicResourceClient.Get, which eventually calls http.Header.Add
+      #4: internal/collectors/transport.go:133:19: collectors.deadlineBody.Close calls http2.transportResponseBody.Close, which eventually calls http.Header.Del
+      #5: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls exec.roundTripper.RoundTrip, which calls http.Header.Get
+      #6: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls exec.roundTripper.RoundTrip, which calls http.Header.Set
+      #7: internal/collectors/collector.go:44:34: collectors.newClients calls dynamic.NewForConfig, which eventually calls http.NewRequest
+      #8: internal/collectors/metrics.go:26:40: collectors.Collector.collectBarmanMetrics calls http.NewRequestWithContext
+      #9: cmd/portal/main.go:119:17: portal.runServer calls http.ServeMux.HandleFunc
+      #10: cmd/portal/main.go:129:30: portal.runServer calls http.Server.ListenAndServe
+      #11: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls transport.atomicTransportHolder.RoundTrip, which eventually calls http.Transport.Clone
+      #12: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls transport.atomicTransportHolder.RoundTrip, which eventually calls http.Transport.CloseIdleConnections
+      #13: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls http.Transport.RoundTrip
+      #14: internal/collectors/transport.go:133:19: collectors.deadlineBody.Close calls http.body.Close
+      #15: internal/collectors/transport.go:124:21: collectors.deadlineBody.Read calls http.body.Read
+      #16: internal/collectors/transport.go:133:19: collectors.deadlineBody.Close calls http.bodyEOFSignal.Close
+      #17: internal/collectors/transport.go:124:21: collectors.deadlineBody.Read calls http.bodyEOFSignal.Read
+      #18: internal/collectors/metrics.go:50:25: collectors.Collector.collectBarmanMetrics calls io.ReadAll, which eventually calls http.bodyLocked.Read
+      #19: internal/store/store.go:369:36: store.Store.ListEvents calls fmt.Sprintf, which eventually calls http.bufioFlushWriter.Write
+      #20: internal/collectors/transport.go:133:19: collectors.deadlineBody.Close calls http.cancelTimerBody.Close
+      #21: internal/collectors/transport.go:124:21: collectors.deadlineBody.Read calls http.cancelTimerBody.Read
+      #22: internal/collectors/transport.go:133:19: collectors.deadlineBody.Close calls http2.transportResponseBody.Close, which eventually calls http.checkConnErrorWriter.Write
+      #23: internal/collectors/transport.go:133:19: collectors.deadlineBody.Close calls http2.transportResponseBody.Close, which eventually calls http.chunkWriter.Write
+      #24: internal/collectors/metrics.go:50:25: collectors.Collector.collectBarmanMetrics calls io.ReadAll, which eventually calls http.connReader.Read
+      #25: internal/collectors/transport.go:133:19: collectors.deadlineBody.Close calls http2.transportResponseBody.Close, which eventually calls http.expectContinueReader.Close
+      #26: internal/collectors/metrics.go:50:25: collectors.Collector.collectBarmanMetrics calls io.ReadAll, which eventually calls http.expectContinueReader.Read
+      #27: internal/collectors/transport.go:133:19: collectors.deadlineBody.Close calls http.gzipReader.Close
+      #28: internal/collectors/transport.go:124:21: collectors.deadlineBody.Read calls http.gzipReader.Read
+      #29: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls http.http2RoundTripper.RoundTrip
+      #30: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls http2.noDialH2RoundTripper.RoundTrip, which eventually calls http.loggingConn.Close
+      #31: internal/collectors/metrics.go:50:25: collectors.Collector.collectBarmanMetrics calls io.ReadAll, which eventually calls http.loggingConn.Read
+      #32: internal/collectors/transport.go:133:19: collectors.deadlineBody.Close calls http2.transportResponseBody.Close, which eventually calls http.loggingConn.Write
+      #33: internal/collectors/metrics.go:50:25: collectors.Collector.collectBarmanMetrics calls io.ReadAll, which eventually calls http.maxBytesReader.Read
+      #34: internal/collectors/transport.go:132:11: collectors.deadlineBody.Close calls sync.Once.Do, which eventually calls http.onceCloseListener.Close
+      #35: internal/collectors/metrics.go:50:25: collectors.Collector.collectBarmanMetrics calls io.ReadAll, which eventually calls http.persistConn.Read
+      #36: internal/store/store.go:390:27: store.Store.ListEvents calls pgxpool.Pool.Query, which eventually calls http.persistConnWriter.ReadFrom
+      #37: internal/collectors/transport.go:133:19: collectors.deadlineBody.Close calls http2.transportResponseBody.Close, which eventually calls http.persistConnWriter.Write
+      #38: internal/collectors/transport.go:133:19: collectors.deadlineBody.Close calls http2.transportResponseBody.Close, which eventually calls http.readTrackingBody.Close
+      #39: internal/collectors/metrics.go:50:25: collectors.Collector.collectBarmanMetrics calls io.ReadAll, which eventually calls http.readTrackingBody.Read
+      #40: internal/collectors/transport.go:124:21: collectors.deadlineBody.Read calls http.readWriteCloserBody.Read
+      #41: internal/store/store.go:390:27: store.Store.ListEvents calls pgxpool.Pool.Query, which eventually calls http.response.ReadFrom
+      #42: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls exec.roundTripper.RoundTrip, which eventually calls http.response.Write
+      #43: internal/store/store.go:369:36: store.Store.ListEvents calls fmt.Sprintf, which eventually calls http.response.WriteString
+      #44: internal/store/store.go:369:36: store.Store.ListEvents calls fmt.Sprintf, which eventually calls http.transportReadFromServerError.Error
+
+Vulnerability #2: GO-2026-6629
+    Panic parsing crafted input in x/text/secure/precis in golang.org/x/text
+  More info: https://pkg.go.dev/vuln/GO-2026-6629
+  Module: golang.org/x/text
+    Found in: golang.org/x/text@v0.33.0
+    Fixed in: golang.org/x/text@v0.41.0
+    Example traces found:
+      #1: internal/store/store.go:36:36: store.New calls pgxpool.NewWithConfig, which eventually calls precis.Profile.String
+
+Vulnerability #3: GO-2026-6617
+    HTTP/2 server crash due to HPACK encoder race in net/http
+  More info: https://pkg.go.dev/vuln/GO-2026-6617
+  Module: golang.org/x/net
+    Found in: golang.org/x/net@v0.49.0
+    Fixed in: golang.org/x/net@v0.60.0
+    Example traces found:
+      #1: internal/collectors/collector.go:44:34: collectors.newClients calls dynamic.NewForConfig, which eventually calls http2.ConfigureTransports
+      #2: internal/collectors/transport.go:124:21: collectors.deadlineBody.Read calls http.cancelTimerBody.Read, which calls http2.ConnectionError.Error
+      #3: internal/store/store.go:369:36: store.Store.ListEvents calls fmt.Sprintf, which eventually calls http2.ErrCode.String
+      #4: internal/store/store.go:369:36: store.Store.ListEvents calls fmt.Sprintf, which eventually calls http2.FrameHeader.String
+      #5: internal/store/store.go:369:36: store.Store.ListEvents calls fmt.Sprintf, which eventually calls http2.FrameType.String
+      #6: internal/collectors/transport.go:124:21: collectors.deadlineBody.Read calls http.cancelTimerBody.Read, which calls http2.GoAwayError.Error
+      #7: internal/store/store.go:369:36: store.Store.ListEvents calls fmt.Sprintf, which eventually calls http2.Setting.String
+      #8: internal/store/store.go:369:36: store.Store.ListEvents calls fmt.Sprintf, which eventually calls http2.SettingID.String
+      #9: internal/collectors/transport.go:124:21: collectors.deadlineBody.Read calls http.cancelTimerBody.Read, which calls http2.StreamError.Error
+      #10: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls transport.atomicTransportHolder.RoundTrip, which eventually calls http2.Transport.CloseIdleConnections
+      #11: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls http.Transport.RoundTrip, which eventually calls http2.Transport.NewClientConn
+      #12: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls http.Transport.RoundTrip, which eventually calls http2.Transport.RoundTrip
+      #13: internal/collectors/transport.go:133:19: collectors.deadlineBody.Close calls http2.transportResponseBody.Close, which eventually calls http2.bufferedWriterTimeoutWriter.Write
+      #14: internal/collectors/transport.go:133:19: collectors.deadlineBody.Close calls http2.transportResponseBody.Close, which eventually calls http2.chunkWriter.Write
+      #15: internal/collectors/transport.go:124:21: collectors.deadlineBody.Read calls http.cancelTimerBody.Read, which calls http2.connError.Error
+      #16: internal/collectors/transport.go:124:21: collectors.deadlineBody.Read calls http.cancelTimerBody.Read, which eventually calls http2.duplicatePseudoHeaderError.Error
+      #17: internal/collectors/transport.go:133:19: collectors.deadlineBody.Close calls http2.gzipReader.Close
+      #18: internal/collectors/transport.go:124:21: collectors.deadlineBody.Read calls http2.gzipReader.Read
+      #19: internal/collectors/transport.go:124:21: collectors.deadlineBody.Read calls http.cancelTimerBody.Read, which eventually calls http2.headerFieldNameError.Error
+      #20: internal/collectors/transport.go:124:21: collectors.deadlineBody.Read calls http.cancelTimerBody.Read, which eventually calls http2.headerFieldValueError.Error
+      #21: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls http.Transport.RoundTrip, which eventually calls http2.netHTTPClientConn.Close
+      #22: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls http.Transport.RoundTrip, which eventually calls http2.netHTTPClientConn.RoundTrip
+      #23: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls http.Transport.RoundTrip, which eventually calls http2.noDialH2RoundTripper.NewClientConn
+      #24: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls http2.noDialH2RoundTripper.RoundTrip
+      #25: internal/collectors/transport.go:124:21: collectors.deadlineBody.Read calls http.cancelTimerBody.Read, which eventually calls http2.pseudoHeaderError.Error
+      #26: internal/collectors/transport.go:133:19: collectors.deadlineBody.Close calls http2.transportResponseBody.Close, which eventually calls http2.stickyErrWriter.Write
+      #27: internal/collectors/transport.go:133:19: collectors.deadlineBody.Close calls http2.transportResponseBody.Close
+      #28: internal/collectors/transport.go:124:21: collectors.deadlineBody.Read calls http2.transportResponseBody.Read
+      #29: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls http.Transport.RoundTrip, which eventually calls http2.unencryptedTransport.RoundTrip
+      #30: internal/store/store.go:369:36: store.Store.ListEvents calls fmt.Sprintf, which eventually calls http2.writeData.String
+
+Vulnerability #4: GO-2026-6612
+    Double flow control refund on HTTP/2 server streams in net/http
+  More info: https://pkg.go.dev/vuln/GO-2026-6612
+  Module: golang.org/x/net
+    Found in: golang.org/x/net@v0.49.0
+    Fixed in: golang.org/x/net@v0.60.0
+    Example traces found:
+      #1: internal/collectors/collector.go:44:34: collectors.newClients calls dynamic.NewForConfig, which eventually calls http2.ConfigureTransports
+      #2: internal/collectors/transport.go:124:21: collectors.deadlineBody.Read calls http.cancelTimerBody.Read, which calls http2.ConnectionError.Error
+      #3: internal/store/store.go:369:36: store.Store.ListEvents calls fmt.Sprintf, which eventually calls http2.ErrCode.String
+      #4: internal/store/store.go:369:36: store.Store.ListEvents calls fmt.Sprintf, which eventually calls http2.FrameHeader.String
+      #5: internal/store/store.go:369:36: store.Store.ListEvents calls fmt.Sprintf, which eventually calls http2.FrameType.String
+      #6: internal/collectors/transport.go:124:21: collectors.deadlineBody.Read calls http.cancelTimerBody.Read, which calls http2.GoAwayError.Error
+      #7: internal/store/store.go:369:36: store.Store.ListEvents calls fmt.Sprintf, which eventually calls http2.Setting.String
+      #8: internal/store/store.go:369:36: store.Store.ListEvents calls fmt.Sprintf, which eventually calls http2.SettingID.String
+      #9: internal/collectors/transport.go:124:21: collectors.deadlineBody.Read calls http.cancelTimerBody.Read, which calls http2.StreamError.Error
+      #10: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls transport.atomicTransportHolder.RoundTrip, which eventually calls http2.Transport.CloseIdleConnections
+      #11: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls http.Transport.RoundTrip, which eventually calls http2.Transport.NewClientConn
+      #12: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls http.Transport.RoundTrip, which eventually calls http2.Transport.RoundTrip
+      #13: internal/collectors/transport.go:133:19: collectors.deadlineBody.Close calls http2.transportResponseBody.Close, which eventually calls http2.bufferedWriterTimeoutWriter.Write
+      #14: internal/collectors/transport.go:133:19: collectors.deadlineBody.Close calls http2.transportResponseBody.Close, which eventually calls http2.chunkWriter.Write
+      #15: internal/collectors/transport.go:124:21: collectors.deadlineBody.Read calls http.cancelTimerBody.Read, which calls http2.connError.Error
+      #16: internal/collectors/transport.go:124:21: collectors.deadlineBody.Read calls http.cancelTimerBody.Read, which eventually calls http2.duplicatePseudoHeaderError.Error
+      #17: internal/collectors/transport.go:133:19: collectors.deadlineBody.Close calls http2.gzipReader.Close
+      #18: internal/collectors/transport.go:124:21: collectors.deadlineBody.Read calls http2.gzipReader.Read
+      #19: internal/collectors/transport.go:124:21: collectors.deadlineBody.Read calls http.cancelTimerBody.Read, which eventually calls http2.headerFieldNameError.Error
+      #20: internal/collectors/transport.go:124:21: collectors.deadlineBody.Read calls http.cancelTimerBody.Read, which eventually calls http2.headerFieldValueError.Error
+      #21: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls http.Transport.RoundTrip, which eventually calls http2.netHTTPClientConn.Close
+      #22: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls http.Transport.RoundTrip, which eventually calls http2.netHTTPClientConn.RoundTrip
+      #23: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls http.Transport.RoundTrip, which eventually calls http2.noDialH2RoundTripper.NewClientConn
+      #24: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls http2.noDialH2RoundTripper.RoundTrip
+      #25: internal/collectors/transport.go:124:21: collectors.deadlineBody.Read calls http.cancelTimerBody.Read, which eventually calls http2.pseudoHeaderError.Error
+      #26: internal/collectors/transport.go:133:19: collectors.deadlineBody.Close calls http2.transportResponseBody.Close, which eventually calls http2.stickyErrWriter.Write
+      #27: internal/collectors/transport.go:133:19: collectors.deadlineBody.Close calls http2.transportResponseBody.Close
+      #28: internal/collectors/transport.go:124:21: collectors.deadlineBody.Read calls http2.transportResponseBody.Read
+      #29: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls http.Transport.RoundTrip, which eventually calls http2.unencryptedTransport.RoundTrip
+      #30: internal/store/store.go:369:36: store.Store.ListEvents calls fmt.Sprintf, which eventually calls http2.writeData.String
+
+Vulnerability #5: GO-2026-6611
+    Excessive CPU consumption from repeated initial window changes in net/http
+  More info: https://pkg.go.dev/vuln/GO-2026-6611
+  Module: golang.org/x/net
+    Found in: golang.org/x/net@v0.49.0
+    Fixed in: golang.org/x/net@v0.60.0
+    Example traces found:
+      #1: internal/collectors/collector.go:44:34: collectors.newClients calls dynamic.NewForConfig, which eventually calls http2.ConfigureTransports
+      #2: internal/collectors/transport.go:124:21: collectors.deadlineBody.Read calls http.cancelTimerBody.Read, which calls http2.ConnectionError.Error
+      #3: internal/store/store.go:369:36: store.Store.ListEvents calls fmt.Sprintf, which eventually calls http2.ErrCode.String
+      #4: internal/store/store.go:369:36: store.Store.ListEvents calls fmt.Sprintf, which eventually calls http2.FrameHeader.String
+      #5: internal/store/store.go:369:36: store.Store.ListEvents calls fmt.Sprintf, which eventually calls http2.FrameType.String
+      #6: internal/collectors/transport.go:124:21: collectors.deadlineBody.Read calls http.cancelTimerBody.Read, which calls http2.GoAwayError.Error
+      #7: internal/store/store.go:369:36: store.Store.ListEvents calls fmt.Sprintf, which eventually calls http2.Setting.String
+      #8: internal/store/store.go:369:36: store.Store.ListEvents calls fmt.Sprintf, which eventually calls http2.SettingID.String
+      #9: internal/collectors/transport.go:124:21: collectors.deadlineBody.Read calls http.cancelTimerBody.Read, which calls http2.StreamError.Error
+      #10: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls transport.atomicTransportHolder.RoundTrip, which eventually calls http2.Transport.CloseIdleConnections
+      #11: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls http.Transport.RoundTrip, which eventually calls http2.Transport.NewClientConn
+      #12: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls http.Transport.RoundTrip, which eventually calls http2.Transport.RoundTrip
+      #13: internal/collectors/transport.go:133:19: collectors.deadlineBody.Close calls http2.transportResponseBody.Close, which eventually calls http2.bufferedWriterTimeoutWriter.Write
+      #14: internal/collectors/transport.go:133:19: collectors.deadlineBody.Close calls http2.transportResponseBody.Close, which eventually calls http2.chunkWriter.Write
+      #15: internal/collectors/transport.go:124:21: collectors.deadlineBody.Read calls http.cancelTimerBody.Read, which calls http2.connError.Error
+      #16: internal/collectors/transport.go:124:21: collectors.deadlineBody.Read calls http.cancelTimerBody.Read, which eventually calls http2.duplicatePseudoHeaderError.Error
+      #17: internal/collectors/transport.go:133:19: collectors.deadlineBody.Close calls http2.gzipReader.Close
+      #18: internal/collectors/transport.go:124:21: collectors.deadlineBody.Read calls http2.gzipReader.Read
+      #19: internal/collectors/transport.go:124:21: collectors.deadlineBody.Read calls http.cancelTimerBody.Read, which eventually calls http2.headerFieldNameError.Error
+      #20: internal/collectors/transport.go:124:21: collectors.deadlineBody.Read calls http.cancelTimerBody.Read, which eventually calls http2.headerFieldValueError.Error
+      #21: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls http.Transport.RoundTrip, which eventually calls http2.netHTTPClientConn.Close
+      #22: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls http.Transport.RoundTrip, which eventually calls http2.netHTTPClientConn.RoundTrip
+      #23: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls http.Transport.RoundTrip, which eventually calls http2.noDialH2RoundTripper.NewClientConn
+      #24: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls http2.noDialH2RoundTripper.RoundTrip
+      #25: internal/collectors/transport.go:124:21: collectors.deadlineBody.Read calls http.cancelTimerBody.Read, which eventually calls http2.pseudoHeaderError.Error
+      #26: internal/collectors/transport.go:133:19: collectors.deadlineBody.Close calls http2.transportResponseBody.Close, which eventually calls http2.stickyErrWriter.Write
+      #27: internal/collectors/transport.go:133:19: collectors.deadlineBody.Close calls http2.transportResponseBody.Close
+      #28: internal/collectors/transport.go:124:21: collectors.deadlineBody.Read calls http2.transportResponseBody.Read
+      #29: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls http.Transport.RoundTrip, which eventually calls http2.unencryptedTransport.RoundTrip
+      #30: internal/store/store.go:369:36: store.Store.ListEvents calls fmt.Sprintf, which eventually calls http2.writeData.String
+
+Vulnerability #6: GO-2026-6610
+    HTTP/2 transport accepts malformed framing-related headers in net/http
+  More info: https://pkg.go.dev/vuln/GO-2026-6610
+  Module: golang.org/x/net
+    Found in: golang.org/x/net@v0.49.0
+    Fixed in: golang.org/x/net@v0.60.0
+    Example traces found:
+      #1: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls http.Transport.RoundTrip, which eventually calls http2.Transport.NewClientConn
+      #2: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls http.Transport.RoundTrip, which eventually calls http2.Transport.RoundTrip
+      #3: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls http.Transport.RoundTrip, which eventually calls http2.noDialH2RoundTripper.NewClientConn
+      #4: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls http2.noDialH2RoundTripper.RoundTrip
+      #5: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls http.Transport.RoundTrip, which eventually calls http2.unencryptedTransport.RoundTrip
+
+Vulnerability #7: GO-2026-6603
+    HTTP/2 server memory exhaustion due to Trailer headers in net/http
+  More info: https://pkg.go.dev/vuln/GO-2026-6603
+  Module: golang.org/x/net
+    Found in: golang.org/x/net@v0.49.0
+    Fixed in: golang.org/x/net@v0.60.0
+    Example traces found:
+      #1: internal/collectors/collector.go:44:34: collectors.newClients calls dynamic.NewForConfig, which eventually calls http2.ConfigureTransports
+      #2: internal/collectors/transport.go:124:21: collectors.deadlineBody.Read calls http.cancelTimerBody.Read, which calls http2.ConnectionError.Error
+      #3: internal/store/store.go:369:36: store.Store.ListEvents calls fmt.Sprintf, which eventually calls http2.ErrCode.String
+      #4: internal/store/store.go:369:36: store.Store.ListEvents calls fmt.Sprintf, which eventually calls http2.FrameHeader.String
+      #5: internal/store/store.go:369:36: store.Store.ListEvents calls fmt.Sprintf, which eventually calls http2.FrameType.String
+      #6: internal/collectors/transport.go:124:21: collectors.deadlineBody.Read calls http.cancelTimerBody.Read, which calls http2.GoAwayError.Error
+      #7: internal/store/store.go:369:36: store.Store.ListEvents calls fmt.Sprintf, which eventually calls http2.Setting.String
+      #8: internal/store/store.go:369:36: store.Store.ListEvents calls fmt.Sprintf, which eventually calls http2.SettingID.String
+      #9: internal/collectors/transport.go:124:21: collectors.deadlineBody.Read calls http.cancelTimerBody.Read, which calls http2.StreamError.Error
+      #10: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls transport.atomicTransportHolder.RoundTrip, which eventually calls http2.Transport.CloseIdleConnections
+      #11: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls http.Transport.RoundTrip, which eventually calls http2.Transport.NewClientConn
+      #12: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls http.Transport.RoundTrip, which eventually calls http2.Transport.RoundTrip
+      #13: internal/collectors/transport.go:133:19: collectors.deadlineBody.Close calls http2.transportResponseBody.Close, which eventually calls http2.bufferedWriterTimeoutWriter.Write
+      #14: internal/collectors/transport.go:133:19: collectors.deadlineBody.Close calls http2.transportResponseBody.Close, which eventually calls http2.chunkWriter.Write
+      #15: internal/collectors/transport.go:124:21: collectors.deadlineBody.Read calls http.cancelTimerBody.Read, which calls http2.connError.Error
+      #16: internal/collectors/transport.go:124:21: collectors.deadlineBody.Read calls http.cancelTimerBody.Read, which eventually calls http2.duplicatePseudoHeaderError.Error
+      #17: internal/collectors/transport.go:133:19: collectors.deadlineBody.Close calls http2.gzipReader.Close
+      #18: internal/collectors/transport.go:124:21: collectors.deadlineBody.Read calls http2.gzipReader.Read
+      #19: internal/collectors/transport.go:124:21: collectors.deadlineBody.Read calls http.cancelTimerBody.Read, which eventually calls http2.headerFieldNameError.Error
+      #20: internal/collectors/transport.go:124:21: collectors.deadlineBody.Read calls http.cancelTimerBody.Read, which eventually calls http2.headerFieldValueError.Error
+      #21: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls http.Transport.RoundTrip, which eventually calls http2.netHTTPClientConn.Close
+      #22: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls http.Transport.RoundTrip, which eventually calls http2.netHTTPClientConn.RoundTrip
+      #23: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls http.Transport.RoundTrip, which eventually calls http2.noDialH2RoundTripper.NewClientConn
+      #24: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls http2.noDialH2RoundTripper.RoundTrip
+      #25: internal/collectors/transport.go:124:21: collectors.deadlineBody.Read calls http.cancelTimerBody.Read, which eventually calls http2.pseudoHeaderError.Error
+      #26: internal/collectors/transport.go:133:19: collectors.deadlineBody.Close calls http2.transportResponseBody.Close, which eventually calls http2.stickyErrWriter.Write
+      #27: internal/collectors/transport.go:133:19: collectors.deadlineBody.Close calls http2.transportResponseBody.Close
+      #28: internal/collectors/transport.go:124:21: collectors.deadlineBody.Read calls http2.transportResponseBody.Read
+      #29: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls http.Transport.RoundTrip, which eventually calls http2.unencryptedTransport.RoundTrip
+      #30: internal/store/store.go:369:36: store.Store.ListEvents calls fmt.Sprintf, which eventually calls http2.writeData.String
+
+Vulnerability #8: GO-2026-5970
+    Infinite loop on invalid input in golang.org/x/text
+  More info: https://pkg.go.dev/vuln/GO-2026-5970
+  Module: golang.org/x/text
+    Found in: golang.org/x/text@v0.33.0
+    Fixed in: golang.org/x/text@v0.39.0
+    Example traces found:
+      #1: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls http2.noDialH2RoundTripper.RoundTrip, which eventually calls norm.Form.Bytes
+      #2: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls http2.noDialH2RoundTripper.RoundTrip, which eventually calls norm.Form.IsNormalString
+      #3: internal/store/store.go:36:36: store.New calls pgxpool.NewWithConfig, which eventually calls norm.Form.Properties
+      #4: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls http2.noDialH2RoundTripper.RoundTrip, which eventually calls norm.Form.QuickSpan
+      #5: internal/store/store.go:36:36: store.New calls pgxpool.NewWithConfig, which eventually calls norm.Form.Span
+      #6: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls http2.noDialH2RoundTripper.RoundTrip, which eventually calls norm.Form.String
+      #7: internal/store/store.go:36:36: store.New calls pgxpool.NewWithConfig, which eventually calls norm.Form.Transform
+
+Vulnerability #9: GO-2026-5026
+    Invoking failure to reject ASCII-only Punycode-encoded labels in
+    golang.org/x/net/idna
+  More info: https://pkg.go.dev/vuln/GO-2026-5026
+  Module: golang.org/x/net
+    Found in: golang.org/x/net@v0.49.0
+    Fixed in: golang.org/x/net@v0.57.0
+    Example traces found:
+      #1: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls http2.noDialH2RoundTripper.RoundTrip, which eventually calls idna.ToASCII
+
+Vulnerability #10: GO-2026-4918
+    Infinite loop in HTTP/2 transport when given bad SETTINGS_MAX_FRAME_SIZE in
+    net/http/internal/http2 in golang.org/x/net
+  More info: https://pkg.go.dev/vuln/GO-2026-4918
+  Module: golang.org/x/net
+    Found in: golang.org/x/net@v0.49.0
+    Fixed in: golang.org/x/net@v0.53.0
+    Example traces found:
+      #1: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls http.Transport.RoundTrip, which eventually calls http2.Transport.NewClientConn
+      #2: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls http.Transport.RoundTrip, which eventually calls http2.Transport.RoundTrip
+      #3: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls http.Transport.RoundTrip, which eventually calls http2.noDialH2RoundTripper.NewClientConn
+      #4: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls http2.noDialH2RoundTripper.RoundTrip
+      #5: internal/collectors/transport.go:101:31: collectors.guardTransport.RoundTrip calls http.Transport.RoundTrip, which eventually calls http2.unencryptedTransport.RoundTrip
+
+=== Package Results ===
+
+No other vulnerabilities found.
+
+=== Module Results ===
+
+Vulnerability #1: GO-2026-6866
+    Check all ancestor namespace transitions when rendering raw text in html in
+    golang.org/x/net
+  More info: https://pkg.go.dev/vuln/GO-2026-6866
+  Module: golang.org/x/net
+    Found in: golang.org/x/net@v0.49.0
+    Fixed in: golang.org/x/net@v0.62.0
+
+Vulnerability #2: GO-2026-6860
+    Avoid quadratic complexity when coalescing text nodes in html in
+    golang.org/x/net
+  More info: https://pkg.go.dev/vuln/GO-2026-6860
+  Module: golang.org/x/net
+    Found in: golang.org/x/net@v0.49.0
+    Fixed in: golang.org/x/net@v0.62.0
+
+Vulnerability #3: GO-2026-5942
+    Parsing an invalid SVCB or HTTPS RR can panic in
+    golang.org/x/net/dns/dnsmessage
+  More info: https://pkg.go.dev/vuln/GO-2026-5942
+  Module: golang.org/x/net
+    Found in: golang.org/x/net@v0.49.0
+    Fixed in: golang.org/x/net@v0.56.0
+
+Vulnerability #4: GO-2026-5030
+    Invoking duplicate attributes can cause XSS in golang.org/x/net/html
+  More info: https://pkg.go.dev/vuln/GO-2026-5030
+  Module: golang.org/x/net
+    Found in: golang.org/x/net@v0.49.0
+    Fixed in: golang.org/x/net@v0.55.0
+
+Vulnerability #5: GO-2026-5029
+    Invoking incorrect handling of character references in DOCTYPE nodes in
+    golang.org/x/net/html
+  More info: https://pkg.go.dev/vuln/GO-2026-5029
+  Module: golang.org/x/net
+    Found in: golang.org/x/net@v0.49.0
+    Fixed in: golang.org/x/net@v0.55.0
+
+Vulnerability #6: GO-2026-5028
+    Invoking denial of service when parsing arbitrary HTML in
+    golang.org/x/net/html
+  More info: https://pkg.go.dev/vuln/GO-2026-5028
+  Module: golang.org/x/net
+    Found in: golang.org/x/net@v0.49.0
+    Fixed in: golang.org/x/net@v0.55.0
+
+Vulnerability #7: GO-2026-5027
+    Invoking incorrect handling of HTML elements in foreign content in
+    golang.org/x/net/html
+  More info: https://pkg.go.dev/vuln/GO-2026-5027
+  Module: golang.org/x/net
+    Found in: golang.org/x/net@v0.49.0
+    Fixed in: golang.org/x/net@v0.55.0
+
+Vulnerability #8: GO-2026-5025
+    Invoking incorrect handling of namespaced elements in foreign content in
+    golang.org/x/net/html
+  More info: https://pkg.go.dev/vuln/GO-2026-5025
+  Module: golang.org/x/net
+    Found in: golang.org/x/net@v0.49.0
+    Fixed in: golang.org/x/net@v0.55.0
+
+Vulnerability #9: GO-2026-5024
+    Invoking integer overflow in NewNTUnicodeString in golang.org/x/sys/windows
+  More info: https://pkg.go.dev/vuln/GO-2026-5024
+  Module: golang.org/x/sys
+    Found in: golang.org/x/sys@v0.40.0
+    Fixed in: golang.org/x/sys@v0.44.0
+    Platforms: windows
+
+Your code is affected by 10 vulnerabilities from 2 modules and the Go standard library.
+This scan also found 0 vulnerabilities in packages you import and 9
+vulnerabilities in modules you require, but your code doesn't appear to call
+these vulnerabilities.
+exit: 3

@@ -1,0 +1,8 @@
+Go: go1.27.4
+Scanner: govulncheck@v1.10.0
+DB: https://vuln.go.dev
+DB updated: 2026-11-24 15:56:00 +0000 UTC
+
+linux-amd64 archive: 7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840
+archive go/bin/go: de0ae3e082ce7599eae4fb69fa2ef1e43b8f31ffd3fce62cdf81930aa9005050  -
+installed bin/go: de0ae3e082ce7599eae4fb69fa2ef1e43b8f31ffd3fce62cdf81930aa9005050
