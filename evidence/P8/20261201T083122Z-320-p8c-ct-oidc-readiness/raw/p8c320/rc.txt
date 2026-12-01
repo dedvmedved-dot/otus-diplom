@@ -1,0 +1,2 @@
+fulcio rc=0
+rekor rc=0

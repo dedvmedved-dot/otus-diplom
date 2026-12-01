@@ -1,0 +1,58 @@
+# workloads across all namespaces (deploy + sts) — compact view of raw/workloads-all-ns.json
+Deployment	cert-manager/cert-manager	ready=1	images=['quay.io/jetstack/cert-manager-controller@sha256:79a65ab008da7f067d6f68be937ba60d1d8a174168f66b6530c5ed0927c69986']
+Deployment	cert-manager/cert-manager-cainjector	ready=1	images=['quay.io/jetstack/cert-manager-cainjector@sha256:d4962457c0c6b7a1399bdc84bd2748070353b5170bf856f697f09b239187b74a']
+Deployment	cert-manager/cert-manager-webhook	ready=1	images=['quay.io/jetstack/cert-manager-webhook@sha256:af0a4f097872194799c07e24eda4561ade538fcee1d531d7ff824eeb297b0ae5']
+Deployment	cnpg-system/barman-cloud	ready=1	images=['ghcr.io/cloudnative-pg/plugin-barman-cloud@sha256:417449fe4f6f0a56acdeb30e4131930815f2b46b9afeb808059b57aa8b4c2ef5']
+Deployment	cnpg-system/cnpg-controller-manager	ready=1	images=['ghcr.io/cloudnative-pg/cloudnative-pg@sha256:b0f9805bd5f98592e7320b5ea624dd10a7a6ef8e477df5650655c94f0b242497']
+Deployment	envoy-gateway-system/envoy-gateway	ready=1	images=['docker.io/envoyproxy/gateway@sha256:2999d87c3a2b3e890e0ee1a2b11a159b60963aadb2cbb9f2c0a49e0197df3c72']
+Deployment	envoy-gateway-system/envoy-sigstore-sigstore-gateway-8eabca5e	ready=1	images=['docker.io/envoyproxy/envoy@sha256:9e24a3b459b463dd37e116a0f46d2abfcb6a1cb9897d87e85cf2ee25edbe373b', 'docker.io/envoyproxy/gateway@sha256:2999d87c3a2b3e890e0ee1a2b11a159b60963aadb2cbb9f2c0a49e0197df3c72']
+Deployment	kube-system/calico-kube-controllers	ready=1	images=['quay.io/calico/kube-controllers:v3.32.0']
+Deployment	kube-system/coredns	ready=2	images=['registry.k8s.io/coredns/coredns:v1.14.2']
+Deployment	kube-system/metrics-server	ready=1	images=['registry.k8s.io/metrics-server/metrics-server:v0.8.1@sha256:6231fb0a1ffab76c92ab880f51a0d11b290f688373647bcedff85af025dfd8a9']
+Deployment	kube-system/snapshot-controller	ready=2	images=['registry.k8s.io/sig-storage/snapshot-controller:v8.6.0@sha256:d1ab1b095eb81ce689abc8b8094badc4c4ea657051749014a631f8cca876a620']
+Deployment	metallb-system/controller	ready=1	images=['quay.io/metallb/controller@sha256:5a3e101335f5ea2cfb0ddf51acdfa9538251e0623ffcd6cbfc1b274b7898790c']
+Deployment	piraeus-datastore/linstor-affinity-controller	ready=1	images=['quay.io/piraeusdatastore/linstor-affinity-controller:v1.4.0']
+Deployment	piraeus-datastore/linstor-controller	ready=1	images=['quay.io/piraeusdatastore/piraeus-server:v1.33.2']
+Deployment	piraeus-datastore/linstor-csi-controller	ready=1	images=['quay.io/piraeusdatastore/piraeus-csi:v1.11.0', 'registry.k8s.io/sig-storage/csi-attacher:v4.11.0', 'registry.k8s.io/sig-storage/livenessprobe:v2.18.0', 'registry.k8s.io/sig-storage/csi-provisioner:v6.2.0', 'registry.k8s.io/sig-storage/csi-snapshotter:v8.5.0', 'registry.k8s.io/sig-storage/csi-resizer:v2.1.0', 'registry.k8s.io/sig-storage/csi-external-health-monitor-controller:v0.17.0']
+Deployment	piraeus-datastore/piraeus-operator-controller-manager	ready=1	images=['quay.io/piraeusdatastore/piraeus-operator:v2.10.6']
+Deployment	piraeus-datastore/piraeus-operator-gencert	ready=1	images=['quay.io/piraeusdatastore/piraeus-operator:v2.10.6']
+Deployment	sigstore/fulcio	ready=1	images=['git.aiopslab.online/aiopslab/fulcio:v1.10.2@sha256:f268bfac475259d2fcfc120eca9b0c775522c139e39a623ba8eda1856bd45168']
+Deployment	sigstore/rekor	ready=1	images=['ghcr.io/sigstore/rekor/rekor-server:v1.6.5@sha256:29ee6c1e9393760a685c84edd8d931afd35ebfe0b99367ff5447ef3d4d335090']
+Deployment	sigstore/rekor-redis	ready=1	images=['docker.io/redis@sha256:148bb5411c184abd288d9aaed139c98123eeb8824c5d3fce03cf721db58066d8']
+Deployment	sigstore/trillian-logserver	ready=1	images=['ghcr.io/sigstore/scaffolding/trillian_log_server:v1.8.0@sha256:ec7c9ee7a48ebdd4ca53ed68e493f1cb389fb7c899f60b9648ff72ab91504f1f']
+Deployment	sigstore/trillian-logsigner	ready=1	images=['ghcr.io/sigstore/scaffolding/trillian_log_signer:v1.8.0@sha256:fdb1df30f2adb33f4986d3fe6e298c0b68739b6774bff7c21490a279e2c595d5']
+Deployment	sigstore/trillian-mysql	ready=1	images=['gcr.io/trillian-opensource-ci/db_server@sha256:2a685a38dd0129cceb646c232d285383f614c7e6fa51ff8f512aef78e4298461']
+Deployment	sigstore/trust	ready=1	images=['docker.io/nginxinc/nginx-unprivileged@sha256:28d91bdce70ad09025ea901458fdd149259d8e05982ade79d4ef2c0d9470eb48']
+Deployment	velero/velero	ready=1	images=['docker.io/velero/velero@sha256:2752a01188bd8f16572a76b3b2c4331a6a5337a5cbe65715c22ac7f91b31bfa8']
+
+# sigstore pods — compact view of raw/pods-sigstore.json
+pod	fulcio-557c596478-6bznp	Running	restarts=0	imageID=git.aiopslab.online/aiopslab/fulcio@sha256:f268bfac475259d2fcfc120eca9b0c775522c139e39a623ba8eda1856bd45168
+pod	rekor-695fc7d78f-9l62p	Running	restarts=0	imageID=ghcr.io/sigstore/rekor/rekor-server@sha256:29ee6c1e9393760a685c84edd8d931afd35ebfe0b99367ff5447ef3d4d335090
+pod	rekor-redis-698cb886c4-4jb2v	Running	restarts=0	imageID=docker.io/library/redis@sha256:148bb5411c184abd288d9aaed139c98123eeb8824c5d3fce03cf721db58066d8
+pod	trillian-logserver-7c9bfb86bc-9znpl	Running	restarts=0	imageID=ghcr.io/sigstore/scaffolding/trillian_log_server@sha256:ec7c9ee7a48ebdd4ca53ed68e493f1cb389fb7c899f60b9648ff72ab91504f1f
+pod	trillian-logsigner-fc88f89c8-56lgc	Running	restarts=0	imageID=ghcr.io/sigstore/scaffolding/trillian_log_signer@sha256:fdb1df30f2adb33f4986d3fe6e298c0b68739b6774bff7c21490a279e2c595d5
+pod	trillian-mysql-58879d556d-b7jsf	Running	restarts=0	imageID=gcr.io/trillian-opensource-ci/db_server@sha256:2a685a38dd0129cceb646c232d285383f614c7e6fa51ff8f512aef78e4298461
+pod	trust-5dd8f94c4c-ql2gv	Running	restarts=0	imageID=docker.io/nginxinc/nginx-unprivileged@sha256:28d91bdce70ad09025ea901458fdd149259d8e05982ade79d4ef2c0d9470eb48
+
+# sigstore services — compact view of raw/svc-sigstore.json
+svc	fulcio	http:80->5555,grpc:5554->5554,2112-tcp:2112->2112
+svc	rekor	3000-tcp:80->3000,2112-tcp:2112->2112
+svc	rekor-redis	6379-tcp:6379->6379
+svc	trillian-logserver	8091-tcp:8091->8091,8090-tcp:8090->8090
+svc	trillian-logsigner	8091-tcp:8091->8091
+svc	trillian-mysql	3306-tcp:3306->3306
+svc	trust	http:80->8080
+
+# namespaces — compact view of raw/ns.json
+ns	cert-manager	Active
+ns	cnpg-system	Active
+ns	default	Active
+ns	envoy-gateway-system	Active
+ns	kube-node-lease	Active
+ns	kube-public	Active
+ns	kube-system	Active
+ns	metallb-system	Active
+ns	piraeus-datastore	Active
+ns	portal	Active
+ns	sigstore	Active
+ns	velero	Active

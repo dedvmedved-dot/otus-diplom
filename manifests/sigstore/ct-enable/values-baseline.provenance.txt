@@ -1,0 +1,28 @@
+# Provenance of values-baseline.yaml — verification FIXTURE, not a second source of truth
+#
+# Why the file lives here: the two patches in this directory modify
+# `manifests/sigstore/values.yaml`, and that path does not exist on `main`
+# (branch `engineer/320-p8c-ct-oidc-readiness` is cut from `03a2af14…`, where
+# `manifests/sigstore/**` has 0 files). Without a byte-exact base the patch could
+# not be applied or verified hermetically, so the approved spec is copied here
+# verbatim as a fixture.
+#
+# origin commit : 2dcc9ddcb09b47cf7328bcfd16df2cdb765cae2c
+#                 ("P8C #190: rework #184 per review-189 …")
+# origin refs   : origin/architect/225-final-review (reviewed), also on
+#                 origin/architect/223-review, origin/engineer/221-live-deploy-sigstore
+# origin path   : manifests/sigstore/values.yaml
+# git blob      : 37ad5534734a397805143835147c0711531b2ac2
+# file sha256   : 4a9106a4ccd0e05eb9b89f164553fa05a6ec123a3573b677e03f177e93808ea4
+# lines         : 189
+#
+# RULES
+#  - Do NOT edit values-baseline.yaml. Any edit breaks the sha256 pin and the
+#    harness fails by design (`baseline spec sha256 == pinned value`).
+#  - Do NOT treat this file as the spec to deploy. The deployable spec remains
+#    the approved `manifests/sigstore/values.yaml` of the commit above; these
+#    patches apply on top of it. This file exists only so the diff can be
+#    applied and verified offline.
+#  - If a newer approved spec appears, the baseline, the patches and the pins in
+#    verify_ct_enable.py must be regenerated together (make_patches.py in the
+#    evidence harness does the mechanical part).

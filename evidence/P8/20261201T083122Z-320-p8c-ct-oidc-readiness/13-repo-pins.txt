@@ -1,0 +1,94 @@
+# P8C #320 — pinned repository facts
+# repo: git.aiopslab.online/aiopslab/otus-diplom   utc: 2026-12-01T08:37:26Z
+
+## Reference commits
+main                   03a2af14027019803374bc4ed885af0fac8f29ee  2026-11-29 23:26:04 +0000 Закрепить лимиты ревью по Tier (
+order-319              e13c3f0ccc1548ef29a8d5bad8f3e6a4533867c3  2026-12-01 08:18:56 +0000 P8C: назначить merge и выделить не
+pr308-head             0fd09a2c54cbf83f75dcf12dc950c98fa1e39ca3  2026-12-01 06:22:23 +0000 evidence(P8): #307 round 4 — note the fresh-clone SH
+main-base-308          03a2af14027019803374bc4ed885af0fac8f29ee  2026-11-29 23:26:04 +0000 Закрепить лимиты ревью по Tier (
+pr232-head             286381058803c4a64a935ab90bb027682089b702  2026-11-30 00:04:16 +0000 docs: record Portal release no-go and correct gate evi
+pr243-head             45fbe2f3e155e1d46c29656396d2714bb7709a7b  2026-11-30 03:14:01 +0000 P8C #245 (rework #244): prove workflow-specific bindin
+pr249-head             d846a1f311762f908e5faf66c52b139ecc45a204  2026-11-30 07:02:46 +0000 P8C #251 (rework #249): fix stand false PASS — parse
+pr255-head             55747eb7909bd6a87ec0aa76756bedbc4ad7ce6b  2026-11-30 11:06:20 +0000 P8C #257: reproducible Fulcio OCI manifest — pin sta
+values-baseline-commit 2dcc9ddcb09b47cf7328bcfd16df2cdb765cae2c  2026-11-28 23:18:34 +0000 P8C #190: rework #184 per review-189 (trusted-root N4a
+
+## Portal MVP image digest (expectation source)
+-- file: evidence/P8/20261129T235745Z-task-p8c-r1-portal-mvp/15-image-digests.json @ pr232-head
+{
+  "binary": {
+    "sha256": "3a038704e8b37bb9820a689225ab0de1d49f8a66524155dc9e79d6ae6858c7a1",
+    "file": "ELF 64-bit LSB executable, x86-64, statically linked, stripped",
+    "go_version": "go1.27.3",
+    "path": "github.com/dedvmedved-dot/otus-diplom/portal/cmd/portal"
+  },
+  "oci_image": {
+    "ref": "git.aiopslab.online/aiopslab/otus-diplom-portal",
+    "manifest_digest": "sha256:83f65aefccd9b6dbbbcef041ed819392e2633abdf6c4369b41229eeef4d36846",
+    "config_digest": "sha256:2f478489005179754445171e5d0afac2bd426ac6ac141c0b384be588dc175fe5",
+    "base": "scratch (base_digest = NOT_APPLICABLE_EMPTY_BASE)",
+    "user": "65532:65532 (non-root)",
+    "entrypoint": ["/portal"],
+    "exposed_ports": ["8080", "8081"],
+    "platform": "linux/amd64"
+  },
+  "registry_verification": {
+    "push": "AVAILABLE (verified with throwaway tag hermes-access-test, then deleted)",
+    "pull_back_by_digest": "VERIFIED — GET /v2/.../manifests/sha256:83f65aef... → HTTP 200, Docker-Content-Digest = sha256:83f65aef... (content-length 481)",
+    "registry_digest_matches_local": true
+  },
+  "lock_status": "portal/versions.lock image.digest remains NOT_VERIFIED (release/apply requires a verified SIGNED digest + both attestations; not produced — signing blocked)"
+}
+-- blob sha1: 2b148ae89406ac722846d55d4883cb19698ec781
+-- result.md digest line:
+- source_sha `4c09d6b4a85e2d021516244988f48b92eade7acf` (tree sha256 `e273368f…`)
+- binary sha256 `3a038704e8b37bb9820a689225ab0de1d49f8a66524155dc9e79d6ae6858c7a1`
+- OCI manifest digest `sha256:83f65aefccd9b6dbbbcef041ed819392e2633abdf6c4369b41229eeef4d36846`
+- `portal/versions.lock` `image.registry` → `git.aiopslab.online/aiopslab/otus-diplom-portal` (owner decision #227; aligned with source_sha).
+
+## Portal manifests placeholders (pr232-head)
+image:
+  registry: "git.aiopslab.online/aiopslab/otus-diplom-portal"
+  digest: "NOT_VERIFIED"   # final digest only after reproducible build (G2)
+33:        image: git.aiopslab.online/aiopslab/otus-diplom-portal@sha256:REPLACE_WITH_VERIFIED_DIGEST
+173:        image: git.aiopslab.online/aiopslab/otus-diplom-portal@sha256:REPLACE_WITH_VERIFIED_DIGEST
+
+## OIDC identity/issuer: active tree (main) vs accepted contract (pr243-head)
+-- main .forgejo/workflows/p8c-portal-forgejo-release.yml:
+  PINNED_SOURCE_SHA: "4c09d6b4a85e2d021516244988f48b92eade7acf"
+  PINNED_TOOLS_SHA: "32a38ea1223ab8b0e10913a3c32c95d62c2661c6"
+  OIDC_ISSUER: "https://git.aiopslab.online"
+  WORKFLOW_IDENTITY: "https://git.aiopslab.online/aiopslab/otus-diplom/.forgejo/workflows/p8c-portal-forgejo-release.yml@refs/heads/main"
+-- pr243-head (accepted #242/#245 contract):
+  PINNED_SOURCE_SHA: "18d15a28ee3d9102e3611a6b540953059d2363d5"
+  PINNED_TOOLS_SHA: "365464c39e9244414a01ce9dd8d1beefd6cadf46"
+  OIDC_ISSUER: "https://git.aiopslab.online/api/actions"
+  WORKFLOW_IDENTITY: "repo:aiopslab/otus-diplom:ref:refs/heads/main"
+  OIDC_AUDIENCE: "sigstore"
+
+## forgejo-subject provider: build provenance chain
+-- patch blob sha256 (build recipe demands 5d9a5cc4...):
+5d9a5cc489eda59eac28c0d323eb92ff78a667f6aef43fa1dc8b19bad103c713  -
+-- Containerfile provenance lines:
+# Build context MUST be the pinned Fulcio source tree
+#     e742ea2c686a11848fde01e8294297989117d167   (= tag v1.10.2)
+#     staged-diff sha256 == 5d9a5cc489eda59eac28c0d323eb92ff78a667f6aef43fa1dc8b19bad103c713
+# leaves the index empty (staged-diff sha256 == e3b0c44…, the empty-input hash),
+#   HEAD == e742ea2c…  AND  git diff --cached | sha256sum == 5d9a5cc4…
+#   epoch    : SOURCE_DATE_EPOCH=1795372193       (e742ea2c commit time)
+
+## Approved sigstore spec files (baseline for the prepared diff)
+manifests/sigstore/values.yaml                   blob=37ad5534734a397805143835147c0711531b2ac2  lines=189
+manifests/sigstore/fulcio-config.yaml            blob=f689bd1c266fc6fc3e611c0bd803e3ae2ae3f1fd  lines=86
+manifests/sigstore/trusted-root.json.example     blob=946a66de9c1d5ca7d0796af4cdccd25c338e8372  lines=36
+manifests/sigstore/signing-config.json.example   blob=7162c8c9785a3a389b1f2fd88a6f3c2dcc0cc55c  lines=26
+manifests/sigstore/https/profile.py              blob=a41a0d17c4194a3e807629650440084e3fb48d6e  lines=1732
+
+## Does main carry any sigstore manifest or CT setting?
+files under manifests/sigstore on main: 0
+
+## #271 (embedded SCT, offline-only) evidence reference
+# P8C #267 — исправление подписываемых байтов SCT по RFC 6962 (rework #264)
+
+Role: engineer (hermes-5.187.1.37-engineer). UTC 2026-11-30.
+
+Основание: задача #267 (исправить PR #265 по отчёту #266), отчёт

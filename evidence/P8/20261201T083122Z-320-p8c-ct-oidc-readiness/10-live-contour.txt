@@ -1,0 +1,92 @@
+# P8C #320 — live-contour observation (read-only: Deployments/ConfigMaps/Pods/Services only)
+# source files: raw/p8c320/*.json (kubectl -o json), context kubernetes-admin@pak-portal
+
+## Fulcio (namespace sigstore)
+image            : git.aiopslab.online/aiopslab/fulcio:v1.10.2@sha256:f268bfac475259d2fcfc120eca9b0c775522c139e39a623ba8eda1856bd45168
+args             : ["serve", "--port=5555", "--grpc-port=5554", "--ca=fileca", "--fileca-key", "/var/run/fulcio-secrets/key.pem", "--fileca-cert", "/var/run/fulcio-secrets/cert.pem", "--fileca-key-passwd", "$(PASSWORD)", "--ct-log-url=", "--config-path=/etc/fulcio-config/config.json"]
+ct-log-url arg   : ['--ct-log-url=']
+env var names    : ['PASSWORD']  (values are secretKeyRef — NOT read)
+imagePullSecrets : ['fulcio-registry-pull']
+revision         : 2
+ready/available  : 1/1 of 1
+
+## sigstore pods
+fulcio-557c596478-6bznp                    Running  restarts=0 imageID=git.aiopslab.online/aiopslab/fulcio@sha256:f268bfac475259d2fcfc120eca9b0c775522c139e39a623ba8eda1856bd45168
+rekor-695fc7d78f-9l62p                     Running  restarts=0 imageID=ghcr.io/sigstore/rekor/rekor-server@sha256:29ee6c1e9393760a685c84edd8d931afd35ebfe0b99367ff5447ef3d4d335090
+rekor-redis-698cb886c4-4jb2v               Running  restarts=0 imageID=docker.io/library/redis@sha256:148bb5411c184abd288d9aaed139c98123eeb8824c5d3fce03cf721db58066d8
+trillian-logserver-7c9bfb86bc-9znpl        Running  restarts=0 imageID=ghcr.io/sigstore/scaffolding/trillian_log_server@sha256:ec7c9ee7a48ebdd4ca53ed68e493f1cb389fb7c899f60b9648ff72ab91504f1f
+trillian-logsigner-fc88f89c8-56lgc         Running  restarts=0 imageID=ghcr.io/sigstore/scaffolding/trillian_log_signer@sha256:fdb1df30f2adb33f4986d3fe6e298c0b68739b6774bff7c21490a279e2c595d5
+trillian-mysql-58879d556d-b7jsf            Running  restarts=0 imageID=gcr.io/trillian-opensource-ci/db_server@sha256:2a685a38dd0129cceb646c232d285383f614c7e6fa51ff8f512aef78e4298461
+trust-5dd8f94c4c-ql2gv                     Running  restarts=0 imageID=docker.io/nginxinc/nginx-unprivileged@sha256:28d91bdce70ad09025ea901458fdd149259d8e05982ade79d4ef2c0d9470eb48
+
+## Rekor
+image : ghcr.io/sigstore/rekor/rekor-server:v1.6.5@sha256:29ee6c1e9393760a685c84edd8d931afd35ebfe0b99367ff5447ef3d4d335090
+args  : ["serve", "--trillian_log_server.address=trillian-logserver.sigstore", "--trillian_log_server.port=8091", "--trillian_log_server.sharding_config=/sharding/sharding-config.yaml", "--redis_server.address=rekor-redis", "--redis_server.port=6379", "--rekor_server.address=0.0.0.0", "--rekor_server.signer=/var/run/rekor-signer/rekor.key", "--enable_retrieve_api=true", "--trillian_log_server.tlog_id=$(TREE_ID)", "--enable_attestation_storage", "--attestation_storage_bucket=file:///var/run/attestations"]
+
+## ConfigMap sigstore/fulcio-config (data.config.json)
+{
+  "OIDCIssuers": {
+    "https://git.aiopslab.online/api/actions": {
+      "ClientID": "sigstore",
+      "IssuerURL": "https://git.aiopslab.online/api/actions",
+      "Type": "github-workflow"
+    }
+  }
+}
+-> issuer key 'https://git.aiopslab.online/api/actions': Type='github-workflow' ClientID='sigstore' pinned Subject=False Workflow=False WorkflowRef=False
+
+## CT log (Certificate Transparency) presence
+workloads total across all namespaces: 25
+workloads matching ctlog/ctfe        : NONE
+workload names (deploy/sts)          : Deployment/cert-manager/cert-manager, Deployment/cert-manager/cert-manager-cainjector, Deployment/cert-manager/cert-manager-webhook, Deployment/cnpg-system/barman-cloud, Deployment/cnpg-system/cnpg-controller-manager, Deployment/envoy-gateway-system/envoy-gateway, Deployment/envoy-gateway-system/envoy-sigstore-sigstore-gateway-8eabca5e, Deployment/kube-system/calico-kube-controllers, Deployment/kube-system/coredns, Deployment/kube-system/metrics-server, Deployment/kube-system/snapshot-controller, Deployment/metallb-system/controller, Deployment/piraeus-datastore/linstor-affinity-controller, Deployment/piraeus-datastore/linstor-controller, Deployment/piraeus-datastore/linstor-csi-controller, Deployment/piraeus-datastore/piraeus-operator-controller-manager, Deployment/piraeus-datastore/piraeus-operator-gencert, Deployment/sigstore/fulcio, Deployment/sigstore/rekor, Deployment/sigstore/rekor-redis, Deployment/sigstore/trillian-logserver, Deployment/sigstore/trillian-logsigner, Deployment/sigstore/trillian-mysql, Deployment/sigstore/trust, Deployment/velero/velero
+
+## services in sigstore
+fulcio               http:80->5555,grpc:5554->5554,2112-tcp:2112->2112
+rekor                3000-tcp:80->3000,2112-tcp:2112->2112
+rekor-redis          6379-tcp:6379->6379
+trillian-logserver   8091-tcp:8091->8091,8090-tcp:8090->8090
+trillian-logsigner   8091-tcp:8091->8091
+trillian-mysql       3306-tcp:3306->3306
+trust                http:80->8080
+
+## ConfigMap sigstore/trust-anchors (published trust anchors)
+keys: current.json, v1.fulcio-intermediate.pem, v1.fulcio-root.pem, v1.manifest.json, v1.rekor.pem
+resourceVersion=57936379 created=2026-11-29T22:11:36Z
+manifest roles:
+  role=fulcio-root          name=fulcio-root.pem            sha256(PEM)=f38e7fe6c8e11b24300624ba9591a4c3a455bbf600ebf7ebb9f2f5144312068c derSha256=ddc5db37e14d5e68f117486211ca8a5337064489f361ff495fab8ac258371da9
+  role=fulcio-intermediate  name=fulcio-intermediate.pem    sha256(PEM)=97ee4ce723b365edb9df6b236da481d8eff4e2ead33207d452d295e2330eb091 derSha256=82ec9c20ba63190aaea044b66743fd26c23480bd84ff462623f61fd92f400b05
+  role=rekor                name=rekor.pem                  sha256(PEM)=e5b443f022fdb510593a0c18899c42077bee11f0d534170042d366e3d66ca39d derSha256=04b682aa0bc91d0fc32614b803f13aabc04fdac31840d39e664794f9b1979e10
+manifest revoked=[] overlapWith=[]
+manifest has ctlog role: False
+
+cross-check: sha256(file bytes in ConfigMap) vs manifest.sha256
+  fulcio-root.pem            computed=f38e7fe6c8e11b24300624ba9591a4c3a455bbf600ebf7ebb9f2f5144312068c MATCH
+  fulcio-intermediate.pem    computed=97ee4ce723b365edb9df6b236da481d8eff4e2ead33207d452d295e2330eb091 MATCH
+  rekor.pem                  computed=e5b443f022fdb510593a0c18899c42077bee11f0d534170042d366e3d66ca39d MATCH
+
+## openssl x509 fulcio-root (from published bytes)
+  subject=O = aiopslab, CN = otus-diplom private Sigstore Fulcio Root CA
+  issuer=O = aiopslab, CN = otus-diplom private Sigstore Fulcio Root CA
+  notBefore=Nov 29 21:56:53 2026 GMT
+  notAfter=Nov 26 21:56:53 2036 GMT
+  X509v3 Subject Key Identifier:
+  B8:DC:A9:F0:95:6B:5E:55:8B:21:0F:34:2E:E5:04:D1:04:56:C3:78
+  X509v3 Basic Constraints: critical
+  CA:TRUE
+  X509v3 Key Usage: critical
+  Certificate Sign, CRL Sign
+
+## openssl x509 fulcio-intermediate (from published bytes)
+  subject=O = aiopslab, CN = otus-diplom private Sigstore Fulcio Intermediate CA
+  issuer=O = aiopslab, CN = otus-diplom private Sigstore Fulcio Root CA
+  notBefore=Nov 29 22:07:34 2026 GMT
+  notAfter=Nov 28 22:07:34 2031 GMT
+  X509v3 Basic Constraints: critical
+  CA:TRUE
+  X509v3 Key Usage: critical
+  Certificate Sign, CRL Sign
+  X509v3 Extended Key Usage:
+  Code Signing
+  X509v3 Subject Key Identifier:
+  C1:25:69:45:A5:70:D1:45:D4:8B:49:45:55:3A:E1:EF:6E:9F:DF:D9
+

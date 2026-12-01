@@ -1,0 +1,12 @@
+-- GET https://fulcio.demo-pak.test/healthz (via 172.30.140.110, -k: route TLS anchor is a Secret, not read)
+http_code=403 time=0.006510s
+   body: RBAC: access denied
+-- GET https://rekor.demo-pak.test/healthz (via 172.30.140.110, -k: route TLS anchor is a Secret, not read)
+http_code=403 time=0.006346s
+   body: RBAC: access denied
+-- GET https://trust.demo-pak.test/healthz (via 172.30.140.110, -k: route TLS anchor is a Secret, not read)
+http_code=404 time=0.006145s
+   body: 
+-- rekor API version:
+http_code=403
+   body: RBAC: access denied

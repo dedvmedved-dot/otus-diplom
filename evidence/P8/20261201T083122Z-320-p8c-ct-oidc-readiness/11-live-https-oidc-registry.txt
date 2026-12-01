@@ -1,0 +1,58 @@
+# probes utc=2026-12-01T08:34:30Z host=node-01
+
+## Gateway / HTTPRoute (sigstore)
+NAME                                                 CLASS   ADDRESS          PROGRAMMED   AGE
+gateway.gateway.networking.k8s.io/sigstore-gateway   eg      172.30.140.110   True         34h
+
+NAME                                         HOSTNAMES                  AGE
+httproute.gateway.networking.k8s.io/fulcio   ["fulcio.demo-pak.test"]   34h
+httproute.gateway.networking.k8s.io/rekor    ["rekor.demo-pak.test"]    34h
+httproute.gateway.networking.k8s.io/trust    ["trust.demo-pak.test"]    34h
+
+## Gateway listeners
+fulcio-https host=fulcio.demo-pak.test port=443 proto=HTTPS tls=Terminate
+rekor-https host=rekor.demo-pak.test port=443 proto=HTTPS tls=Terminate
+trust-https host=trust.demo-pak.test port=443 proto=HTTPS tls=Terminate
+
+## Route TLS certificate Secret NAMES (names only, Secret contents NOT read)
+fulcio-tls
+rekor-tls
+trust-tls
+
+## gateway address: 172.30.140.110
+
+-- GET https://fulcio.demo-pak.test/healthz via 172.30.140.110:443
+curl: (49) Couldn't parse CURLOPT_RESOLVE entry 'fulcio.demo-pak.test:443:172.30.140.110:443'
+http_code=000 time=0.000000s
+body: 
+
+-- GET https://rekor.demo-pak.test/healthz via 172.30.140.110:443
+curl: (49) Couldn't parse CURLOPT_RESOLVE entry 'rekor.demo-pak.test:443:172.30.140.110:443'
+http_code=000 time=0.000000s
+body: 
+
+-- GET https://trust.demo-pak.test/healthz via 172.30.140.110:443
+curl: (49) Couldn't parse CURLOPT_RESOLVE entry 'trust.demo-pak.test:443:172.30.140.110:443'
+http_code=000 time=0.000000s
+body: 
+
+## Forgejo OIDC discovery (live issuer)
+http_code=200
+issuer: https://git.aiopslab.online/api/actions
+jwks_uri: https://git.aiopslab.online/api/actions/.well-known/keys
+claims: sub,aud,exp,iat,iss,nbf,actor,base_ref,event_name,head_ref,ref,ref_protected,ref_type,repository,repository_owner,run_attempt,run_id,run_number,sha,workflow,workflow_ref
+job_workflow_ref present: False
+workflow present: True | workflow_ref present: True
+
+## Registry state for the Portal MVP image (anonymous, read-only; no credentials used)
+-- HEAD /v2/aiopslab/otus-diplom-portal/manifests/latest : curl: (18) transfer closed with 50 bytes remaining to read
+http_code=401
+-- HEAD /v2/aiopslab/otus-diplom-portal/manifests/candidate : curl: (18) transfer closed with 50 bytes remaining to read
+http_code=401
+-- HEAD /v2/aiopslab/otus-diplom-portal/manifests/main : curl: (18) transfer closed with 50 bytes remaining to read
+http_code=401
+-- HEAD /v2/ (registry root, anonymous): 
+http_code=401 www_authenticate=Bearer realm="https://git.aiopslab.online/v2/token",service="container_registry",scope="*"
+
+## Forgejo package registry availability as seen from this node (DNS only, no pull)
+199.195.199.139 git.aiopslab.online

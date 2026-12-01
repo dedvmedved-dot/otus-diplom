@@ -1,0 +1,19 @@
+--- a/manifests/sigstore/values.yaml
++++ b/manifests/sigstore/values.yaml
+@@ -60,7 +60,15 @@
+         "https://git.aiopslab.online/api/actions":
+           IssuerURL: "https://git.aiopslab.online/api/actions"
+           ClientID: "sigstore"
+-          Type: "github-workflow"
++          # P8C #320, patch 320b: выдача на provider `forgejo-subject`
++          # (реализован в образе Fulcio @sha256:f268bfac…, см. #248/#255/#304).
++          # `github-workflow` не принимает Forgejo-токен (нет job_workflow_ref)
++          # и не выдаёт требуемый SAN. Три пина ниже — подписанные claims
++          # id_token Forgejo Actions, проверяемые точным равенством.
++          Type: "forgejo-subject"
++          Subject: "repo:aiopslab/otus-diplom:ref:refs/heads/main"
++          Workflow: "p8c-portal-forgejo-release.yml"
++          WorkflowRef: "aiopslab/otus-diplom/.forgejo/workflows/p8c-portal-forgejo-release.yml@refs/heads/main"
+   server:
+     # review-187 п.3: имя Service = `fulcio`, чтобы DNS
+     # `fulcio.sigstore.svc.cluster.local` РАВНЯЛСЯ approved origin из
