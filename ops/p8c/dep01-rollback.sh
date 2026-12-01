@@ -35,7 +35,7 @@ echo "== journal contents (creation order)"
 cat "$JOURNAL" | sed 's/^/   /'
 
 deleted=0; skipped=0; failed=0
-while IFS=$'\t' read -r label kind name uid ts; do
+while IFS=$'\t' read -r label kind name uid _; do
   [ -n "${name:-}" ] || continue
   cur=$(uid_of "$kind" "$name")
   if [ -z "$cur" ]; then

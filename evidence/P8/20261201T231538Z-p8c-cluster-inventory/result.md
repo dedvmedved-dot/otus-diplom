@@ -166,3 +166,19 @@ bash ops/p8c/postcheck.sh                                  # POSTCHECK=PASS об
 
 Порядок переключения Deployment на registry-digest (шаг 3 #340) выполняет тот, у кого
 на руках подтверждённый digest: после `GATE=OPEN` это проверяемо одной командой.
+
+## Ad-hoc verification of this package (2026-12-01T23:4xZ)
+
+Канонической сюиты в репозитории нет, поэтому пакет проверен отдельным временным
+харнессом `/tmp/hermes-verify-*.sh` (31 проверка, `SUITE=ad-hoc PASS=31 FAIL=0`):
+
+1. `bash -n` — 5/5 скриптов (включая сборщик инвентаря).
+2. `shellcheck -S warning` — чисто (был один SC2034 в `dep01-rollback.sh`, исправлен: `read -r … uid _`).
+3. YAML новых манифестов разобран `yaml.safe_load_all`: HPA (kind/name, 2..3, CPU 70 %, scaleTargetRef), PDB (`portal`, minAvailable 1, селектор только `pak-portal`), аддендум (2 × ipBlock /32, только TCP 8080, только Ingress), DEP-01 кандидат — 6 различимых документов в порядке S1,S2a,S2b→S3.
+4. `extract_doc` — 7/7 имён извлекаются точно, ловушка префикса `p8c-portal-flows` vs `p8c-portal-dataplane-flows` не срабатывает, несуществующее имя даёт пусто.
+5. Статические гарантии `dep01-apply.sh`: нет `kubectl apply` (только `create`); порядок `S1 S2a S2b S3 S3 S3-addendum SCL-01 SCL-02`.
+6. Гейт на фикстурах (4 матрицы): `NOT_VERIFIED` → closed; расхождение `versions.lock`↔`images.lock` → closed; `verified:false` → closed; согласованные локи при недостижимом registry → closed (`registry-manifest-http-000`), `GATE=OPEN` не выдаётся ни в одном случае.
+7. Живой кластер: `dep01-apply --dry-run --keep-tunnel --scl` → `EXIT=0`, 8 объектов приняты API-сервером, в `portal` после прогона `netpol+hpa=0`; `postcheck.sh` видит `/readyz=200` и падает ровно на пред-релизных критериях; rollback на чужом UID → `SKIP(uid-mismatch)`; тестовые копии удалены.
+
+Это ad-hoc проверка поведения, а не «зелёная сюита»: полноценный приёмочный прогон —
+`dep01-apply.sh --scl --keep-tunnel` + `postcheck.sh` после выпуска образа.
