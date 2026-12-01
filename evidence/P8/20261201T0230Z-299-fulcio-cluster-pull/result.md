@@ -5,7 +5,8 @@
 commit `68bd69f3192025dd1503a06ae32ad37d6f30997c`).
 
 Ветка: `engineer/299-fulcio-cluster-pull`. Base: `main 03a2af14027019803374bc4ed885af0fac8f29ee`.
-Runid: `20261201T0230Z`.
+Runid: `20261201T0230Z`. PR: #300. Публикация-предшественник: `68bd69f3` (ветка
+`architect/298-fulcio-publication`).
 
 > **Граница шага.** Выполнен только pull-читаемость и проверка digest/слоёв с
 > существующего узла кластера. Образ не запускался, workload / Certificate
