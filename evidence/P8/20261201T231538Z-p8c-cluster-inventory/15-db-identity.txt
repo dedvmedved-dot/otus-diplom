@@ -1,0 +1,5 @@
+$ ssh node-01: kubectl --kubeconfig=/etc/kubernetes/admin.conf -n portal exec portal-db-1 -c postgres -- psql -U postgres -d app -Atc 'select version(); show archive_mode; show ssl; select count(*) as conns from pg_stat_activity;'
+--- captured 2026-12-01T23:16:24Z ---
+psql: error: connection to server on socket "/controller/run/.s.PGSQL.5432" failed: FATAL:  database "app" does not exist
+command terminated with exit code 2
+--- exit=2 ---

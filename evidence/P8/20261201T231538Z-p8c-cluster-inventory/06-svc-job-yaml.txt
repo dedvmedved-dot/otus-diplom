@@ -1,0 +1,149 @@
+$ ssh node-01: kubectl --kubeconfig=/etc/kubernetes/admin.conf -n portal get svc portal -o yaml; echo ---; kubectl --kubeconfig=/etc/kubernetes/admin.conf -n portal get job portal-migrate-0001 -o yaml
+--- captured 2026-12-01T23:16:14Z ---
+apiVersion: v1
+kind: Service
+metadata:
+  annotations:
+    kubectl.kubernetes.io/last-applied-configuration: |
+      {"apiVersion":"v1","kind":"Service","metadata":{"annotations":{},"name":"portal","namespace":"portal"},"spec":{"ports":[{"name":"http","port":80,"targetPort":"http"}],"selector":{"app.kubernetes.io/name":"pak-portal"},"type":"ClusterIP"}}
+  creationTimestamp: "2026-12-01T22:39:31Z"
+  name: portal
+  namespace: portal
+  resourceVersion: "59360727"
+  uid: a2c7ed63-4d84-4402-bda9-5913d1784278
+spec:
+  clusterIP: 10.111.251.179
+  clusterIPs:
+  - 10.111.251.179
+  internalTrafficPolicy: Cluster
+  ipFamilies:
+  - IPv4
+  ipFamilyPolicy: SingleStack
+  ports:
+  - name: http
+    port: 80
+    protocol: TCP
+    targetPort: http
+  selector:
+    app.kubernetes.io/name: pak-portal
+  sessionAffinity: None
+  type: ClusterIP
+status:
+  loadBalancer: {}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  annotations:
+    kubectl.kubernetes.io/last-applied-configuration: |
+      {"apiVersion":"batch/v1","kind":"Job","metadata":{"annotations":{},"name":"portal-migrate-0001","namespace":"portal"},"spec":{"backoffLimit":1,"template":{"metadata":{"labels":{"app.kubernetes.io/name":"pak-portal-migrator"}},"spec":{"automountServiceAccountToken":false,"containers":[{"args":["migrate"],"env":[{"name":"PORTAL_DB_PASSWORD","valueFrom":{"secretKeyRef":{"key":"password","name":"portal-db-app"}}},{"name":"PORTAL_DB_CA_FILE","value":"/etc/portal/db/ca.crt"}],"image":"docker.io/local/otus-diplom-portal:r1","imagePullPolicy":"Never","name":"migrate","resources":{"limits":{"cpu":"1","memory":"512Mi"},"requests":{"cpu":"100m","memory":"128Mi"}},"securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true},"volumeMounts":[{"mountPath":"/etc/portal/db/ca.crt","name":"db-ca","readOnly":true,"subPath":"ca.crt"}]}],"nodeSelector":{"kubernetes.io/hostname":"node-01"},"restartPolicy":"Never","securityContext":{"runAsGroup":65532,"runAsNonRoot":true,"runAsUser":65532,"seccompProfile":{"type":"RuntimeDefault"}},"serviceAccountName":"portal-migrator","volumes":[{"name":"db-ca","secret":{"items":[{"key":"ca.crt","path":"ca.crt"}],"secretName":"portal-db-ca"}}]}}}}
+  creationTimestamp: "2026-12-01T22:38:48Z"
+  generation: 1
+  labels:
+    app.kubernetes.io/name: pak-portal-migrator
+    batch.kubernetes.io/controller-uid: 09c7f178-8ca7-469b-830f-0d57bb860b44
+    batch.kubernetes.io/job-name: portal-migrate-0001
+    controller-uid: 09c7f178-8ca7-469b-830f-0d57bb860b44
+    job-name: portal-migrate-0001
+  name: portal-migrate-0001
+  namespace: portal
+  resourceVersion: "59360403"
+  uid: 09c7f178-8ca7-469b-830f-0d57bb860b44
+spec:
+  backoffLimit: 1
+  completionMode: NonIndexed
+  completions: 1
+  manualSelector: false
+  parallelism: 1
+  podReplacementPolicy: TerminatingOrFailed
+  selector:
+    matchLabels:
+      batch.kubernetes.io/controller-uid: 09c7f178-8ca7-469b-830f-0d57bb860b44
+  suspend: false
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: pak-portal-migrator
+        batch.kubernetes.io/controller-uid: 09c7f178-8ca7-469b-830f-0d57bb860b44
+        batch.kubernetes.io/job-name: portal-migrate-0001
+        controller-uid: 09c7f178-8ca7-469b-830f-0d57bb860b44
+        job-name: portal-migrate-0001
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - args:
+        - migrate
+        env:
+        - name: PORTAL_DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              key: password
+              name: portal-db-app
+        - name: PORTAL_DB_CA_FILE
+          value: /etc/portal/db/ca.crt
+        image: docker.io/local/otus-diplom-portal:r1
+        imagePullPolicy: Never
+        name: migrate
+        resources:
+          limits:
+            cpu: "1"
+            memory: 512Mi
+          requests:
+            cpu: 100m
+            memory: 128Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        terminationMessagePath: /dev/termination-log
+        terminationMessagePolicy: File
+        volumeMounts:
+        - mountPath: /etc/portal/db/ca.crt
+          name: db-ca
+          readOnly: true
+          subPath: ca.crt
+      dnsPolicy: ClusterFirst
+      nodeSelector:
+        kubernetes.io/hostname: node-01
+      restartPolicy: Never
+      schedulerName: default-scheduler
+      securityContext:
+        runAsGroup: 65532
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      serviceAccount: portal-migrator
+      serviceAccountName: portal-migrator
+      terminationGracePeriodSeconds: 30
+      volumes:
+      - name: db-ca
+        secret:
+          defaultMode: 420
+          items:
+          - key: ca.crt
+            path: ca.crt
+          secretName: portal-db-ca
+status:
+  completionTime: "2026-12-01T22:38:52Z"
+  conditions:
+  - lastProbeTime: "2026-12-01T22:38:52Z"
+    lastTransitionTime: "2026-12-01T22:38:52Z"
+    message: Reached expected number of succeeded pods
+    reason: CompletionsReached
+    status: "True"
+    type: SuccessCriteriaMet
+  - lastProbeTime: "2026-12-01T22:38:52Z"
+    lastTransitionTime: "2026-12-01T22:38:52Z"
+    message: Reached expected number of succeeded pods
+    reason: CompletionsReached
+    status: "True"
+    type: Complete
+  ready: 0
+  startTime: "2026-12-01T22:38:48Z"
+  succeeded: 1
+  terminating: 0
+  uncountedTerminatedPods: {}
+--- exit=0 ---

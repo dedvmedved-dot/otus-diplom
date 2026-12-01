@@ -1,0 +1,5 @@
+$ ssh node-01: ctr -n k8s.io images ls -q | grep -i otus-diplom-portal | while read -r i; do echo "## $i"; ctr -n k8s.io images info "$i" 2>/dev/null | grep -E 'digest|size|name' | head -12; done
+--- captured 2026-12-01T23:16:27Z ---
+## docker.io/local/otus-diplom-portal:r1
+## local/otus-diplom-portal:r1
+--- exit=0 ---

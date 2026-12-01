@@ -1,0 +1,49 @@
+# ADDENDUM to DEP-01 S3 — temporary publication path (ingress to Portal 8080).
+#
+# WHY THIS FILE EXISTS (live inventory finding, 2026-12-01T23:16Z):
+#   p8c-portal-flows (S3) admits ingress to the Portal pods ONLY from the Envoy
+#   dataplane 5-label identity in ns envoy-gateway-system (Gateway portal-gateway).
+#   That Gateway does NOT exist: `kubectl get gateway -A` shows only
+#   sigstore/sigstore-gateway. The portal is currently published over
+#   nginx (Edge 5.187.1.37, https://chaos.jms-learnops.ru) -> systemd portal-tunnel
+#   (ssh -L 127.0.0.1:18080 -> ClusterIP 10.111.251.179:80 on node-01) -> pod 8080.
+#   Traffic therefore reaches the pod with the SOURCE ADDRESS OF NODE-01, not with
+#   an envoy-gateway label. Under S3 as drafted the external UI path closes while
+#   /readyz stays green (the app itself is healthy) — i.e. a silent partial outage
+#   that no probe of the pod would report.
+#
+# DEFAULT SEQUENCE: ops/p8c/dep01-apply.sh applies S1 -> S2a -> S2b -> S3 and does
+# NOT apply this object. It only prints the warning that the tunnel path is closed.
+# Applying this object requires an explicit flag (--keep-tunnel) and is recorded in
+# the same UID journal, so rollback removes it by uid like every other new object.
+#
+# За владельца (decision): keep the temporary publication alive during the netpol
+# rollout instead of accepting a user-visible outage, and keep the allowlist as
+# narrow as the actual path. Gateway-based exposure (DEP-01 S4) is out of scope for
+# #340/#341; when S4 lands, delete this policy (rollback by uid does that).
+#
+# Scope: exactly two /32 (node-01 addresses that can appear post-SNAT), TCP 8080 only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: p8c-portal-tunnel-ingress
+  namespace: portal
+  labels:
+    ops.p8c/class: temporary-addendum
+  annotations:
+    ops.p8c/task: "#341 addendum"
+    ops.p8c/expires: "when DEP-01 S4 (Gateway portal-gateway) is applied"
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: pak-portal
+  policyTypes: [Ingress]
+  ingress:
+  - from:
+    - ipBlock:
+        cidr: 172.30.140.101/32   # node-01 cluster address (kube-proxy SNAT of the ssh -L path)
+    - ipBlock:
+        cidr: 192.168.194.38/32   # node-01 service address (same path, other source)
+    ports:
+    - port: 8080
+      protocol: TCP

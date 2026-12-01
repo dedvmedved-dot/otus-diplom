@@ -1,0 +1,5 @@
+$ ssh node-01: kubectl --kubeconfig=/etc/kubernetes/admin.conf get sc
+--- captured 2026-12-01T23:16:28Z ---
+NAME         PROVISIONER              RECLAIMPOLICY   VOLUMEBINDINGMODE      ALLOWVOLUMEEXPANSION   AGE
+piraeus-r2   linstor.csi.linbit.com   Delete          WaitForFirstConsumer   true                   91d
+--- exit=0 ---

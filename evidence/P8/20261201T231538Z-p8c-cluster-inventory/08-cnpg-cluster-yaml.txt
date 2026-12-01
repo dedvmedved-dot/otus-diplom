@@ -1,0 +1,233 @@
+$ ssh node-01: kubectl --kubeconfig=/etc/kubernetes/admin.conf -n portal get cluster portal-db -o yaml
+--- captured 2026-12-01T23:16:16Z ---
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  annotations:
+    kubectl.kubernetes.io/last-applied-configuration: |
+      {"apiVersion":"postgresql.cnpg.io/v1","kind":"Cluster","metadata":{"annotations":{},"name":"portal-db","namespace":"portal"},"spec":{"affinity":{"enablePodAntiAffinity":true,"podAntiAffinityType":"required","topologyKey":"kubernetes.io/hostname"},"bootstrap":{"initdb":{"database":"portal","owner":"portal_app"}},"enableSuperuserAccess":false,"imageName":"ghcr.io/cloudnative-pg/postgresql:17.10-system-trixie@sha256:ba9e496920d2baeffa6e383a72e66b90af336e2d67990a68e6216f34e25e4515","instances":3,"plugins":[{"isWALArchiver":true,"name":"barman-cloud.cloudnative-pg.io","parameters":{"barmanObjectName":"portal-db-backup"}}],"postgresql":{"parameters":{"archive_timeout":"300s"}},"resources":{"limits":{"cpu":"1","memory":"1Gi"},"requests":{"cpu":"250m","memory":"512Mi"}},"storage":{"size":"10Gi","storageClass":"piraeus-r2"}}}
+  creationTimestamp: "2026-10-19T22:06:17Z"
+  generation: 2
+  name: portal-db
+  namespace: portal
+  resourceVersion: "58753762"
+  uid: e62f5e78-5d0d-4b94-a265-ec286c2ae84b
+spec:
+  affinity:
+    enablePodAntiAffinity: true
+    podAntiAffinityType: required
+    topologyKey: kubernetes.io/hostname
+  bootstrap:
+    initdb:
+      database: portal
+      encoding: UTF8
+      localeCType: C
+      localeCollate: C
+      owner: portal_app
+  enablePDB: true
+  enableSuperuserAccess: false
+  failoverDelay: 0
+  imageName: ghcr.io/cloudnative-pg/postgresql:17.10-system-trixie@sha256:ba9e496920d2baeffa6e383a72e66b90af336e2d67990a68e6216f34e25e4515
+  instances: 3
+  logLevel: info
+  maxSyncReplicas: 0
+  minSyncReplicas: 0
+  monitoring:
+    customQueriesConfigMap:
+    - key: queries
+      name: cnpg-default-monitoring
+    disableDefaultQueries: false
+    enablePodMonitor: false
+  plugins:
+  - enabled: true
+    isWALArchiver: true
+    name: barman-cloud.cloudnative-pg.io
+    parameters:
+      barmanObjectName: portal-db-backup
+  postgresGID: 26
+  postgresUID: 26
+  postgresql:
+    parameters:
+      archive_mode: "on"
+      archive_timeout: 300s
+      dynamic_shared_memory_type: posix
+      full_page_writes: "on"
+      log_destination: csvlog
+      log_directory: /controller/log
+      log_filename: postgres
+      log_rotation_age: "0"
+      log_rotation_size: "0"
+      log_truncate_on_rotation: "false"
+      logging_collector: "on"
+      max_parallel_workers: "32"
+      max_replication_slots: "32"
+      max_worker_processes: "32"
+      shared_memory_type: mmap
+      shared_preload_libraries: ""
+      ssl_max_protocol_version: TLSv1.3
+      ssl_min_protocol_version: TLSv1.3
+      wal_keep_size: 512MB
+      wal_level: logical
+      wal_log_hints: "on"
+      wal_receiver_timeout: 5s
+      wal_sender_timeout: 5s
+    syncReplicaElectionConstraint:
+      enabled: false
+  primaryUpdateMethod: restart
+  primaryUpdateStrategy: unsupervised
+  probes:
+    liveness:
+      isolationCheck:
+        connectionTimeout: 1000
+        enabled: true
+        requestTimeout: 1000
+  replicationSlots:
+    highAvailability:
+      enabled: true
+      slotPrefix: _cnpg_
+    synchronizeReplicas:
+      enabled: true
+    updateInterval: 30
+  resources:
+    limits:
+      cpu: "1"
+      memory: 1Gi
+    requests:
+      cpu: 250m
+      memory: 512Mi
+  smartShutdownTimeout: 180
+  startDelay: 3600
+  stopDelay: 1800
+  storage:
+    resizeInUseVolumes: true
+    size: 10Gi
+    storageClass: piraeus-r2
+  switchoverDelay: 3600
+status:
+  availableArchitectures:
+  - goArch: amd64
+    hash: 6d915657dadd72f66b0cdeca4d8f357d00de769bee14d4f6ea8adb501dab80d4
+  - goArch: arm64
+    hash: 37e47ffea358929899c8fd2b54139307934492108f5a0cde76e491248145fd4d
+  certificates:
+    clientCASecret: portal-db-ca
+    expirations:
+      portal-db-ca: 2027-01-17 22:01:18 +0000 UTC
+      portal-db-replication: 2027-01-17 22:01:18 +0000 UTC
+      portal-db-server: 2027-01-17 22:01:18 +0000 UTC
+    replicationTLSSecret: portal-db-replication
+    serverAltDNSNames:
+    - portal-db-rw
+    - portal-db-rw.portal
+    - portal-db-rw.portal.svc
+    - portal-db-rw.portal.svc.cluster.local
+    - portal-db-r
+    - portal-db-r.portal
+    - portal-db-r.portal.svc
+    - portal-db-r.portal.svc.cluster.local
+    - portal-db-ro
+    - portal-db-ro.portal
+    - portal-db-ro.portal.svc
+    - portal-db-ro.portal.svc.cluster.local
+    serverCASecret: portal-db-ca
+    serverTLSSecret: portal-db-server
+  cloudNativePGCommitHash: 2a35abb46
+  cloudNativePGOperatorHash: 6d915657dadd72f66b0cdeca4d8f357d00de769bee14d4f6ea8adb501dab80d4
+  conditions:
+  - lastTransitionTime: "2026-10-19T22:06:19Z"
+    message: Cluster has been bootstrapped
+    reason: BootstrapCompleted
+    status: "True"
+    type: Initialized
+  - lastTransitionTime: "2026-10-19T22:07:35Z"
+    message: A single, unique system ID was found across reporting instances.
+    reason: Unique
+    status: "True"
+    type: ConsistentSystemID
+  - lastTransitionTime: "2026-11-14T04:36:19Z"
+    message: Cluster is Ready
+    reason: ClusterIsReady
+    status: "True"
+    type: Ready
+  - lastTransitionTime: "2026-10-20T04:10:22Z"
+    message: Continuous archiving is working
+    reason: ContinuousArchivingSuccess
+    status: "True"
+    type: ContinuousArchiving
+  - lastTransitionTime: "2026-12-01T02:00:08Z"
+    message: Backup was successful
+    reason: LastBackupSucceeded
+    status: "True"
+    type: LastBackupSucceeded
+  configMapResourceVersion:
+    metrics:
+      cnpg-default-monitoring: "29028424"
+  currentPrimary: portal-db-2
+  currentPrimaryTimestamp: "2026-10-19T22:12:36.438422Z"
+  healthyPVC:
+  - portal-db-1
+  - portal-db-2
+  - portal-db-3
+  image: ghcr.io/cloudnative-pg/postgresql:17.10-system-trixie@sha256:ba9e496920d2baeffa6e383a72e66b90af336e2d67990a68e6216f34e25e4515
+  instanceNames:
+  - portal-db-1
+  - portal-db-2
+  - portal-db-3
+  instances: 3
+  instancesReportedState:
+    portal-db-1:
+      ip: 10.244.254.108
+      isPrimary: false
+      timeLineID: 2
+    portal-db-2:
+      ip: 10.244.190.50
+      isPrimary: true
+      timeLineID: 2
+    portal-db-3:
+      ip: 10.244.184.22
+      isPrimary: false
+      timeLineID: 2
+  instancesStatus:
+    healthy:
+    - portal-db-1
+    - portal-db-2
+    - portal-db-3
+  managedRolesStatus: {}
+  operatorCertificateFingerprint: 0819f989c6047a75249cc71527878ce5303d937957178f30226bafb71db9d125
+  pgDataImageInfo:
+    image: ghcr.io/cloudnative-pg/postgresql:17.10-system-trixie@sha256:ba9e496920d2baeffa6e383a72e66b90af336e2d67990a68e6216f34e25e4515
+    majorVersion: 17
+  phase: Cluster in healthy state
+  pluginStatus:
+  - capabilities:
+    - TYPE_RECONCILER_HOOKS
+    - TYPE_LIFECYCLE_SERVICE
+    - TYPE_INSTANCE_SIDECAR_INJECTION
+    name: barman-cloud.cloudnative-pg.io
+    version: 0.13.0
+  poolerIntegrations:
+    pgBouncerIntegration: {}
+  pvcCount: 3
+  readService: portal-db-r
+  readyInstances: 3
+  secretsResourceVersion:
+    applicationSecretVersion: "29028394"
+    clientCaSecretVersion: "29028391"
+    replicationSecretVersion: "29028393"
+    serverCaSecretVersion: "29028391"
+    serverSecretVersion: "29028392"
+  selector: cnpg.io/cluster=portal-db,cnpg.io/podRole=instance
+  switchReplicaClusterStatus: {}
+  systemID: "7698503996535447572"
+  targetPrimary: portal-db-2
+  targetPrimaryTimestamp: "2026-10-19T22:12:35.306242Z"
+  timelineID: 2
+  topology:
+    instances:
+      portal-db-1: {}
+      portal-db-2: {}
+      portal-db-3: {}
+    nodesUsed: 3
+    successfullyExtracted: true
+  writeService: portal-db-rw
+--- exit=0 ---

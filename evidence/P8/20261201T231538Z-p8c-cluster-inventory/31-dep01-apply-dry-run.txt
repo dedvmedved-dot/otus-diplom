@@ -1,0 +1,70 @@
+### dep01-apply --dry-run --keep-tunnel --scl ###
+== dep01-apply run=20261201T232131Z dry_run=1 keep_tunnel=1 scl=1 state=/var/tmp/p8c-341/state
+-- dry-run: gate skipped (no mutation); expected separate PASS of release-precondition.sh
+== S1 p8c-cnpg-existing-flows
+networkpolicy.networking.k8s.io/p8c-cnpg-existing-flows
+   [dry-run] networkpolicy/p8c-cnpg-existing-flows validated by the API server (nothing persisted)
+-- hard check: S1: CNPG 3/3 with 2 streaming standbys
+cnpg instances=3 readyInstances=3 primary=portal-db-2
+cnpg streamingStandbys=2
+   PASS: S1: CNPG 3/3 with 2 streaming standbys
+-- hard check: S1: portal mgmt probes still 200 (portal not yet selected by a policy)
+S1 mgmt /startupz=200
+S1 mgmt /readyz=200
+S1 mgmt /livez=200
+   PASS: S1: portal mgmt probes still 200 (portal not yet selected by a policy)
+== S2a baseline-default-deny-all (expected transient degradation until S3)
+networkpolicy.networking.k8s.io/baseline-default-deny-all
+   [dry-run] networkpolicy/baseline-default-deny-all validated by the API server (nothing persisted)
+-- hard check: S2a: default-deny object present
+   [dry-run] existence check skipped for networkpolicy/baseline-default-deny-all (nothing persisted)
+   PASS: S2a: default-deny object present
+-- S2a probe (recorded, not a gate): portal readiness is expected to drop until S3
+S2a mgmt /startupz=200
+S2a mgmt /readyz=200
+S2a mgmt /livez=200
+== S2b baseline-allow-dns-egress
+networkpolicy.networking.k8s.io/baseline-allow-dns-egress
+   [dry-run] networkpolicy/baseline-allow-dns-egress validated by the API server (nothing persisted)
+-- hard check: S2b: default-deny + allow-dns both present
+   [dry-run] existence check skipped for networkpolicy/baseline-default-deny-all baseline-allow-dns-egress (nothing persisted)
+   PASS: S2b: default-deny + allow-dns both present
+S2b mgmt /startupz=200
+S2b mgmt /readyz=200
+S2b mgmt /livez=200
+== S3 p8c-portal-flows + p8c-migrator-flows
+networkpolicy.networking.k8s.io/p8c-portal-flows
+   [dry-run] networkpolicy/p8c-portal-flows validated by the API server (nothing persisted)
+networkpolicy.networking.k8s.io/p8c-migrator-flows
+   [dry-run] networkpolicy/p8c-migrator-flows validated by the API server (nothing persisted)
+== S3 addendum p8c-portal-tunnel-ingress (temporary publication path)
+networkpolicy.networking.k8s.io/p8c-portal-tunnel-ingress
+   [dry-run] networkpolicy/p8c-portal-tunnel-ingress validated by the API server (nothing persisted)
+-- hard check: S3: policies present
+   [dry-run] existence check skipped for networkpolicy/baseline-default-deny-all baseline-allow-dns-egress p8c-portal-flows p8c-migrator-flows (nothing persisted)
+   PASS: S3: policies present
+-- hard check: S3: CNPG still 3/3 streaming
+cnpg instances=3 readyInstances=3 primary=portal-db-2
+cnpg streamingStandbys=2
+   PASS: S3: CNPG still 3/3 streaming
+-- hard check: S3: portal /startupz /readyz /livez = 200 (DNS 53 + DB 5432 egress proven by /readyz)
+S3 mgmt /startupz=200
+S3 mgmt /readyz=200
+S3 mgmt /livez=200
+   PASS: S3: portal /startupz /readyz /livez = 200 (DNS 53 + DB 5432 egress proven by /readyz)
+api /api/v1/health=401
+== SCL-01 HPA + SCL-02 PDB (portal only)
+horizontalpodautoscaler.autoscaling/portal
+   [dry-run] horizontalpodautoscaler/portal validated by the API server (nothing persisted)
+poddisruptionbudget.policy/portal
+   [dry-run] poddisruptionbudget/portal validated by the API server (nothing persisted)
+-- hard check: SCL: HPA portal present
+   [dry-run] existence check skipped for one/hpa portal (nothing persisted)
+   PASS: SCL: HPA portal present
+-- hard check: SCL: PDB portal present
+   [dry-run] existence check skipped for one/pdb portal (nothing persisted)
+   PASS: SCL: PDB portal present
+-- CNPG operator PDBs (portal-db, portal-db-primary) are NOT touched by this package.
+== DONE run=20261201T232131Z journal=/var/tmp/p8c-341/state/journal.tsv
+EXIT=0
+

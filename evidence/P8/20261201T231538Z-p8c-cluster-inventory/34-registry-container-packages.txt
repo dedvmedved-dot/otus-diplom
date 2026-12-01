@@ -1,0 +1,7 @@
+### Forgejo container packages for owner aiopslab (read-only API GET) ###
+captured 2026-12-01T23:21:53Z
+GET https://git.aiopslab.online/api/v1/packages/aiopslab?type=container
+package count: 1
+ - fulcio v1.10.2 container 2026-12-01T02:20:35Z
+
+otus-diplom-portal present: False

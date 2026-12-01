@@ -1,0 +1,5 @@
+### release-precondition (gate) ###
+versions.lock: registry=ghcr.io/dedvmedved-dot/otus-diplom-portal digest=NOT_VERIFIED
+GATE=CLOSED reason=versions.lock-image.digest=NOT_VERIFIED (release not consumed)
+EXIT=1
+

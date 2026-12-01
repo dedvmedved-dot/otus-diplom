@@ -1,0 +1,19 @@
+### registry v2 probe for the #340 target image (read-only) ###
+captured 2026-12-01T23:22:02Z
+GET https://git.aiopslab.online/v2/aiopslab/otus-diplom-portal/tags/list -> HTTP 404
+{"errors":[{"code":"NAME_UNKNOWN","message":""}]}
+
+GET https://git.aiopslab.online/v2/aiopslab/otus-diplom-portal/manifests/4c09d6b4a85e2d021516244988f48b92eade7acf -> HTTP 404
+{"errors":[{"code":"MANIFEST_UNKNOWN","message":""}]}
+
+GET https://git.aiopslab.online/v2/fulcio/tags/list -> HTTP 404
+Not found.
+
+
+### control: known package returned by the same probe (aiopslab/fulcio) ###
+GET https://git.aiopslab.online/v2/aiopslab/fulcio/tags/list -> HTTP 200
+{"name":"aiopslab/fulcio","tags":["v1.10.2"]}
+
+GET https://git.aiopslab.online/v2/_catalog -> HTTP 200
+{"repositories":["aiopslab/fulcio"]}
+

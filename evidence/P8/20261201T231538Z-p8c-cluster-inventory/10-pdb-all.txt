@@ -1,0 +1,131 @@
+$ ssh node-01: kubectl --kubeconfig=/etc/kubernetes/admin.conf get pdb -A -o wide; echo ---; kubectl --kubeconfig=/etc/kubernetes/admin.conf get pdb -A -o yaml
+--- captured 2026-12-01T23:16:18Z ---
+NAMESPACE     NAME                      MIN AVAILABLE   MAX UNAVAILABLE   ALLOWED DISRUPTIONS   AGE
+kube-system   calico-kube-controllers   N/A             1                 1                     97d
+portal        portal-db                 1               N/A               1                     43d
+portal        portal-db-primary         1               N/A               0                     43d
+---
+apiVersion: v1
+items:
+- apiVersion: policy/v1
+  kind: PodDisruptionBudget
+  metadata:
+    annotations:
+      kubectl.kubernetes.io/last-applied-configuration: |
+        {"apiVersion":"policy/v1","kind":"PodDisruptionBudget","metadata":{"annotations":{},"labels":{"k8s-app":"calico-kube-controllers"},"name":"calico-kube-controllers","namespace":"kube-system"},"spec":{"maxUnavailable":1,"selector":{"matchLabels":{"k8s-app":"calico-kube-controllers"}}}}
+    creationTimestamp: "2026-08-26T19:22:19Z"
+    generation: 1
+    labels:
+      k8s-app: calico-kube-controllers
+    name: calico-kube-controllers
+    namespace: kube-system
+    resourceVersion: "597262"
+    uid: 6b194d89-5046-4e71-82ff-fdccfd9051b2
+  spec:
+    maxUnavailable: 1
+    selector:
+      matchLabels:
+        k8s-app: calico-kube-controllers
+  status:
+    conditions:
+    - lastTransitionTime: "2026-08-26T19:22:40Z"
+      message: ""
+      observedGeneration: 1
+      reason: SufficientPods
+      status: "True"
+      type: DisruptionAllowed
+    currentHealthy: 1
+    desiredHealthy: 0
+    disruptionsAllowed: 1
+    expectedPods: 1
+    observedGeneration: 1
+- apiVersion: policy/v1
+  kind: PodDisruptionBudget
+  metadata:
+    annotations:
+      cnpg.io/operatorVersion: 1.30.1
+    creationTimestamp: "2026-10-19T22:06:18Z"
+    generation: 1
+    labels:
+      app.kubernetes.io/component: database
+      app.kubernetes.io/instance: portal-db
+      app.kubernetes.io/managed-by: cloudnative-pg
+      app.kubernetes.io/name: postgresql
+      app.kubernetes.io/version: "17"
+      cnpg.io/cluster: portal-db
+    name: portal-db
+    namespace: portal
+    ownerReferences:
+    - apiVersion: postgresql.cnpg.io/v1
+      controller: true
+      kind: Cluster
+      name: portal-db
+      uid: e62f5e78-5d0d-4b94-a265-ec286c2ae84b
+    resourceVersion: "29201205"
+    uid: 8b9a3b19-4baa-4ad3-ad37-c12a61d30bb2
+  spec:
+    minAvailable: 1
+    selector:
+      matchLabels:
+        cnpg.io/cluster: portal-db
+        cnpg.io/instanceRole: replica
+  status:
+    conditions:
+    - lastTransitionTime: "2026-10-20T04:09:34Z"
+      message: ""
+      observedGeneration: 1
+      reason: SufficientPods
+      status: "True"
+      type: DisruptionAllowed
+    currentHealthy: 2
+    desiredHealthy: 1
+    disruptionsAllowed: 1
+    expectedPods: 2
+    observedGeneration: 1
+- apiVersion: policy/v1
+  kind: PodDisruptionBudget
+  metadata:
+    annotations:
+      cnpg.io/operatorVersion: 1.30.1
+    creationTimestamp: "2026-10-19T22:06:18Z"
+    generation: 1
+    labels:
+      app.kubernetes.io/component: database
+      app.kubernetes.io/instance: portal-db
+      app.kubernetes.io/managed-by: cloudnative-pg
+      app.kubernetes.io/name: postgresql
+      app.kubernetes.io/version: "17"
+      cnpg.io/cluster: portal-db
+    name: portal-db-primary
+    namespace: portal
+    ownerReferences:
+    - apiVersion: postgresql.cnpg.io/v1
+      controller: true
+      kind: Cluster
+      name: portal-db
+      uid: e62f5e78-5d0d-4b94-a265-ec286c2ae84b
+    resourceVersion: "29201717"
+    uid: 30c03b11-9638-46c7-a970-d0a5cbc31776
+  spec:
+    minAvailable: 1
+    selector:
+      matchLabels:
+        cnpg.io/cluster: portal-db
+        cnpg.io/instanceRole: primary
+  status:
+    conditions:
+    - lastTransitionTime: "2026-10-19T22:06:18Z"
+      message: ""
+      observedGeneration: 1
+      reason: InsufficientPods
+      status: "False"
+      type: DisruptionAllowed
+    currentHealthy: 1
+    desiredHealthy: 1
+    disruptionsAllowed: 0
+    expectedPods: 1
+    observedGeneration: 1
+kind: List
+metadata:
+  resourceVersion: ""
+--- exit=0 ---

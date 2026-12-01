@@ -1,0 +1,72 @@
+### postcheck baseline (nothing applied yet) ###
+
+## inventory: namespace portal objects
+   NAME                     READY   UP-TO-DATE   AVAILABLE   AGE   CONTAINERS   IMAGES                                  SELECTOR
+   deployment.apps/portal   1/1     1            1           42m   portal       docker.io/local/otus-diplom-portal:r1   app.kubernetes.io/name=pak-portal
+   
+   NAME                                DESIRED   CURRENT   READY   AGE   CONTAINERS   IMAGES                                  SELECTOR
+   replicaset.apps/portal-845fdc9949   1         1         1       42m   portal       docker.io/local/otus-diplom-portal:r1   app.kubernetes.io/name=pak-portal,pod-template-hash=845fdc9949
+   
+   NAME                            READY   STATUS      RESTARTS   AGE   IP               NODE      NOMINATED NODE   READINESS GATES
+   pod/portal-845fdc9949-6wrr4     1/1     Running     0          42m   10.244.190.41    node-01   <none>           <none>
+   pod/portal-db-1                 2/2     Running     0          42d   10.244.254.108   node-03   <none>           <none>
+   pod/portal-db-2                 2/2     Running     0          42d   10.244.190.50    node-01   <none>           <none>
+   pod/portal-db-3                 2/2     Running     0          42d   10.244.184.22    node-02   <none>           <none>
+   pod/portal-migrate-0001-jzm8p   0/1     Completed   0          42m   10.244.190.37    node-01   <none>           <none>
+   
+   NAME                        TYPE        CLUSTER-IP       EXTERNAL-IP   PORT(S)    AGE   SELECTOR
+   service/portal              ClusterIP   10.111.251.179   <none>        80/TCP     42m   app.kubernetes.io/name=pak-portal
+   service/portal-db-metrics   ClusterIP   10.108.36.129    <none>        9187/TCP   42m   cnpg.io/cluster=portal-db
+   service/portal-db-r         ClusterIP   10.108.123.23    <none>        5432/TCP   43d   cnpg.io/cluster=portal-db,cnpg.io/podRole=instance
+   service/portal-db-ro        ClusterIP   10.96.132.53     <none>        5432/TCP   43d   cnpg.io/cluster=portal-db,cnpg.io/instanceRole=replica
+   service/portal-db-rw        ClusterIP   10.97.204.143    <none>        5432/TCP   43d   cnpg.io/cluster=portal-db,cnpg.io/instanceRole=primary
+   
+   NAME                            STATUS     COMPLETIONS   DURATION   AGE   CONTAINERS   IMAGES                                  SELECTOR
+   job.batch/portal-migrate-0001   Complete   1/1           4s         42m   migrate      docker.io/local/otus-diplom-portal:r1   batch.kubernetes.io/controller-uid=09c7f178-8ca7-469b-830f-0d57bb860b44
+   
+   NAME                                           MIN AVAILABLE   MAX UNAVAILABLE   ALLOWED DISRUPTIONS   AGE
+   poddisruptionbudget.policy/portal-db           1               N/A               1                     43d
+   poddisruptionbudget.policy/portal-db-primary   1               N/A               0                     43d
+
+## CNPG (must stay 3/3; Cluster is never modified by this package)
+cnpg instances=3 readyInstances=3 primary=portal-db-2
+cnpg streamingStandbys=2
+PASS  CNPG 3/3 with 2 streaming standbys
+   operator PDBs:
+     NAME                MIN AVAILABLE   MAX UNAVAILABLE   ALLOWED DISRUPTIONS   AGE
+     portal-db           1               N/A               1                     43d
+     portal-db-primary   1               N/A               0                     43d
+
+## portal image identity (must be a registry digest, not docker.io/local/*)
+   image=docker.io/local/otus-diplom-portal:r1
+   pullPolicy=Never nodeSelector={"kubernetes.io/hostname":"node-01"}
+   digest pinned: NO (mutable tag)
+FAIL  image pinned by digest
+   imagePullPolicy=Never (local-only image)
+FAIL  imagePullPolicy is not Never
+   nodeSelector still pins the pod to one node
+FAIL  no single-node pin
+
+## portal health (mgmt 8081 and API through the Service)
+postcheck mgmt /startupz=200
+postcheck mgmt /readyz=200
+postcheck mgmt /livez=200
+PASS  mgmt /startupz /readyz /livez = 200
+api /api/v1/health=401
+
+## NetworkPolicy baseline (DEP-01 S1..S3 + optional addendum)
+   absent : p8c-cnpg-existing-flows
+   absent : baseline-default-deny-all
+   absent : baseline-allow-dns-egress
+   absent : p8c-portal-flows
+   absent : p8c-migrator-flows
+
+## SCL-01 HPA / SCL-02 PDB
+   HPA portal absent
+FAIL  HPA portal present
+   PDB portal absent
+FAIL  PDB portal present
+
+POSTCHECK=FAIL
+EXIT=1
+

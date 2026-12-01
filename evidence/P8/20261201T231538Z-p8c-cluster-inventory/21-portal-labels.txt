@@ -1,0 +1,9 @@
+$ ssh node-01: kubectl --kubeconfig=/etc/kubernetes/admin.conf -n portal get pods --show-labels
+--- captured 2026-12-01T23:16:31Z ---
+NAME                        READY   STATUS      RESTARTS   AGE   LABELS
+portal-845fdc9949-6wrr4     1/1     Running     0          37m   app.kubernetes.io/name=pak-portal,pod-template-hash=845fdc9949
+portal-db-1                 2/2     Running     0          42d   app.kubernetes.io/component=database,app.kubernetes.io/instance=portal-db,app.kubernetes.io/managed-by=cloudnative-pg,app.kubernetes.io/name=postgresql,app.kubernetes.io/version=17,cnpg.io/cluster=portal-db,cnpg.io/instanceName=portal-db-1,cnpg.io/instanceRole=replica,cnpg.io/podRole=instance,role=replica
+portal-db-2                 2/2     Running     0          42d   app.kubernetes.io/component=database,app.kubernetes.io/instance=portal-db,app.kubernetes.io/managed-by=cloudnative-pg,app.kubernetes.io/name=postgresql,app.kubernetes.io/version=17,cnpg.io/cluster=portal-db,cnpg.io/instanceName=portal-db-2,cnpg.io/instanceRole=primary,cnpg.io/podRole=instance,role=primary
+portal-db-3                 2/2     Running     0          42d   app.kubernetes.io/component=database,app.kubernetes.io/instance=portal-db,app.kubernetes.io/managed-by=cloudnative-pg,app.kubernetes.io/name=postgresql,app.kubernetes.io/version=17,cnpg.io/cluster=portal-db,cnpg.io/instanceName=portal-db-3,cnpg.io/instanceRole=replica,cnpg.io/podRole=instance,role=replica
+portal-migrate-0001-jzm8p   0/1     Completed   0          37m   app.kubernetes.io/name=pak-portal-migrator,batch.kubernetes.io/controller-uid=09c7f178-8ca7-469b-830f-0d57bb860b44,batch.kubernetes.io/job-name=portal-migrate-0001,controller-uid=09c7f178-8ca7-469b-830f-0d57bb860b44,job-name=portal-migrate-0001
+--- exit=0 ---

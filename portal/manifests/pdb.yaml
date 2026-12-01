@@ -1,0 +1,28 @@
+# SCL-02 — PodDisruptionBudget for the Portal Deployment (#340 §5).
+# Prepared by engineer under #341. NOT APPLIED: apply is gated behind the verified
+# registry digest/lock (see ops/p8c/release-precondition.sh).
+#
+# Deliberate scope: PORTAL ONLY.
+#   CNPG already ships operator-managed PDBs, verified live 2026-12-01T23:16Z:
+#     portal-db          minAvailable=1  allowedDisruptions=1
+#     portal-db-primary  minAvailable=1  allowedDisruptions=0
+#   #340 forbids changing the CNPG Cluster. NetworkPolicy/PDB work must not
+#   re-create, patch or delete those two objects (enablePDB=true is the operator's
+#   contract). Recorded PDB uid snapshot: see evidence result.md.
+#
+# minAvailable=1 pairs with SCL-01 minReplicas=2: one replica may be evicted at a
+# time, a single-replica Deployment would yield allowedDisruptions=0.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: portal
+  namespace: portal
+  labels:
+    app.kubernetes.io/name: pak-portal
+  annotations:
+    ops.p8c/task: "#341 SCL-02"
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: pak-portal

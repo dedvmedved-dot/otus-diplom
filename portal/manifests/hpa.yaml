@@ -1,0 +1,54 @@
+# SCL-01 — HorizontalPodAutoscaler for the Portal Deployment (#340 §5).
+# Prepared by engineer under #341. NOT APPLIED: apply is gated behind the verified
+# registry digest/lock (see ops/p8c/release-precondition.sh) per #341 directive.
+#
+# Baseline observed 2026-12-01T23:16Z (evidence/P8/20261201T231538Z-p8c-cluster-inventory):
+#   Deployment portal replicas=1, no HPA anywhere in the cluster, metrics-server
+#   running (kubectl top nodes works), 3 control-plane nodes (172.30.140.101-103).
+#
+# За владельца (numeric bounds): minReplicas=2, maxReplicas=3, CPU utilisation 70 %.
+#   Rationale: 1 replica = single point of failure and makes any PDB meaningless
+#   (minAvailable 1 of 1 allows 0 voluntary disruptions); maxReplicas is capped at
+#   the node count (3) because the Deployment carries no topologySpreadConstraints
+#   yet, so a larger ceiling would only stack replicas. If ТР §17 states other
+#   numbers, only these three values change — the object shape stays.
+#   Deliberate omission: no anti-affinity/topologySpread is added to the workload
+#   here, because #340 forbids touching the workload spec beyond the image switch.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: portal
+  namespace: portal
+  labels:
+    app.kubernetes.io/name: pak-portal
+  annotations:
+    ops.p8c/task: "#341 SCL-01"
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: portal
+  minReplicas: 2
+  maxReplicas: 3
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 70
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      selectPolicy: Max
+      policies:
+      - type: Pods
+        value: 1
+        periodSeconds: 60
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      selectPolicy: Min
+      policies:
+      - type: Pods
+        value: 1
+        periodSeconds: 120

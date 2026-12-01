@@ -1,0 +1,4 @@
+$ ssh node-01: kubectl --kubeconfig=/etc/kubernetes/admin.conf -n portal logs job/portal-migrate-0001 --tail=40
+--- captured 2026-12-01T23:16:22Z ---
+2026/12/01 22:38:49 migration version 1 applied (checksum 53e37c762d9e)
+--- exit=0 ---

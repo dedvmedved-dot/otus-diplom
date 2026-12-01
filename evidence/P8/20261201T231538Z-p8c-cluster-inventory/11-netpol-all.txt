@@ -1,0 +1,9 @@
+$ ssh node-01: kubectl --kubeconfig=/etc/kubernetes/admin.conf get netpol -A; echo '--- cnpg-system:'; kubectl --kubeconfig=/etc/kubernetes/admin.conf -n cnpg-system get netpol 2>&1; echo '--- kube-system:'; kubectl --kubeconfig=/etc/kubernetes/admin.conf -n kube-system get netpol 2>&1
+--- captured 2026-12-01T23:16:19Z ---
+NAMESPACE   NAME                     POD-SELECTOR                           AGE
+sigstore    sigstore-https-ingress   app.kubernetes.io/name=trust-anchors   2d1h
+--- cnpg-system:
+No resources found in cnpg-system namespace.
+--- kube-system:
+No resources found in kube-system namespace.
+--- exit=0 ---

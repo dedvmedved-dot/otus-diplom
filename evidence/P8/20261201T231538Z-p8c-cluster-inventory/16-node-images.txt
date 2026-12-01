@@ -1,0 +1,6 @@
+$ ssh node-01: ctr -n k8s.io images ls | grep -i otus-diplom-portal; echo ---; crictl images 2>/dev/null | grep -i otus-diplom-portal
+--- captured 2026-12-01T23:16:25Z ---
+docker.io/local/otus-diplom-portal:r1                                                                                         application/vnd.oci.image.manifest.v1+json                sha256:729491486fbbebbff26acdd59b5ac681324b1e539e851f642580cf3a98814702 9.8 MiB   linux/amd64                                                                                                         io.cri-containerd.image=managed                                 
+local/otus-diplom-portal:r1                                                                                                   application/vnd.oci.image.manifest.v1+json                sha256:729491486fbbebbff26acdd59b5ac681324b1e539e851f642580cf3a98814702 9.8 MiB   linux/amd64                                                                                                         io.cri-containerd.image=managed                                 
+---
+--- exit=1 ---

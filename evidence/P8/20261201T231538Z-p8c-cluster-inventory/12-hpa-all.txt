@@ -1,0 +1,4 @@
+$ ssh node-01: kubectl --kubeconfig=/etc/kubernetes/admin.conf get hpa -A -o wide 2>&1
+--- captured 2026-12-01T23:16:21Z ---
+No resources found
+--- exit=0 ---

@@ -1,0 +1,71 @@
+### locks and workflow pins as of origin/main ###
+git rev-parse origin/main: 4a4336a3f34bdce963eeb03593aaae3151df54ac
+
+### portal/versions.lock (image section) ###
+# P8C Portal application + toolchain lock (new entries; does not override
+# infrastructure locks). Source metadata verified by Architect Connector; byte
+# download / signature / SBOM / runtime digest verification is G2 and recorded
+# separately in evidence. Digests are NEVER invented.
+baseline: "P8C-R1"
+verification_status: NOT_VERIFIED
+
+application:
+  go: "1.27.3"
+  go_archive_sha256: "65efbc80fdc1fa2cd2631cad5b481777a68e8725f34e89f50fc6ac714e379b40"
+  k8s_client_go: "v0.36.2"
+  k8s_client_go_commit: "877f5359348b5df85619f2aa379abc5bd74bca2d"
+image:
+  registry: "ghcr.io/dedvmedved-dot/otus-diplom-portal"
+  digest: "NOT_VERIFIED"   # final digest only after reproducible build (G2)
+  base: "scratch"
+  base_digest: "NOT_APPLICABLE_EMPTY_BASE"
+
+### images.lock: entries whose image path mentions portal ###
+(none — no portal image entry in images.lock)
+
+### workflow pins (origin/main) ###
+13:# registry credentials / build / push / sign:
+23:#   (3) the manifest is verified byte-for-byte from the TRUSTED registry only,
+64:  PINNED_SOURCE_SHA: "4c09d6b4a85e2d021516244988f48b92eade7acf"
+67:  # `git ls-tree -r --name-only PINNED_SOURCE_SHA` list. The inventory step
+70:  PINNED_SOURCE_TREE_SHA256: "e273368f01ef242d1fe267647d0c8c1c18f84cfc52e99f9d3974a51bccc13e01"
+76:  GO_VERSION: "1.27.3"
+77:  GO_SHA256: "65efbc80fdc1fa2cd2631cad5b481777a68e8725f34e89f50fc6ac714e379b40"
+84:  # (Forgejo package registry OR trusted internal registry per issue #29#1680).
+86:  # MUST equal `portal/versions.lock:image.registry` byte-for-byte (review #58
+90:  IMAGE: "git.aiopslab.online/aiopslab/otus-diplom-portal"
+118:          ref: ${{ env.PINNED_SOURCE_SHA }}
+129:          test "$(git -C src rev-parse HEAD)" = "${{ env.PINNED_SOURCE_SHA }}" || { echo "STOP: source != pinned source"; exit 1; }
+171:  # any registry credential access / build / push / sign. The gate is supplied
+186:          ref: ${{ env.PINNED_SOURCE_SHA }}
+197:          test "$(git -C src rev-parse HEAD)" = "${{ env.PINNED_SOURCE_SHA }}" || { echo "STOP: source != pinned source"; exit 1; }
+229:            --pinned-source "${{ env.PINNED_SOURCE_SHA }}" \
+248:            --pinned-source "${{ env.PINNED_SOURCE_SHA }}" \
+250:            --source-tree-sha256 "${{ env.PINNED_SOURCE_TREE_SHA256 }}"
+264:          ref: ${{ env.PINNED_SOURCE_SHA }}
+275:          test "$(git -C src rev-parse HEAD)" = "${{ env.PINNED_SOURCE_SHA }}" || { echo "STOP: source != pinned source"; exit 1; }
+298:      # `src/portal/versions.lock:image.registry` byte-for-byte BEFORE any
+318:            -ldflags "-s -w -X main.sourceRevision=${{ env.PINNED_SOURCE_SHA }} -X main.buildTime=1970-01-01T00:00:00Z" \
+332:      - name: Login to registry (owner-supplied read/push credential, never in git)
+359:      #     forgejo_lock_gate.fetch_registry_manifest: any host != the trusted
+360:      #     registry is refused BEFORE any network/credential use, every HTTP
+364:      - name: Verify registry manifest bytes (trusted registry, not tag)
+370:          python3 tools/portal/tools/forgejo_lock_gate.py registry-fetch \
+371:            --allowed-registry "${{ env.REGISTRY }}" \
+400:            -a ref=${{ env.PINNED_SOURCE_SHA }} "${IMAGE}@${IMAGE_DIGEST}"
+403:            -a ref=${{ env.PINNED_SOURCE_SHA }} "${IMAGE}@${IMAGE_DIGEST}"
+420:            "${{ env.PINNED_SOURCE_SHA }}" "$GITHUB_WORKFLOW_SHA" "${{ env.PINNED_TOOLS_SHA }}" "${{ github.run_id }}" \
+445:            "registry_host": os.environ["REGISTRY"],
+465:      # registry/digest pair, and decides whether the lock may be written. The
+468:      - name: Gate lock update (verified statement + registry/digest pair)
+478:            --trusted-registry "${{ env.REGISTRY }}" \
+479:            --pinned-source "${{ env.PINNED_SOURCE_SHA }}" \
+482:            --source-tree-sha256 "${{ env.PINNED_SOURCE_TREE_SHA256 }}"
+510:            --trusted-registry "${{ env.REGISTRY }}" \
+511:            --pinned-source "${{ env.PINNED_SOURCE_SHA }}" \
+514:            --source-tree-sha256 "${{ env.PINNED_SOURCE_TREE_SHA256 }}" \
+
+### open release PR (architect/340-closure) ###
+25c8d73 ci(portal): bind release to patched source and expose observed gate tuple
+c24205d fix(portal): use Go 1.27.4 and fixed x/net and x/text (#340)
+4a4336a Merge pull request 'ops(#307): fail-safe Fulcio rollback — Secret kept on any failure, budget <2 min, no masked rc' (#308) from engineer/307-fulcio-rollback-safe into main

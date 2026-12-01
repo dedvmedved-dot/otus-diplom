@@ -1,0 +1,13 @@
+$ ssh node-01: kubectl --kubeconfig=/etc/kubernetes/admin.conf -n portal get endpoints portal -o wide; echo; kubectl --kubeconfig=/etc/kubernetes/admin.conf -n portal get endpointslice -o wide
+--- captured 2026-12-01T23:16:30Z ---
+NAME     ENDPOINTS            AGE
+portal   10.244.190.41:8080   37m
+Warning: v1 Endpoints is deprecated in v1.33+; use discovery.k8s.io/v1 EndpointSlice
+
+NAME                      ADDRESSTYPE   PORTS   ENDPOINTS                                    AGE
+portal-db-metrics-zp9jc   IPv4          9187    10.244.254.108,10.244.184.22,10.244.190.50   37m
+portal-db-r-j4pg7         IPv4          5432    10.244.184.22,10.244.254.108,10.244.190.50   43d
+portal-db-ro-bkgvc        IPv4          5432    10.244.184.22,10.244.254.108                 43d
+portal-db-rw-hvzch        IPv4          5432    10.244.190.50                                43d
+portal-zptk7              IPv4          8080    10.244.190.41                                37m
+--- exit=0 ---

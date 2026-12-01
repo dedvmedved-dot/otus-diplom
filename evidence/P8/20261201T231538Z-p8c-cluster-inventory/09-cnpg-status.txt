@@ -1,0 +1,26 @@
+$ ssh node-01: kubectl --kubeconfig=/etc/kubernetes/admin.conf -n portal get cluster portal-db; echo; kubectl --kubeconfig=/etc/kubernetes/admin.conf -n portal get scheduledbackup,objectstore,backup 2>&1 | head -20
+--- captured 2026-12-01T23:16:17Z ---
+NAME        AGE   INSTANCES   READY   STATUS                     PRIMARY
+portal-db   43d   3           3       Cluster in healthy state   portal-db-2
+
+NAME                                                 AGE   CLUSTER     LAST BACKUP
+scheduledbackup.postgresql.cnpg.io/portal-db-daily   42d   portal-db   21h
+
+NAME                                               AGE
+objectstore.barmancloud.cnpg.io/portal-db-backup   42d
+
+NAME                                                       AGE     CLUSTER     METHOD   PHASE       ERROR
+backup.postgresql.cnpg.io/portal-db-daily-20261117020000   14d     portal-db   plugin   completed   
+backup.postgresql.cnpg.io/portal-db-daily-20261118020000   13d     portal-db   plugin   completed   
+backup.postgresql.cnpg.io/portal-db-daily-20261119020000   12d     portal-db   plugin   completed   
+backup.postgresql.cnpg.io/portal-db-daily-20261120020000   11d     portal-db   plugin   completed   
+backup.postgresql.cnpg.io/portal-db-daily-20261121020000   10d     portal-db   plugin   completed   
+backup.postgresql.cnpg.io/portal-db-daily-20261122020000   9d      portal-db   plugin   completed   
+backup.postgresql.cnpg.io/portal-db-daily-20261123020000   8d      portal-db   plugin   completed   
+backup.postgresql.cnpg.io/portal-db-daily-20261124020000   7d21h   portal-db   plugin   completed   
+backup.postgresql.cnpg.io/portal-db-daily-20261125020000   6d21h   portal-db   plugin   completed   
+backup.postgresql.cnpg.io/portal-db-daily-20261126020000   5d21h   portal-db   plugin   completed   
+backup.postgresql.cnpg.io/portal-db-daily-20261127020000   4d21h   portal-db   plugin   completed   
+backup.postgresql.cnpg.io/portal-db-daily-20261128020000   3d21h   portal-db   plugin   completed   
+backup.postgresql.cnpg.io/portal-db-daily-20261129020000   2d21h   portal-db   plugin   completed   
+--- exit=0 ---

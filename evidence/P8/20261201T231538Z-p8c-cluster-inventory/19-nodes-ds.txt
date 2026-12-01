@@ -1,0 +1,17 @@
+$ ssh node-01: kubectl --kubeconfig=/etc/kubernetes/admin.conf -n kube-system get ds,po -o wide | grep -E 'calico|NAME|kube-proxy|coredns|metrics-server' | head -25
+--- captured 2026-12-01T23:16:29Z ---
+NAME                         DESIRED   CURRENT   READY   UP-TO-DATE   AVAILABLE   NODE SELECTOR            AGE   CONTAINERS    IMAGES                               SELECTOR
+daemonset.apps/calico-node   3         3         3       3            3           kubernetes.io/os=linux   97d   calico-node   quay.io/calico/node:v3.32.0          k8s-app=calico-node
+daemonset.apps/kube-proxy    3         3         3       3            3           kubernetes.io/os=linux   99d   kube-proxy    registry.k8s.io/kube-proxy:v1.36.2   k8s-app=kube-proxy
+NAME                                          READY   STATUS    RESTARTS      AGE   IP               NODE      NOMINATED NODE   READINESS GATES
+pod/calico-kube-controllers-6b9b5f7c4-48mqk   1/1     Running   0             97d   10.244.254.67    node-03   <none>           <none>
+pod/calico-node-4krkt                         1/1     Running   0             97d   172.30.140.103   node-03   <none>           <none>
+pod/calico-node-lgmtz                         1/1     Running   0             97d   172.30.140.101   node-01   <none>           <none>
+pod/calico-node-mqrgg                         1/1     Running   0             97d   172.30.140.102   node-02   <none>           <none>
+pod/coredns-589f44dc88-khx9s                  1/1     Running   0             99d   10.244.254.65    node-03   <none>           <none>
+pod/coredns-589f44dc88-xt9px                  1/1     Running   0             99d   10.244.254.66    node-03   <none>           <none>
+pod/kube-proxy-dlgqq                          1/1     Running   0             99d   172.30.140.102   node-02   <none>           <none>
+pod/kube-proxy-ftsf4                          1/1     Running   0             99d   172.30.140.101   node-01   <none>           <none>
+pod/kube-proxy-vlh6z                          1/1     Running   0             98d   172.30.140.103   node-03   <none>           <none>
+pod/metrics-server-6d49fbf5b8-trvfj           1/1     Running   0             81d   10.244.254.85    node-03   <none>           <none>
+--- exit=0 ---

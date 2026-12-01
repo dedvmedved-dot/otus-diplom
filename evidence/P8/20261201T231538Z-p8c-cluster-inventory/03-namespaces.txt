@@ -1,0 +1,16 @@
+$ ssh node-01: kubectl --kubeconfig=/etc/kubernetes/admin.conf get ns
+--- captured 2026-12-01T23:16:10Z ---
+NAME                   STATUS   AGE
+cert-manager           Active   42d
+cnpg-system            Active   43d
+default                Active   99d
+envoy-gateway-system   Active   88d
+kube-node-lease        Active   99d
+kube-public            Active   99d
+kube-system            Active   99d
+metallb-system         Active   89d
+piraeus-datastore      Active   91d
+portal                 Active   43d
+sigstore               Active   2d1h
+velero                 Active   43d
+--- exit=0 ---

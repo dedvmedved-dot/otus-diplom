@@ -1,0 +1,10 @@
+### rollback uid-precondition test (synthetic journal, --dry-run) ###
+== dep01-rollback journal=/var/tmp/p8c-341/testsynthetic.tsv dry_run=1
+== journal contents (creation order)
+   S1	networkpolicy	p8c-cnpg-existing-flows	deadbeef-0000	2026-12-01T00:00:00Z
+   S9	poddisruptionbudget	portal-db	00000000-dead-beef-0000-000000000000	2026-12-01T00:00:00Z
+SKIP(uid-mismatch) S9 poddisruptionbudget/portal-db recorded=00000000-dead-beef-0000-000000000000 current=8b9a3b19-4baa-4ad3-ad37-c12a61d30bb2 — not ours, left in place
+SKIP(missing)  S1 networkpolicy/p8c-cnpg-existing-flows uid=deadbeef-0000
+== rollback summary deleted=0 skipped=2 failed=0
+== ROLLBACK=COMPLETE
+EXIT=0
