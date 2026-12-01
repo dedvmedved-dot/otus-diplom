@@ -374,10 +374,25 @@ class FulcioRollbackSafeTest(unittest.TestCase):
             self.assertEqual(current.stdout, historical.stdout,
                              "the #304 evidence rollback.sh must stay byte-identical")
         else:
-            diff = _run(["git", "-C", str(ROOT), "diff", "--name-status", "main...HEAD",
-                         "--", HISTORICAL_EVIDENCE])
-            self.assertEqual(diff.stdout.strip(), "",
-                             "this change must not touch the #304 evidence directory")
+            tracked = _run(["git", "-C", str(ROOT), "ls-tree", "-r", "--name-only",
+                            "HEAD", "--", HISTORICAL_EVIDENCE])
+            self.assertEqual(tracked.returncode, 0, tracked.stderr)
+            self.assertEqual(tracked.stdout.strip(), "",
+                             "this branch must not add or modify anything under the "
+                             "#304 evidence directory")
+            for base in ("origin/main", "main"):
+                ref = _run(["git", "-C", str(ROOT), "rev-parse", "--verify",
+                            "%s^{commit}" % base])
+                if ref.returncode != 0:
+                    continue
+                diff = _run(["git", "-C", str(ROOT), "diff", "--name-status",
+                             "%s...HEAD" % base, "--", HISTORICAL_EVIDENCE])
+                self.assertEqual(diff.returncode, 0, diff.stderr)
+                self.assertEqual(diff.stdout.strip(), "",
+                                 "this change must not touch the #304 evidence directory")
+                break
+            else:
+                self.skipTest("no main/origin-main ref to diff against")
 
 
 if __name__ == "__main__":
