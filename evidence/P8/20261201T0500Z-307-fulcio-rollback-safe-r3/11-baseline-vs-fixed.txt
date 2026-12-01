@@ -1,0 +1,291 @@
+# Baseline regression check: pre-fix tree (PR head 79da0387, source d37ed7a3)
+# with the NEW test suite copied in. Command:
+#   git worktree add /tmp/307-baseline 79da0387 && python3 tests/fulcio/test_rollback_safe.py
+# Harness: stub kubectl, stub NOW_NS_CMD clock, no cluster, no mutations.
+
+test_budget_above_hard_cap_rejected_before_any_call (__main__.FulcioRollbackSafeTest.test_budget_above_hard_cap_rejected_before_any_call) ... ok
+test_budget_exhaustion_exits_12_and_keeps_secret (__main__.FulcioRollbackSafeTest.test_budget_exhaustion_exits_12_and_keeps_secret) ... ok
+test_budget_without_room_for_grace_exits_12_without_calls (__main__.FulcioRollbackSafeTest.test_budget_without_room_for_grace_exits_12_without_calls) ... ok
+test_cleanup_refused_when_budget_below_reserve (__main__.FulcioRollbackSafeTest.test_cleanup_refused_when_budget_below_reserve)
+R3: no DELETE when the remaining budget cannot pay for it -> 12, kept. ... ok
+test_cli_empty_expected_image_is_usage_error (__main__.FulcioRollbackSafeTest.test_cli_empty_expected_image_is_usage_error) ... ok
+test_cli_leading_zero_budget_is_decimal (__main__.FulcioRollbackSafeTest.test_cli_leading_zero_budget_is_decimal) ... ok
+test_cli_missing_value_for_budget_is_usage_error (__main__.FulcioRollbackSafeTest.test_cli_missing_value_for_budget_is_usage_error) ... ok
+test_cli_missing_value_for_pull_secrets_is_usage_error (__main__.FulcioRollbackSafeTest.test_cli_missing_value_for_pull_secrets_is_usage_error) ... ok
+test_cli_non_numeric_budget_is_usage_error (__main__.FulcioRollbackSafeTest.test_cli_non_numeric_budget_is_usage_error) ... ok
+test_cli_unknown_argument_is_usage_error (__main__.FulcioRollbackSafeTest.test_cli_unknown_argument_is_usage_error) ... ok
+test_deadline_boundary_is_nanosecond_precise (__main__.FulcioRollbackSafeTest.test_deadline_boundary_is_nanosecond_precise)
+R7: 30.5 s on a 30 s budget must not be rounded down to a PASS. ... ERROR
+test_deadline_clock_is_monotonic_not_wall_clock (__main__.FulcioRollbackSafeTest.test_deadline_clock_is_monotonic_not_wall_clock)
+R7: the deadline source is CLOCK_MONOTONIC, not `date +%s%N`. ... FAIL
+test_delete_timeout_reports_unknown_state (__main__.FulcioRollbackSafeTest.test_delete_timeout_reports_unknown_state) ... ok
+test_env_empty_image_conflicts_with_manifest (__main__.FulcioRollbackSafeTest.test_env_empty_image_conflicts_with_manifest) ... FAIL
+test_env_empty_pull_secrets_conflicts_with_manifest (__main__.FulcioRollbackSafeTest.test_env_empty_pull_secrets_conflicts_with_manifest)
+R5: EXPECTED_PULL_SECRETS="" is a claim, not an absent value. ... FAIL
+test_env_expectation_equal_to_manifest_is_not_a_conflict (__main__.FulcioRollbackSafeTest.test_env_expectation_equal_to_manifest_is_not_a_conflict)
+Non-vacuity: presence detection must not flag plain agreement. ... ok
+test_env_pull_secrets_conflict_with_manifest (__main__.FulcioRollbackSafeTest.test_env_pull_secrets_conflict_with_manifest) ... FAIL
+test_env_pull_secrets_equal_to_manifest_still_hits_ownership_check (__main__.FulcioRollbackSafeTest.test_env_pull_secrets_equal_to_manifest_still_hits_ownership_check)
+R5: agreement must not short-circuit the ownership precondition. ... ok
+test_expected_values_roundtrip_through_live_json (__main__.FulcioRollbackSafeTest.test_expected_values_roundtrip_through_live_json) ... ok
+test_fallback_apply_recovers_and_still_verifies (__main__.FulcioRollbackSafeTest.test_fallback_apply_recovers_and_still_verifies) ... ok
+test_helper_accepts_a_well_formed_digest (__main__.FulcioRollbackSafeTest.test_helper_accepts_a_well_formed_digest) ... ok
+test_helper_rejects_malformed_digest_values (__main__.FulcioRollbackSafeTest.test_helper_rejects_malformed_digest_values) ... FAIL
+test_historical_304_evidence_is_not_rewritten (__main__.FulcioRollbackSafeTest.test_historical_304_evidence_is_not_rewritten) ... ok
+test_image_mismatch_exits_13 (__main__.FulcioRollbackSafeTest.test_image_mismatch_exits_13) ... ok
+test_manifest_alone_supplies_expectations (__main__.FulcioRollbackSafeTest.test_manifest_alone_supplies_expectations)
+No --expected-*: all three expectations must come from the manifest. ... ok
+test_manifest_conflicting_image_rejected (__main__.FulcioRollbackSafeTest.test_manifest_conflicting_image_rejected) ... ok
+test_manifest_conflicting_pull_secrets_rejected (__main__.FulcioRollbackSafeTest.test_manifest_conflicting_pull_secrets_rejected) ... ok
+test_manifest_conflicting_template_sha_rejected (__main__.FulcioRollbackSafeTest.test_manifest_conflicting_template_sha_rejected) ... ok
+test_manifest_dependency_is_present (__main__.FulcioRollbackSafeTest.test_manifest_dependency_is_present)
+The suite must exercise the manifest path rather than skip it. ... ok
+test_manifest_owned_secret_detected_when_pull_env_is_unset (__main__.FulcioRollbackSafeTest.test_manifest_owned_secret_detected_when_pull_env_is_unset)
+R5 counterpart: no explicit claim -> the ownership check must fire. ... ok
+test_manifest_reference_to_secret_is_detected_before_any_call (__main__.FulcioRollbackSafeTest.test_manifest_reference_to_secret_is_detected_before_any_call)
+Review blocker (R1/R5): an explicit pull-secret claim hid the Secret. ... FAIL
+test_matching_malformed_digest_blocks_cleanup (__main__.FulcioRollbackSafeTest.test_matching_malformed_digest_blocks_cleanup)
+R6: equal-but-malformed references prove nothing -> code 13, kept. ... FAIL
+test_missing_expectations_exits_17_without_calls (__main__.FulcioRollbackSafeTest.test_missing_expectations_exits_17_without_calls) ... ok
+test_missing_value_does_not_swallow_the_next_flag (__main__.FulcioRollbackSafeTest.test_missing_value_does_not_swallow_the_next_flag) ... FAIL
+test_overlong_budget_never_reaches_the_kubectl_binary (__main__.FulcioRollbackSafeTest.test_overlong_budget_never_reaches_the_kubectl_binary)
+R8 counterexample: /bin/false as kubectl must stay unreached. ... FAIL
+test_overlong_budget_rejected_before_arithmetic (__main__.FulcioRollbackSafeTest.test_overlong_budget_rejected_before_arithmetic)
+R8: the reviewer's 20-digit value must be 17, without shell noise. ... FAIL
+test_prestate_referencing_the_secret_is_rejected (__main__.FulcioRollbackSafeTest.test_prestate_referencing_the_secret_is_rejected) ... ok
+test_pull_secrets_drift_exits_16 (__main__.FulcioRollbackSafeTest.test_pull_secrets_drift_exits_16) ... ok
+test_restore_failure_keeps_secret_and_exits_10 (__main__.FulcioRollbackSafeTest.test_restore_failure_keeps_secret_and_exits_10) ... ok
+test_rollout_status_timeout_is_sliced_from_the_budget (__main__.FulcioRollbackSafeTest.test_rollout_status_timeout_is_sliced_from_the_budget) ... ok
+test_secret_delete_error_reports_unknown_state (__main__.FulcioRollbackSafeTest.test_secret_delete_error_reports_unknown_state)
+R3: a DELETE that was sent cannot be claimed as `kept`. ... ok
+test_state_unreadable_exits_15 (__main__.FulcioRollbackSafeTest.test_state_unreadable_exits_15) ... ok
+test_success_removes_secret_after_verification (__main__.FulcioRollbackSafeTest.test_success_removes_secret_after_verification) ... ok
+test_success_with_keep_secret_flag (__main__.FulcioRollbackSafeTest.test_success_with_keep_secret_flag) ... ok
+test_tag_only_both_sides_blocks_cleanup (__main__.FulcioRollbackSafeTest.test_tag_only_both_sides_blocks_cleanup)
+R2: equal tag-only references prove nothing -> no cleanup. ... ok
+test_tag_only_drift_exits_13_with_digest_note (__main__.FulcioRollbackSafeTest.test_tag_only_drift_exits_13_with_digest_note) ... ok
+test_template_mismatch_exits_14 (__main__.FulcioRollbackSafeTest.test_template_mismatch_exits_14) ... ok
+test_undo_failure_without_fallback_exits_10 (__main__.FulcioRollbackSafeTest.test_undo_failure_without_fallback_exits_10) ... ok
+test_verify_requires_a_digest (__main__.FulcioRollbackSafeTest.test_verify_requires_a_digest)
+R2 at helper level: tag-only equality must not pass. ... ok
+test_wait_failure_keeps_secret_and_exits_11 (__main__.FulcioRollbackSafeTest.test_wait_failure_keeps_secret_and_exits_11) ... ok
+test_zero_padded_overlong_budget_rejected (__main__.FulcioRollbackSafeTest.test_zero_padded_overlong_budget_rejected) ... ok
+
+======================================================================
+ERROR: test_deadline_boundary_is_nanosecond_precise (__main__.FulcioRollbackSafeTest.test_deadline_boundary_is_nanosecond_precise)
+R7: 30.5 s on a 30 s budget must not be rounded down to a PASS.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/307-baseline/tests/fulcio/test_rollback_safe.py", line 674, in test_deadline_boundary_is_nanosecond_precise
+    reads = self._frozen_clock_reads()
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/307-baseline/tests/fulcio/test_rollback_safe.py", line 663, in _frozen_clock_reads
+    proc = self.run_rollback(argv=list(argv), budget=budget,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/307-baseline/tests/fulcio/test_rollback_safe.py", line 283, in run_rollback
+    clock_log_path.read_text(encoding="utf-8").splitlines()
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/pathlib.py", line 1029, in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/pathlib.py", line 1015, in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/tmp/fulcio-307-nqaz05me/clock-log.txt'
+
+======================================================================
+FAIL: test_deadline_clock_is_monotonic_not_wall_clock (__main__.FulcioRollbackSafeTest.test_deadline_clock_is_monotonic_not_wall_clock)
+R7: the deadline source is CLOCK_MONOTONIC, not `date +%s%N`.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/307-baseline/tests/fulcio/test_rollback_safe.py", line 691, in test_deadline_clock_is_monotonic_not_wall_clock
+    self.assertIn("time.monotonic_ns", body)
+AssertionError: 'time.monotonic_ns' not found in ' date +%s%N; }\nT0_NS=$(now_ns)\nDEADLINE_NS=$((T0_NS + BUDGET * NS_PER_S))\nelapsed_s() { echo $(( ($(now_ns) - T0_NS) / NS_PER_S )); }\nremaining_ns() { echo $(( DEADLINE_NS - $(now_ns) )); }\n\n# Every call: charged against the single deadline, bounded by a real outer\n# `timeout` whose SIGKILL grace is RESERVED INSIDE the deadline (so a 119 s\n# budget can never take ~121 s). KEXEC records whether the binary was actually\n# started — the difference between "kept, nothing sent" and "unknown, sent".\nKOUT=""\nKRC=0\nKEXEC=0\nkc() {\n  local label=$1; shift\n  local rem_ns slice_ns slice\n  rem_ns=$(remaining_ns)\n  slice_ns=$(( rem_ns - GRACE_SECONDS * NS_PER_S ))\n  KOUT=""\n  if [ "$slice_ns" -lt "$NS_PER_S" ]; then\n    KRC=124\n    KEXEC=0\n    log "kubectl ${label}: NOT EXECUTED — less than $(( GRACE_SECONDS + 1 ))s of the ${BUDGET}s budget left after $(elapsed_s)s (the ${GRACE_SECONDS}s kill grace is charged inside the deadline)"\n    return 0\n  fi\n  slice=$(( slice_ns / NS_PER_S ))\n  KEXEC=1\n  KOUT=$(timeout -k "${GRACE_SECONDS}s" "${slice}s" "$KUBECTL" --request-timeout="${slice}s" -n "$NS" "$@" 2>&1)\n  KRC=$?\n  case "$KRC" in\n    0)   log "kubectl ${label}: rc=0 (slice=${slice}s, elapsed=$(elapsed_s)s)" ;;\n    124) log "kubectl ${label}: TIMEOUT after ${slice}s — wait budget exhausted at $(elapsed_s)s" ;;\n    137) KRC=124; log "kubectl ${label}: KILLED after ${slice}s — wait budget exhausted at $(elapsed_s)s" ;;\n    *)   log "kubectl ${label}: rc=$KRC (elapsed=$(elapsed_s)s)" ;;\n  esac\n  if [ "$KRC" -ne 0 ] && [ -n "$KOUT" ]; then\n    printf \'%s\\n\' "$KOUT" | sed \'s/^/    | /\'\n  fi\n  return 0'
+
+======================================================================
+FAIL: test_env_empty_image_conflicts_with_manifest (__main__.FulcioRollbackSafeTest.test_env_empty_image_conflicts_with_manifest)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/307-baseline/tests/fulcio/test_rollback_safe.py", line 605, in test_env_empty_image_conflicts_with_manifest
+    self.assert_failure(proc, 17, "expected-state-conflict")
+  File "/tmp/307-baseline/tests/fulcio/test_rollback_safe.py", line 311, in assert_failure
+    self.assertEqual(proc.returncode, code,
+AssertionError: 0 != 17 : expected exit 17
+stdout:
+2026-12-01T05:07:41Z rollback.sh[2717943] expectations derived from /tmp/307-baseline/tests/fulcio/fixtures/fulcio-deploy-pre-304.yaml and cross-checked
+2026-12-01T05:07:41Z rollback.sh[2717943] START ns=sigstore deploy=fulcio secret=fulcio-registry-pull budget=30s hard_cap=119s
+2026-12-01T05:07:41Z rollback.sh[2717943] expected image=ghcr.io/sigstore/fulcio:v1.10.2@sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f
+2026-12-01T05:07:41Z rollback.sh[2717943] expected template_sha256=11b93b384caa7661a9082e10493667d1c217ffbcdc8224d36cc635b5569841d9 pull_secrets=''
+2026-12-01T05:07:41Z rollback.sh[2717943] kubectl rollout-undo: rc=0 (slice=27s, elapsed=0s)
+2026-12-01T05:07:41Z rollback.sh[2717943] kubectl rollout-status: rc=0 (slice=27s, elapsed=0s)
+2026-12-01T05:07:41Z rollback.sh[2717943] kubectl get-deployment: rc=0 (slice=27s, elapsed=0s)
+CHECK image status=ok expected=ghcr.io/sigstore/fulcio:v1.10.2@sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f actual=ghcr.io/sigstore/fulcio:v1.10.2@sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f
+CHECK image-digest status=ok expected=sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f actual=sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f
+CHECK template status=ok expected_sha256=11b93b384caa7661a9082e10493667d1c217ffbcdc8224d36cc635b5569841d9 actual_sha256=11b93b384caa7661a9082e10493667d1c217ffbcdc8224d36cc635b5569841d9
+CHECK pull-secrets status=ok expected='' actual=''
+ACTUAL_IMAGE=ghcr.io/sigstore/fulcio:v1.10.2@sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f
+ACTUAL_TEMPLATE_SHA256=11b93b384caa7661a9082e10493667d1c217ffbcdc8224d36cc635b5569841d9
+ACTUAL_PULL_SECRETS=
+VERDICT=PASS
+2026-12-01T05:07:41Z rollback.sh[2717943] kubectl delete-secret: rc=0 (slice=27s, elapsed=0s)
+2026-12-01T05:07:41Z rollback.sh[2717943] RESULT=PASS code=0 secret=absent restored=verified image=ghcr.io/sigstore/fulcio:v1.10.2@sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f template_sha256=11b93b384caa7661a9082e10493667d1c217ffbcdc8224d36cc635b5569841d9 elapsed=0s
+
+stderr:
+
+
+======================================================================
+FAIL: test_env_empty_pull_secrets_conflicts_with_manifest (__main__.FulcioRollbackSafeTest.test_env_empty_pull_secrets_conflicts_with_manifest)
+R5: EXPECTED_PULL_SECRETS="" is a claim, not an absent value.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/307-baseline/tests/fulcio/test_rollback_safe.py", line 580, in test_env_empty_pull_secrets_conflicts_with_manifest
+    self.assert_failure(proc, 17, "expected-state-conflict")
+  File "/tmp/307-baseline/tests/fulcio/test_rollback_safe.py", line 314, in assert_failure
+    self.assertIn("RESULT=FAIL code=%d reason=%s" % (code, reason), proc.stdout)
+AssertionError: 'RESULT=FAIL code=17 reason=expected-state-conflict' not found in '2026-12-01T05:07:42Z rollback.sh[2718021] expectations derived from /tmp/fulcio-307-nqaz05me/fulcio-deploy-pre-with-secret.yaml and cross-checked\n2026-12-01T05:07:42Z rollback.sh[2718021] RESULT=FAIL code=17 reason=precondition-error secret=kept\n2026-12-01T05:07:42Z rollback.sh[2718021] pre-state already references Secret/fulcio-registry-pull in imagePullSecrets; it was not created by this order and must not be removed (use --keep-secret if that is intended)\n'
+
+======================================================================
+FAIL: test_env_pull_secrets_conflict_with_manifest (__main__.FulcioRollbackSafeTest.test_env_pull_secrets_conflict_with_manifest)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/307-baseline/tests/fulcio/test_rollback_safe.py", line 590, in test_env_pull_secrets_conflict_with_manifest
+    self.assert_failure(proc, 17, "expected-state-conflict")
+  File "/tmp/307-baseline/tests/fulcio/test_rollback_safe.py", line 314, in assert_failure
+    self.assertIn("RESULT=FAIL code=%d reason=%s" % (code, reason), proc.stdout)
+AssertionError: 'RESULT=FAIL code=17 reason=expected-state-conflict' not found in '2026-12-01T05:07:42Z rollback.sh[2718123] expectations derived from /tmp/fulcio-307-nqaz05me/fulcio-deploy-pre-with-secret.yaml and cross-checked\n2026-12-01T05:07:42Z rollback.sh[2718123] RESULT=FAIL code=17 reason=precondition-error secret=kept\n2026-12-01T05:07:42Z rollback.sh[2718123] pre-state already references Secret/fulcio-registry-pull in imagePullSecrets; it was not created by this order and must not be removed (use --keep-secret if that is intended)\n'
+
+======================================================================
+FAIL: test_helper_rejects_malformed_digest_values (__main__.FulcioRollbackSafeTest.test_helper_rejects_malformed_digest_values)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/307-baseline/tests/fulcio/test_rollback_safe.py", line 645, in test_helper_rejects_malformed_digest_values
+    self.assertEqual(proc.returncode, 3, "%s -> %s" % (image, proc.stdout))
+AssertionError: 4 != 3 : img:v1@sha256:deadbeef -> CHECK image status=ok expected=img:v1@sha256:deadbeef actual=img:v1@sha256:deadbeef
+CHECK image-digest status=ok expected=sha256:deadbeef actual=sha256:deadbeef
+CHECK template status=mismatch expected_sha256=11b93b384caa7661a9082e10493667d1c217ffbcdc8224d36cc635b5569841d9 actual_sha256=09a17e03e23d29b85ab17dfb5d9a1bb55a16ba4b50866c1b3c05160718753ccd
+CHECK pull-secrets status=ok expected='' actual=''
+ACTUAL_IMAGE=img:v1@sha256:deadbeef
+ACTUAL_TEMPLATE_SHA256=09a17e03e23d29b85ab17dfb5d9a1bb55a16ba4b50866c1b3c05160718753ccd
+ACTUAL_PULL_SECRETS=
+VERDICT=FAIL reason=template-mismatch
+
+
+======================================================================
+FAIL: test_manifest_reference_to_secret_is_detected_before_any_call (__main__.FulcioRollbackSafeTest.test_manifest_reference_to_secret_is_detected_before_any_call)
+Review blocker (R1/R5): an explicit pull-secret claim hid the Secret.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/307-baseline/tests/fulcio/test_rollback_safe.py", line 500, in test_manifest_reference_to_secret_is_detected_before_any_call
+    self.assert_failure(proc, 17, "expected-state-conflict")
+  File "/tmp/307-baseline/tests/fulcio/test_rollback_safe.py", line 314, in assert_failure
+    self.assertIn("RESULT=FAIL code=%d reason=%s" % (code, reason), proc.stdout)
+AssertionError: 'RESULT=FAIL code=17 reason=expected-state-conflict' not found in '2026-12-01T05:07:45Z rollback.sh[2718505] expectations derived from /tmp/fulcio-307-nqaz05me/fulcio-deploy-pre-with-secret.yaml and cross-checked\n2026-12-01T05:07:45Z rollback.sh[2718505] RESULT=FAIL code=17 reason=precondition-error secret=kept\n2026-12-01T05:07:45Z rollback.sh[2718505] pre-state already references Secret/fulcio-registry-pull in imagePullSecrets; it was not created by this order and must not be removed (use --keep-secret if that is intended)\n'
+
+======================================================================
+FAIL: test_matching_malformed_digest_blocks_cleanup (__main__.FulcioRollbackSafeTest.test_matching_malformed_digest_blocks_cleanup)
+R6: equal-but-malformed references prove nothing -> code 13, kept.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/307-baseline/tests/fulcio/test_rollback_safe.py", line 623, in test_matching_malformed_digest_blocks_cleanup
+    self.assert_failure(proc, 13, "image-digest-invalid")
+  File "/tmp/307-baseline/tests/fulcio/test_rollback_safe.py", line 311, in assert_failure
+    self.assertEqual(proc.returncode, code,
+AssertionError: 14 != 13 : expected exit 13
+stdout:
+2026-12-01T05:07:45Z rollback.sh[2718531] START ns=sigstore deploy=fulcio secret=fulcio-registry-pull budget=30s hard_cap=119s
+2026-12-01T05:07:45Z rollback.sh[2718531] expected image=git.aiopslab.online/aiopslab/fulcio:v1.10.2@sha256:deadbeef
+2026-12-01T05:07:45Z rollback.sh[2718531] expected template_sha256=11b93b384caa7661a9082e10493667d1c217ffbcdc8224d36cc635b5569841d9 pull_secrets=''
+2026-12-01T05:07:45Z rollback.sh[2718531] kubectl rollout-undo: rc=0 (slice=27s, elapsed=0s)
+2026-12-01T05:07:46Z rollback.sh[2718531] kubectl rollout-status: rc=0 (slice=27s, elapsed=0s)
+2026-12-01T05:07:46Z rollback.sh[2718531] kubectl get-deployment: rc=0 (slice=27s, elapsed=0s)
+CHECK image status=ok expected=git.aiopslab.online/aiopslab/fulcio:v1.10.2@sha256:deadbeef actual=git.aiopslab.online/aiopslab/fulcio:v1.10.2@sha256:deadbeef
+CHECK image-digest status=ok expected=sha256:deadbeef actual=sha256:deadbeef
+CHECK template status=mismatch expected_sha256=11b93b384caa7661a9082e10493667d1c217ffbcdc8224d36cc635b5569841d9 actual_sha256=ac80056f3ededc1f9e9606e1e42f3f5dc22a37da23466036fed3ce0c063a7e7c
+CHECK pull-secrets status=ok expected='' actual=''
+ACTUAL_IMAGE=git.aiopslab.online/aiopslab/fulcio:v1.10.2@sha256:deadbeef
+ACTUAL_TEMPLATE_SHA256=ac80056f3ededc1f9e9606e1e42f3f5dc22a37da23466036fed3ce0c063a7e7c
+ACTUAL_PULL_SECRETS=
+VERDICT=FAIL reason=template-mismatch
+2026-12-01T05:07:46Z rollback.sh[2718531] RESULT=FAIL code=14 reason=template-mismatch secret=kept
+2026-12-01T05:07:46Z rollback.sh[2718531] restored pod template does not match the pre-mutation template
+
+stderr:
+
+
+======================================================================
+FAIL: test_missing_value_does_not_swallow_the_next_flag (__main__.FulcioRollbackSafeTest.test_missing_value_does_not_swallow_the_next_flag)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/307-baseline/tests/fulcio/test_rollback_safe.py", line 721, in test_missing_value_does_not_swallow_the_next_flag
+    self.assert_failure(proc, 17, "usage-error")
+  File "/tmp/307-baseline/tests/fulcio/test_rollback_safe.py", line 314, in assert_failure
+    self.assertIn("RESULT=FAIL code=%d reason=%s" % (code, reason), proc.stdout)
+AssertionError: 'RESULT=FAIL code=17 reason=usage-error' not found in "2026-12-01T05:07:46Z rollback.sh[2718598] RESULT=FAIL code=17 reason=expected-state-conflict secret=kept\n2026-12-01T05:07:46Z rollback.sh[2718598] --expected-pull-secrets '--keep-secret' contradicts the saved manifest ''; nothing executed\n"
+
+======================================================================
+FAIL: test_overlong_budget_never_reaches_the_kubectl_binary (__main__.FulcioRollbackSafeTest.test_overlong_budget_never_reaches_the_kubectl_binary)
+R8 counterexample: /bin/false as kubectl must stay unreached.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/307-baseline/tests/fulcio/test_rollback_safe.py", line 715, in test_overlong_budget_never_reaches_the_kubectl_binary
+    self.assert_failure(proc, 17, "usage-error")
+  File "/tmp/307-baseline/tests/fulcio/test_rollback_safe.py", line 311, in assert_failure
+    self.assertEqual(proc.returncode, code,
+AssertionError: 10 != 17 : expected exit 17
+stdout:
+2026-12-01T05:07:46Z rollback.sh[2718630] expectations derived from /tmp/307-baseline/tests/fulcio/fixtures/fulcio-deploy-pre-304.yaml and cross-checked
+2026-12-01T05:07:46Z rollback.sh[2718630] START ns=sigstore deploy=fulcio secret=fulcio-registry-pull budget=18446744073709551706s hard_cap=119s
+2026-12-01T05:07:46Z rollback.sh[2718630] expected image=ghcr.io/sigstore/fulcio:v1.10.2@sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f
+2026-12-01T05:07:46Z rollback.sh[2718630] expected template_sha256=11b93b384caa7661a9082e10493667d1c217ffbcdc8224d36cc635b5569841d9 pull_secrets=''
+2026-12-01T05:07:46Z rollback.sh[2718630] kubectl rollout-undo: rc=1 (elapsed=0s)
+2026-12-01T05:07:46Z rollback.sh[2718630] rollout undo rc=1 -> fallback apply of /tmp/307-baseline/tests/fulcio/fixtures/fulcio-deploy-pre-304.yaml
+2026-12-01T05:07:46Z rollback.sh[2718630] kubectl apply-pre-manifest: rc=1 (elapsed=0s)
+2026-12-01T05:07:46Z rollback.sh[2718630] RESULT=FAIL code=10 reason=restore-failed secret=kept
+2026-12-01T05:07:46Z rollback.sh[2718630] rollout undo rc=1, pre-manifest apply rc=1
+
+stderr:
+/tmp/307-baseline/ops/fulcio/rollback.sh: line 192: [: 18446744073709551706: integer expression expected
+/tmp/307-baseline/ops/fulcio/rollback.sh: line 192: [: 18446744073709551706: integer expression expected
+
+
+======================================================================
+FAIL: test_overlong_budget_rejected_before_arithmetic (__main__.FulcioRollbackSafeTest.test_overlong_budget_rejected_before_arithmetic)
+R8: the reviewer's 20-digit value must be 17, without shell noise.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/307-baseline/tests/fulcio/test_rollback_safe.py", line 701, in test_overlong_budget_rejected_before_arithmetic
+    self.assert_failure(proc, 17, "usage-error")
+  File "/tmp/307-baseline/tests/fulcio/test_rollback_safe.py", line 311, in assert_failure
+    self.assertEqual(proc.returncode, code,
+AssertionError: 0 != 17 : expected exit 17
+stdout:
+2026-12-01T05:07:46Z rollback.sh[2718677] expectations derived from /tmp/307-baseline/tests/fulcio/fixtures/fulcio-deploy-pre-304.yaml and cross-checked
+2026-12-01T05:07:46Z rollback.sh[2718677] START ns=sigstore deploy=fulcio secret=fulcio-registry-pull budget=18446744073709551706s hard_cap=119s
+2026-12-01T05:07:46Z rollback.sh[2718677] expected image=ghcr.io/sigstore/fulcio:v1.10.2@sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f
+2026-12-01T05:07:46Z rollback.sh[2718677] expected template_sha256=11b93b384caa7661a9082e10493667d1c217ffbcdc8224d36cc635b5569841d9 pull_secrets=''
+2026-12-01T05:07:46Z rollback.sh[2718677] kubectl rollout-undo: rc=0 (slice=87s, elapsed=0s)
+2026-12-01T05:07:46Z rollback.sh[2718677] kubectl rollout-status: rc=0 (slice=87s, elapsed=0s)
+2026-12-01T05:07:47Z rollback.sh[2718677] kubectl get-deployment: rc=0 (slice=87s, elapsed=0s)
+CHECK image status=ok expected=ghcr.io/sigstore/fulcio:v1.10.2@sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f actual=ghcr.io/sigstore/fulcio:v1.10.2@sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f
+CHECK image-digest status=ok expected=sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f actual=sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f
+CHECK template status=ok expected_sha256=11b93b384caa7661a9082e10493667d1c217ffbcdc8224d36cc635b5569841d9 actual_sha256=11b93b384caa7661a9082e10493667d1c217ffbcdc8224d36cc635b5569841d9
+CHECK pull-secrets status=ok expected='' actual=''
+ACTUAL_IMAGE=ghcr.io/sigstore/fulcio:v1.10.2@sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f
+ACTUAL_TEMPLATE_SHA256=11b93b384caa7661a9082e10493667d1c217ffbcdc8224d36cc635b5569841d9
+ACTUAL_PULL_SECRETS=
+VERDICT=PASS
+2026-12-01T05:07:47Z rollback.sh[2718677] kubectl delete-secret: rc=0 (slice=87s, elapsed=0s)
+2026-12-01T05:07:47Z rollback.sh[2718677] RESULT=PASS code=0 secret=absent restored=verified image=ghcr.io/sigstore/fulcio:v1.10.2@sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f template_sha256=11b93b384caa7661a9082e10493667d1c217ffbcdc8224d36cc635b5569841d9 elapsed=0s
+
+stderr:
+/tmp/307-baseline/ops/fulcio/rollback.sh: line 192: [: 18446744073709551706: integer expression expected
+/tmp/307-baseline/ops/fulcio/rollback.sh: line 192: [: 18446744073709551706: integer expression expected
+/tmp/307-baseline/ops/fulcio/rollback.sh: line 384: [: 18446744073709551706: integer expression expected
+
+
+----------------------------------------------------------------------
+Ran 51 tests in 22.177s
+
+FAILED (failures=10, errors=1)
+
+SUITE RESULT: RED — failures/errors present

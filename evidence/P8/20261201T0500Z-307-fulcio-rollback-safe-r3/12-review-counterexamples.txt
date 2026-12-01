@@ -1,0 +1,73 @@
+# PR #308 review (issue #307, comment 16086) — the four counterexamples, old vs new
+# Harness: evidence/P8/20261201T0500Z-307-fulcio-rollback-safe-r3/harness/repro_307_r3.py
+# Baseline tree: git worktree at 79da0387 (pre-fix). Fixed tree: this branch.
+# Stub kubectl records argv and echoes the configured Deployment; stub clock
+# replaces NOW_NS_CMD. No cluster, no mutations, no network.
+# Command:
+#   python3 .../harness/repro_307_r3.py --baseline /tmp/307-baseline --fixed .
+
+
+=== 1. EXPECTED_PULL_SECRETS='some-extra' (env) while the saved manifest lists none: the environment claim is silently dropped
+  tree        : /tmp/307-baseline
+  exit        : 0
+  kubectl     : ['undo', 'status', 'get', 'delete']
+  RESULT line : 2026-12-01T05:06:19Z rollback.sh[2714131] RESULT=PASS code=0 secret=absent restored=verified image=ghcr.io/sigstore/fulcio:v1.10.2@sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f template_sha256=11b93b384caa7661a9082e10493667d1c217ffbcdc8224d36cc635b5569841d9 elapsed=0s
+  note        : env claim = 'some-extra', manifest claim = ''
+  tree        : /root/otus-307
+  exit        : 17
+  kubectl     : [] (no calls)
+  RESULT line : 2026-12-01T05:06:19Z rollback.sh[2714211] RESULT=FAIL code=17 reason=expected-state-conflict secret=kept
+  note        : env claim = 'some-extra', manifest claim = ''
+  expected    : baseline = env claim ignored (calls made, Secret deleted) / PASS / rc=0 or 10; fixed = 17|13|12, Secret kept
+
+=== 2. identical image references carrying a malformed digest (sha256:12ab)
+  tree        : /tmp/307-baseline
+  exit        : 0
+  kubectl     : ['undo', 'status', 'get', 'delete']
+  RESULT line : 2026-12-01T05:06:20Z rollback.sh[2714246] RESULT=PASS code=0 secret=absent restored=verified image=git.aiopslab.online/aiopslab/fulcio:v1.10.2@sha256:12ab template_sha256=0850f38806a871f7341fca49de8c99320dd049ff1de647e981973a2c0bbd8916 elapsed=0s
+  note        : read-back image = git.aiopslab.online/aiopslab/fulcio:v1.10.2@sha256:12ab (template sha recomputed for it)
+  tree        : /root/otus-307
+  exit        : 13
+  kubectl     : ['undo', 'status', 'get']
+  RESULT line : 2026-12-01T05:06:20Z rollback.sh[2714314] RESULT=FAIL code=13 reason=image-digest-invalid secret=kept
+  note        : read-back image = git.aiopslab.online/aiopslab/fulcio:v1.10.2@sha256:12ab (template sha recomputed for it)
+  expected    : baseline = env claim ignored (calls made, Secret deleted) / PASS / rc=0 or 10; fixed = 17|13|12, Secret kept
+
+=== 3. 0.500 s overrun of a 30 s budget, driven by a stub monotonic clock
+  tree        : /tmp/307-baseline
+  exit        : 0
+  kubectl     : ['undo', 'status', 'get']
+  RESULT line : 2026-12-01T05:06:21Z rollback.sh[2714433] RESULT=PASS code=0 secret=kept-by-flag restored=verified image=ghcr.io/sigstore/fulcio:v1.10.2@sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f template_sha256=11b93b384caa7661a9082e10493667d1c217ffbcdc8224d36cc635b5569841d9 elapsed=0s
+  note        : stub clock NOT honoured (0 reads, rc=0): the baseline has no injectable clock source
+  tree        : /root/otus-307
+  exit        : 12
+  kubectl     : ['undo', 'status', 'get']
+  RESULT line : 2026-12-01T05:06:23Z rollback.sh[2714559] RESULT=FAIL code=12 reason=budget-exceeded secret=kept
+  note        : frozen for 8 reads, then +30.500 s
+  expected    : baseline = env claim ignored (calls made, Secret deleted) / PASS / rc=0 or 10; fixed = 17|13|12, Secret kept
+
+=== 4. --budget 18446744073709551706 with /bin/false as kubectl
+  tree        : /tmp/307-baseline
+  exit        : 10
+  kubectl     : [] (no calls)
+  RESULT line : 2026-12-01T05:06:23Z rollback.sh[2714623] RESULT=FAIL code=10 reason=restore-failed secret=kept
+  stderr      : /tmp/307-baseline/ops/fulcio/rollback.sh: line 192: [: 18446744073709551706: integer expression expected | /tmp/307-baseline/ops/fulcio/rollback.sh: line 192: [: 18446744073709551706: integer expression expected
+  DEFECT      : bash arithmetic overflow noise on stderr
+  tree        : /root/otus-307
+  exit        : 17
+  kubectl     : [] (no calls)
+  RESULT line : 2026-12-01T05:06:23Z rollback.sh[2714652] RESULT=FAIL code=17 reason=usage-error secret=kept
+  expected    : baseline = env claim ignored (calls made, Secret deleted) / PASS / rc=0 or 10; fixed = 17|13|12, Secret kept
+
+=== 4b. --expected-pull-secrets followed by the flag --keep-secret
+  tree        : /tmp/307-baseline
+  exit        : 15
+  kubectl     : ['undo', 'status', 'get']
+  RESULT line : 2026-12-01T05:06:24Z rollback.sh[2714662] RESULT=FAIL code=15 reason=state-unreadable secret=kept
+  tree        : /root/otus-307
+  exit        : 17
+  kubectl     : [] (no calls)
+  RESULT line : 2026-12-01T05:06:24Z rollback.sh[2714716] RESULT=FAIL code=17 reason=usage-error secret=kept
+  expected    : baseline = env claim ignored (calls made, Secret deleted) / PASS / rc=0 or 10; fixed = 17|13|12, Secret kept
+
+Harness finished. baseline=/tmp/307-baseline fixed=/root/otus-307

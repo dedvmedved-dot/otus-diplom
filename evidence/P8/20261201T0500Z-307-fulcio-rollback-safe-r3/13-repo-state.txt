@@ -1,0 +1,64 @@
+# Repository state proof — task #307, round 3 (review 16086)
+# Generated: 2026-12-01T05:08:25Z
+
+## 1. Branch / HEAD
+fa97930 ops(#307): close review 16086 — env-explicit expectations, documented digest form, monotonic ns deadline, argv length gate
+79da038 evidence(P8): #307 rework — review items 1-4 closed offline (36/36, blocker reproduced old-vs-new)
+d37ed7a ops(#307): address review on PR #308 — manifest-authoritative expectations, digest-gated cleanup, grace inside the budget, validated argv
+
+## 2. Files changed by this branch (vs origin/main)
+ .../10-test-run.txt                                |  69 ++
+ .../11-recheck.txt                                 |  50 ++
+ .../result.md                                      |  79 ++
+ .../10-test-run.txt                                |  66 ++
+ .../11-blocker-repro.txt                           |  39 +
+ .../12-scenario-matrix.txt                         |  52 ++
+ .../13-repo-state.txt                              |  43 ++
+ .../harness/repro-blocker.sh                       | 119 +++
+ .../harness/scenario-matrix.sh                     | 134 ++++
+ .../harness/stub-kubectl.py                        |  63 ++
+ .../result.md                                      | 167 +++++
+ .../harness/repro_307_r3.py                        | 274 +++++++
+ ops/fulcio/README.md                               | 179 +++++
+ ops/fulcio/fulcio_rollback_state.py                | 288 +++++++
+ ops/fulcio/rollback.sh                             | 484 ++++++++++++
+ .../fixtures/fulcio-deploy-pre-304.provenance.txt  |  23 +
+ tests/fulcio/fixtures/fulcio-deploy-pre-304.yaml   | 156 ++++
+ tests/fulcio/test_rollback_safe.py                 | 827 +++++++++++++++++++++
+ 18 files changed, 3112 insertions(+)
+
+## 3. HISTORICAL #304 EVIDENCE — must be untouched
+$ git diff --name-status origin/main...HEAD -- evidence/P8/20261201T0300Z-304-fulcio-image-mutation
+(empty above == untouched)
+
+$ git ls-tree -r --name-only HEAD -- evidence/P8/20261201T0300Z-304-fulcio-image-mutation
+(empty above == this branch neither adds nor modifies anything there)
+
+blob sha256 pinned in the suite (must equal the #304 value):
+referenced path: evidence/P8/20261201T0300Z-304-fulcio-image-mutation/rollback.sh
+$ git cat-file -p e7d7a14b74c5c59924bcc000ca14abe5d6ec760d:evidence/P8/20261201T0300Z-304-fulcio-image-mutation/rollback.sh | sha256sum
+6a14e238b4555a4f5a9669102255e940731876667ddfebd2efe049d02fcbd166  -
+
+## 4. sha256 of the delivered files
+98839861ce28dedaca6f32a6b2661e07d8de14f474a60b9d80423d501f693483  ops/fulcio/rollback.sh
+a1538d0c0e7a1d2c2100b75967195805e66a501e3519311864baa8b2d0780d1f  ops/fulcio/fulcio_rollback_state.py
+34191f947c91a3a403ca98489e8c1b1e771324c23a9a114d55d9002bacfcaf40  ops/fulcio/README.md
+89a9c2e20bb63b9523a0cc1396ba8f7f3122ff540ce2ef213e4f2b1a8eebcc7a  tests/fulcio/test_rollback_safe.py
+
+## 5. Syntax gates
+bash -n rc=0
+py_compile rc=0
+shellcheck -S warning rc=0
+
+## 6. No cluster was contacted
+KUBECONFIG=<unset>
+ops/fulcio:
+fulcio_rollback_state.py
+__pycache__
+README.md
+rollback.sh
+
+tests/fulcio:
+fixtures
+__pycache__
+test_rollback_safe.py
