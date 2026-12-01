@@ -15,33 +15,52 @@ defects, both reported in #306/#307:
 | # | Defect | Consequence |
 |---|--------|-------------|
 | D1 | `delete secret fulcio-registry-pull` ran unconditionally, after the wait | Secret removed even when the restore failed or the rollout never completed — pods of the new image can no longer pull |
-| D2 | last statement was `echo`; `RS=$?` was captured but never used as the exit status | script always exited `0`; `apply ... \|\| echo` also swallowed apply errors |
+| D2 | last statement was `echo`; `RS=$?` was captured but never used as the exit status | script always exited `0`; `apply ... \| echo` also swallowed apply errors |
 
 ## What the corrected procedure guarantees
 
-1. **Secret is removed only after a verified success.** Verification compares
-   the read-back Deployment against the saved pre-mutation manifest on three
-   axes: container image (exact string **and** digest), canonical pod-template
-   sha256, and `imagePullSecrets`.
-2. **Ownership is checked before anything runs.** If the pre-mutation
-   `imagePullSecrets` already reference the Secret, the procedure refuses
-   (code 17): that Secret was not created by order #304 and removing it would
-   break pulls.
-3. **Every failure keeps the Secret and exits non-zero** — restore error,
-   `rollout status` error, unreadable/unparsable state, image mismatch,
+1. **The pre-mutation manifest is the source of truth.** With `--pre-manifest`
+   all three expectations — image incl. digest, canonical pod-template sha256,
+   `imagePullSecrets` — are always derived from it; explicit `--expected-*`
+   values must agree with it, and any contradiction is refused with code 17
+   *before the first `kubectl` call*. One normalised (sorted, de-duplicated)
+   pull-secret list is used both for the ownership precondition and for
+   verification.
+2. **Secret is removed only after a verified success.** Verification compares
+   the read-back Deployment against those expectations: exact image string
+   **and** a digest that is present on both sides and equal, canonical
+   pod-template sha256, and the pull-secret list. A matching *tag-only*
+   reference carries no digest and therefore never authorises cleanup
+   (`code=13 reason=image-digest-missing`).
+3. **Ownership is checked before anything runs.** If the pre-mutation
+   `imagePullSecrets` reference the Secret, the procedure refuses (code 17):
+   that Secret was not created by order #304 and removing it would break pulls.
+4. **Every failure keeps the Secret and exits non-zero** — restore error,
+   `rollout status` error, unreadable/unparsable state, image/digest mismatch,
    template mismatch, `imagePullSecrets` drift, budget exceeded.
-4. **One wait budget, hard-capped below 2 minutes.** Default `--budget 90`,
-   accepted range `1..119`; `120` is rejected before any `kubectl` call. Each
-   `kubectl` call is charged against the same deadline and executed under a
-   real `timeout` (SIGTERM, then SIGKILL 2 s later — a 137 is reported as
-   budget exhaustion, not as a generic kubectl error), so the procedure cannot
-   hang past its budget; exceeding it prints
-   `RESULT=FAIL code=12 reason=budget-exceeded`.
-5. **No return code is masked.** Every `kubectl` rc is captured explicitly
-   (`kubectl … ; rc=$?`, no `|| echo`), logged with the phase label, and the
-   script's exit status *is* the outcome. `RESULT=FAIL code=N reason=<slug>
-   secret=<state>` is the machine-readable last line on every failure;
-   `RESULT=PASS code=0 …` on success.
+5. **One wait budget, hard-capped below 2 minutes.** Default `--budget 90`,
+   accepted decimal range `1..119`; `120` is rejected before any `kubectl`
+   call. The budget is a monotonic nanosecond deadline: every call is charged
+   against it, the outer `timeout`'s SIGKILL grace is reserved *inside* the
+   deadline (so the choice of `119` cannot stretch to ~121 s), and exhaustion
+   is signalled as `RESULT=FAIL code=12 reason=budget-exceeded`. A budget so
+   small that the grace cannot be paid for (2 s) fails closed without calling
+   `kubectl` at all.
+6. **The DELETE is never issued unaffordable and never reported falsely.** If
+   fewer than 4 s of the budget remain after verification, the Secret is kept
+   and the run ends with code 12. If the DELETE was actually sent but its
+   outcome could not be confirmed (timeout, error reply), the Secret state is
+   reported as `unknown`, not as `kept` (`code=12` for a timeout, `code=20`
+   for an error reply).
+7. **No return code is masked.** Every `kubectl` rc is captured explicitly
+   (no `|| echo`), logged with the phase label, and the script's exit status
+   *is* the outcome. `RESULT=FAIL code=N reason=<slug> secret=<state>` is the
+   machine-readable last line on every failure; `RESULT=PASS code=0
+   secret=<state> …` on success.
+8. **argv is validated before any computation.** Missing option values,
+   non-decimal or out-of-range budgets (including `090`, which is normalised as
+   decimal rather than read as an invalid octal), unknown arguments and empty
+   values all fail with code 17, a `RESULT` line and zero `kubectl` calls.
 
 ## Usage
 
@@ -62,7 +81,8 @@ KUBECONFIG=/etc/kubernetes/admin.conf ops/fulcio/rollback.sh \
   --budget 90
 ```
 
-Explicit expectations are also accepted, which is what the offline suite does:
+Explicit expectations are also accepted — but if `--pre-manifest` is also
+given, they must agree with it, otherwise the run is refused:
 
 ```bash
 ops/fulcio/rollback.sh \
@@ -72,23 +92,35 @@ ops/fulcio/rollback.sh \
   --budget 30
 ```
 
-`--keep-secret` skips step 4 on success (useful when the Secret must stay for
-subsequent pulls); the deployment state is still verified.
+`--keep-secret` skips step 6 on success (useful when the Secret must stay for
+subsequent pulls); the deployment state is still verified and the selected
+budget is still enforced.
 
 ## Exit codes
 
 | Code | Meaning | Secret |
 |------|---------|--------|
-| 0 | restored + verified | absent (or kept with `--keep-secret`) |
+| 0 | restored + verified | absent (or kept/kept-by-flag) |
 | 10 | restore failed (`rollout undo` and pre-manifest apply both failed) | kept |
 | 11 | rollout did not complete (`rollout status` rc≠0) | kept |
-| 12 | wait budget exceeded (< 120 s hard cap) | kept |
-| 13 | image string/digest differs from pre-state | kept |
+| 12 | wait budget exceeded (< 120 s hard cap) | kept, or `unknown` if a DELETE had already been sent |
+| 13 | image string/digest differs from pre-state, or no digest to prove it | kept |
 | 14 | pod template differs from pre-state | kept |
 | 15 | state unreadable/unparsable (outcome unknown) | kept |
 | 16 | `imagePullSecrets` differ from pre-state | kept |
-| 17 | usage/precondition error (no `kubectl` call made; includes a pre-state that already references the Secret) | kept |
-| 20 | restored + verified, Secret deletion failed | may remain |
+| 17 | usage/precondition error (no `kubectl` call made; includes contradictions between `--pre-manifest` and `--expected-*`, and a pre-state that already references the Secret) | kept |
+| 20 | restored + verified, Secret deletion failed | `unknown` |
+
+Secret states in `RESULT`: `kept`, `kept-by-flag`, `absent`, `unknown`
+(`unknown` = a DELETE was sent but not confirmed; check
+`kubectl -n <ns> get secret <name>` before re-running).
+
+## Requirements
+
+`bash` 4+, coreutils (`date +%s%N`, `timeout`), `python3`, and — whenever
+`--pre-manifest` is used — `PyYAML`, because the manifest is both the apply
+fallback and the source of truth for the expectation cross-check. Without
+PyYAML the procedure fails closed with code 17 before any `kubectl` call.
 
 ## Offline verification
 
@@ -97,9 +129,17 @@ python3 tests/fulcio/test_rollback_safe.py -v
 ```
 
 The suite drives `rollback.sh` with a stub `kubectl` (no cluster, no
-mutations): success, every error code above, budget exhaustion, ordering
-(delete strictly after verification), `--timeout` slicing, and the guarantee
-that the #304 evidence file is untouched.
+mutations): success, every error code above, budget/grace accounting,
+delete-state reporting, argv validation, manifest/expectation contradictions,
+ordering (delete strictly after verification), `--timeout` slicing, and the
+guarantee that the #304 evidence file is untouched. It is deliberately not
+*vacuously* green: a missing PyYAML is an error rather than a skip, and the
+runner fails when fewer tests than declared actually ran or when any test was
+skipped.
+
+Evidence of the last offline run: `evidence/P8/20261201T0430Z-307-fulcio-rollback-safe-r2/`
+(`10-test-run.txt`, `11-blocker-repro.txt`, `12-scenario-matrix.txt`,
+`result.md`).
 
 ## Known limitations
 
@@ -110,5 +150,10 @@ that the #304 evidence file is untouched.
   <pre-manifest>`; a saved manifest that contains `metadata.uid`/
   `resourceVersion` can be rejected by the API server, in which case the
   procedure fails closed (code 10) and keeps the Secret.
+- Cleanup is refused (code 12, Secret kept) when less than 4 s of the budget
+  remain after verification: the DELETE runs on the same deadline, so the
+  operator should re-run with `--keep-secret` or a larger budget.
+- `--budget 1`/`2` is accepted by the contract but cannot pay for the 2 s
+  kill grace, so such a run stops with code 12 and zero `kubectl` calls.
 - The procedure does not touch certificates, CT, `trust-anchors`, Portal or CA
   material; it is limited to the Deployment and the pull Secret of order #304.

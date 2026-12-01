@@ -12,35 +12,60 @@
 # That file is historical evidence and is NOT edited by this change.
 #
 # This procedure:
+#   * refuses to act on contradictory inputs: when --pre-manifest is given, all
+#     three expectations (image+digest, pod template, imagePullSecrets) are
+#     always derived from it, explicit --expected-* values must agree with it,
+#     and the ONE normalised pull-secret list is used both for the ownership
+#     precondition and for verification (code 17, no kubectl call);
 #   * removes the Secret ONLY after the restored state has been verified
-#     against the saved pre-mutation manifest (image, pod template,
-#     imagePullSecrets);
+#     against the pre-mutation manifest: exact image string AND a present,
+#     equal digest, canonical pod-template sha256, and the pull-secret list.
+#     A matching image reference that carries no digest never authorises
+#     cleanup;
 #   * keeps the Secret and exits non-zero on EVERY failure — restore error,
 #     rollout wait error/timeout, unreadable state, digest/template mismatch;
-#   * bounds the whole wait by a single budget (< 120 s hard cap) and says
-#     explicitly when it is exceeded;
-#   * never masks a return code: every kubectl call is charged against the one
-#     deadline, each rc is captured with `|| rc=$?`-style logic, and the exit
-#     status of the script IS the outcome.
+#     it never deletes the Secret when the budget cannot pay for the DELETE,
+#     and after a DELETE that was actually sent it reports the Secret state as
+#     UNKNOWN instead of pretending it was kept;
+#   * bounds the whole run by a single monotonic budget measured in
+#     nanoseconds (< 120 s hard cap): every kubectl call is charged against the
+#     same deadline, the SIGKILL grace is reserved inside that deadline, and
+#     exhaustion is signalled explicitly as code 12;
+#   * never masks a return code: every kubectl rc is captured explicitly, each
+#     call is logged with its phase label, and the exit status of the script IS
+#     the outcome. `RESULT=FAIL code=N reason=<slug> secret=<state>` is printed
+#     on every failure; `RESULT=PASS code=0 …` on success.
+#   * validates argv arity and the decimal budget range before any computation
+#     or kubectl call; every usage refusal is code 17 with a RESULT line.
 #
 # Exit codes (single source of truth; also printed as RESULT=... code=N)
 #    0  restored + verified; Secret removed (or kept with --keep-secret)
 #   10  restore failed: `rollout undo` rc!=0 and pre-manifest apply rc!=0
 #   11  rollout did not complete: `rollout status` rc!=0
-#   12  wait budget exceeded (< 120 s hard cap)
-#   13  image does not match the pre-mutation image/digest
+#   12  wait budget exceeded (< 120 s hard cap) — Secret kept, unless a DELETE
+#       had already been sent, in which case the Secret state is `unknown`
+#   13  image does not match the pre-mutation image, or carries no digest
 #   14  pod template does not match the pre-mutation template
 #   15  state unreadable/unparsable -> outcome unknown, Secret kept
 #   16  imagePullSecrets differ from pre-state -> Secret NOT removed
 #   17  usage/precondition error (no kubectl call performed)
-#   20  restored + verified, but Secret deletion failed
+#   20  restored + verified, but Secret deletion failed -> state `unknown`
 #
-# Every non-zero exit prints `RESULT=FAIL code=<N> reason=<slug> secret=<state>`.
+# Secret states printed in RESULT: kept / kept-by-flag / absent / unknown.
+#   `unknown` means a DELETE was sent but its outcome could not be confirmed;
+#   the operator must check with `kubectl -n <ns> get secret <name>`.
+#
 # No cluster is required to exercise this script: point KUBECTL/--kubectl at a
 # stub (see tests/fulcio/test_rollback_safe.py).
+#
+# Requirements: bash 4+, coreutils (date +%s%N, timeout), python3. PyYAML is
+# additionally required whenever --pre-manifest is used, because the manifest
+# is both the apply fallback and the source of truth for cross-checking the
+# expectations; without it the procedure fails closed before any kubectl call.
 # ---------------------------------------------------------------------------
 set -u
 set -o pipefail
+export LC_ALL=C
 
 PROG=${0##*/}
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -58,7 +83,10 @@ PRE_MANIFEST=${PRE_MANIFEST:-}
 KEEP_SECRET=0
 PULL_SECRETS_SET=0
 
-HARD_CAP_SECONDS=119   # contract: total wait budget must stay below 2 minutes
+HARD_CAP_SECONDS=119        # contract: total wait budget must stay below 2 minutes
+GRACE_SECONDS=2             # SIGKILL grace of the outer `timeout`, inside the deadline
+DELETE_RESERVE_SECONDS=4    # cleanup needs >=1 s slice + the 2 s grace + headroom inside the deadline
+NS_PER_S=1000000000
 
 usage() {
   cat <<'USAGE'
@@ -71,13 +99,16 @@ Usage: rollback.sh [options]
   --deployment NAME              deployment (default: fulcio)
   --secret NAME                  pull Secret created by the order
                                  (default: fulcio-registry-pull)
-  --budget SECONDS               single wait budget, 1..119 (default 90)
-  --expected-image IMAGE         pre-mutation image incl. digest
-  --expected-template-sha256 HEX  pre-mutation pod-template sha256
+  --budget SECONDS               single wait budget, decimal 1..119 (default 90);
+                                 the SIGKILL grace is reserved inside it, so a
+                                 budget below 3 s leaves no room for any call
+  --expected-image IMAGE         pre-mutation image INCLUDING @sha256:<digest>
+  --expected-template-sha256 HEX  pre-mutation pod-template sha256 (64 hex)
   --expected-pull-secrets "a b"  pre-mutation imagePullSecrets (default: none)
-  --pre-manifest FILE            saved `kubectl get deployment -o yaml`;
-                                 used as apply fallback and to derive the three
-                                 expectations when they are not passed
+  --pre-manifest FILE            saved `kubectl get deployment -o yaml`; used
+                                 as apply fallback and as the source of truth:
+                                 the three expectations are always derived from
+                                 it and explicit --expected-* values must agree
   --keep-secret                  do not delete the Secret even on success
   -h, --help                     this text
 
@@ -85,27 +116,12 @@ Environment equivalents: KUBECTL NS DEPLOY SECRET WAIT_BUDGET_SECONDS
 EXPECTED_IMAGE EXPECTED_TEMPLATE_SHA256 EXPECTED_PULL_SECRETS PRE_MANIFEST.
 
 Exit codes: 0 ok, 10 restore failed, 11 rollout not complete, 12 budget
-exceeded, 13 image mismatch, 14 template mismatch, 15 state unreadable,
+exceeded, 13 image/digest mismatch, 14 template mismatch, 15 state unreadable,
 16 imagePullSecrets drift, 17 usage/precondition, 20 cleanup failed.
+Secret states: kept, kept-by-flag, absent, unknown (DELETE sent, outcome
+unconfirmed).
 USAGE
 }
-
-while [ "$#" -gt 0 ]; do
-  case "$1" in
-    --kubectl)                    KUBECTL=${2:?missing value for --kubectl}; shift 2 ;;
-    --namespace)                  NS=${2:?missing value for --namespace}; shift 2 ;;
-    --deployment)                 DEPLOY=${2:?missing value for --deployment}; shift 2 ;;
-    --secret)                     SECRET=${2:?missing value for --secret}; shift 2 ;;
-    --budget)                     BUDGET=${2:?missing value for --budget}; shift 2 ;;
-    --expected-image)             EXPECTED_IMAGE=${2:?missing value for --expected-image}; shift 2 ;;
-    --expected-template-sha256)   EXPECTED_TEMPLATE_SHA256=${2:?missing value for --expected-template-sha256}; shift 2 ;;
-    --expected-pull-secrets)      EXPECTED_PULL_SECRETS=${2-}; PULL_SECRETS_SET=1; shift 2 ;;
-    --pre-manifest)               PRE_MANIFEST=${2:?missing value for --pre-manifest}; shift 2 ;;
-    --keep-secret)                KEEP_SECRET=1; shift ;;
-    -h|--help)                    usage; exit 0 ;;
-    *) printf '%s: unknown argument: %s\n' "$PROG" "$1" >&2; usage >&2; exit 17 ;;
-  esac
-done
 
 log() { printf '%s %s[%s] %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PROG" "$$" "$*"; }
 
@@ -119,43 +135,119 @@ die() {
   exit "$code"
 }
 
-T0=$(date +%s)
-DEADLINE=$((T0 + BUDGET))
-now() { date +%s; }
-elapsed() { echo $(( $(now) - T0 )); }
-remaining() { echo $(( DEADLINE - $(now) )); }
+# One canonical form for a pull-secret list, used by the ownership precondition
+# and by verification alike: whitespace-separated, sorted, unique, no empties.
+norm_pull() {
+  printf '%s' "${1-}" | tr -s '[:space:]' '\n' | sed '/^$/d' | sort -u | tr '\n' ' ' \
+    | sed 's/ $//'
+}
 
-# ---------------------------------------------------------------- preconditions
+# ------------------------------------------------------- 1. argv (validated first)
+while [ "$#" -gt 0 ]; do
+  OPT=$1
+  case "$OPT" in
+    --kubectl|--namespace|--deployment|--secret|--budget|--expected-image|\
+    --expected-template-sha256|--expected-pull-secrets|--pre-manifest)
+      if [ "$#" -lt 2 ]; then
+        die 17 usage-error kept "option $OPT requires a value; nothing executed"
+      fi
+      VAL=$2
+      if [ "$OPT" != "--expected-pull-secrets" ] && [ -z "$VAL" ]; then
+        die 17 usage-error kept "option $OPT requires a non-empty value; nothing executed"
+      fi
+      case "$OPT" in
+        --kubectl)                  KUBECTL=$VAL ;;
+        --namespace)                NS=$VAL ;;
+        --deployment)               DEPLOY=$VAL ;;
+        --secret)                   SECRET=$VAL ;;
+        --budget)                   BUDGET=$VAL ;;
+        --expected-image)           EXPECTED_IMAGE=$VAL ;;
+        --expected-template-sha256) EXPECTED_TEMPLATE_SHA256=$VAL ;;
+        --expected-pull-secrets)    EXPECTED_PULL_SECRETS=$VAL; PULL_SECRETS_SET=1 ;;
+        --pre-manifest)             PRE_MANIFEST=$VAL ;;
+      esac
+      shift 2
+      ;;
+    --keep-secret) KEEP_SECRET=1; shift ;;
+    -h|--help)     usage; exit 0 ;;
+    *) die 17 usage-error kept "unknown argument: $OPT; nothing executed" ;;
+  esac
+done
+
+# ------------------------------------------------- 2. scalar validation (no maths)
+for pair in "namespace:$NS" "deployment:$DEPLOY" "secret:$SECRET" "kubectl:$KUBECTL"; do
+  name=${pair%%:*}
+  value=${pair#*:}
+  [ -n "$value" ] || die 17 usage-error kept "$name must not be empty; nothing executed"
+done
+
 case "$BUDGET" in
-  ''|*[!0-9]*) die 17 usage-error kept "budget must be an integer, got '$BUDGET'" ;;
+  ''|*[!0-9]*) die 17 usage-error kept \
+    "budget must be a decimal integer number of seconds, got '$BUDGET'; nothing executed" ;;
 esac
-if [ "$BUDGET" -lt 1 ] || [ "$BUDGET" -ge "$((HARD_CAP_SECONDS + 1))" ]; then
+# Normalise leading zeros before any arithmetic: `090` must never be read as an
+# invalid octal literal by the shell.
+BUDGET=$(printf '%s' "$BUDGET" | sed 's/^0*//')
+[ -n "$BUDGET" ] || BUDGET=0
+if [ "$BUDGET" -lt 1 ] || [ "$BUDGET" -gt "$HARD_CAP_SECONDS" ]; then
   die 17 usage-error kept \
     "budget=${BUDGET}s is outside 1..${HARD_CAP_SECONDS}s (the wait budget must stay below 2 minutes); nothing executed"
 fi
+
 [ -r "$HELPER" ] || die 17 precondition-error kept "state helper not readable: $HELPER; nothing executed"
 command -v python3 >/dev/null 2>&1 || die 17 precondition-error kept "python3 not found; nothing executed"
 command -v timeout >/dev/null 2>&1 || die 17 precondition-error kept "coreutils timeout not found; nothing executed"
 
+# ------------------------------- 3. expectations: manifest is the source of truth
 if [ -n "$PRE_MANIFEST" ]; then
-  [ -r "$PRE_MANIFEST" ] || die 17 precondition-error kept "pre-manifest not readable: $PRE_MANIFEST; nothing executed"
-  if [ -z "$EXPECTED_IMAGE" ] || [ -z "$EXPECTED_TEMPLATE_SHA256" ]; then
-    DERIVED=$(python3 "$HELPER" expected --manifest "$PRE_MANIFEST" 2>&1) \
-      || die 17 expected-state-unavailable kept "cannot derive expectations from '$PRE_MANIFEST': $DERIVED"
-    while IFS='=' read -r key value; do
-      case "$key" in
-        EXPECTED_IMAGE)            [ -n "$EXPECTED_IMAGE" ] || EXPECTED_IMAGE=$value ;;
-        EXPECTED_TEMPLATE_SHA256)  [ -n "$EXPECTED_TEMPLATE_SHA256" ] || EXPECTED_TEMPLATE_SHA256=$value ;;
-        EXPECTED_PULL_SECRETS)     [ "$PULL_SECRETS_SET" -eq 1 ] || EXPECTED_PULL_SECRETS=$value ;;
-      esac
-    done <<< "$DERIVED"
-    log "expectations derived from $PRE_MANIFEST"
+  [ -r "$PRE_MANIFEST" ] || die 17 precondition-error kept \
+    "pre-manifest not readable: $PRE_MANIFEST; nothing executed"
+  python3 -c 'import yaml' >/dev/null 2>&1 || die 17 precondition-error kept \
+    "PyYAML is required to cross-check --pre-manifest against the explicit expectations; install it or omit --pre-manifest; nothing executed"
+  DERIVED=$(python3 "$HELPER" expected --manifest "$PRE_MANIFEST" 2>&1) || die 17 \
+    expected-state-unavailable kept "cannot derive expectations from '$PRE_MANIFEST': $DERIVED"
+  M_IMAGE=""; M_SHA=""; M_PULL=""
+  while IFS='=' read -r key value; do
+    case "$key" in
+      EXPECTED_IMAGE)           M_IMAGE=$value ;;
+      EXPECTED_TEMPLATE_SHA256) M_SHA=$value ;;
+      EXPECTED_PULL_SECRETS)    M_PULL=$value ;;
+    esac
+  done <<< "$DERIVED"
+  [ -n "$M_IMAGE" ] && [ -n "$M_SHA" ] || die 17 expected-state-unavailable kept \
+    "manifest '$PRE_MANIFEST' does not describe an image/pod template"
+  M_PULL=$(norm_pull "$M_PULL")
+  if [ -n "$EXPECTED_IMAGE" ] && [ "$EXPECTED_IMAGE" != "$M_IMAGE" ]; then
+    die 17 expected-state-conflict kept \
+      "--expected-image '${EXPECTED_IMAGE}' contradicts the saved manifest '${M_IMAGE}'; nothing executed"
   fi
+  if [ -n "$EXPECTED_TEMPLATE_SHA256" ] && [ "$EXPECTED_TEMPLATE_SHA256" != "$M_SHA" ]; then
+    die 17 expected-state-conflict kept \
+      "--expected-template-sha256 '${EXPECTED_TEMPLATE_SHA256}' contradicts the saved manifest '${M_SHA}'; nothing executed"
+  fi
+  if [ "$PULL_SECRETS_SET" -eq 1 ] && [ "$(norm_pull "$EXPECTED_PULL_SECRETS")" != "$M_PULL" ]; then
+    die 17 expected-state-conflict kept \
+      "--expected-pull-secrets '$(norm_pull "$EXPECTED_PULL_SECRETS")' contradicts the saved manifest '${M_PULL}'; nothing executed"
+  fi
+  [ -n "$EXPECTED_IMAGE" ]           || EXPECTED_IMAGE=$M_IMAGE
+  [ -n "$EXPECTED_TEMPLATE_SHA256" ] || EXPECTED_TEMPLATE_SHA256=$M_SHA
+  [ "$PULL_SECRETS_SET" -eq 1 ]      || EXPECTED_PULL_SECRETS=$M_PULL
+  log "expectations derived from $PRE_MANIFEST and cross-checked"
 fi
+
+EXPECTED_PULL_SECRETS=$(norm_pull "$EXPECTED_PULL_SECRETS")
+
 [ -n "$EXPECTED_IMAGE" ] || die 17 precondition-error kept \
   "no pre-mutation image: pass --expected-image or --pre-manifest; nothing executed"
 [ -n "$EXPECTED_TEMPLATE_SHA256" ] || die 17 precondition-error kept \
   "no pre-mutation template sha256: pass --expected-template-sha256 or --pre-manifest; nothing executed"
+case "$EXPECTED_TEMPLATE_SHA256" in
+  *[!0-9a-f]*|'') die 17 usage-error kept \
+    "expected template sha256 must be 64 lowercase hex characters, got '$EXPECTED_TEMPLATE_SHA256'; nothing executed" ;;
+esac
+[ "${#EXPECTED_TEMPLATE_SHA256}" -eq 64 ] || die 17 usage-error kept \
+  "expected template sha256 must be 64 lowercase hex characters (got ${#EXPECTED_TEMPLATE_SHA256}); nothing executed"
+
 if [ "$KEEP_SECRET" -eq 0 ]; then
   case " $EXPECTED_PULL_SECRETS " in
     *" $SECRET "*)
@@ -168,29 +260,41 @@ log "START ns=$NS deploy=$DEPLOY secret=$SECRET budget=${BUDGET}s hard_cap=${HAR
 log "expected image=$EXPECTED_IMAGE"
 log "expected template_sha256=$EXPECTED_TEMPLATE_SHA256 pull_secrets='${EXPECTED_PULL_SECRETS}'"
 
-# ------------------------------------------------------------------ kubectl exec
+# ------------------------------------------------------- 4. one monotonic budget
+now_ns() { date +%s%N; }
+T0_NS=$(now_ns)
+DEADLINE_NS=$((T0_NS + BUDGET * NS_PER_S))
+elapsed_s() { echo $(( ($(now_ns) - T0_NS) / NS_PER_S )); }
+remaining_ns() { echo $(( DEADLINE_NS - $(now_ns) )); }
+
 # Every call: charged against the single deadline, bounded by a real outer
-# `timeout`, rc preserved in KRC, output in KOUT. A 124 means the wait budget
-# (or the remaining slice of it) was exhausted -> explicit budget signal.
+# `timeout` whose SIGKILL grace is RESERVED INSIDE the deadline (so a 119 s
+# budget can never take ~121 s). KEXEC records whether the binary was actually
+# started — the difference between "kept, nothing sent" and "unknown, sent".
 KOUT=""
 KRC=0
+KEXEC=0
 kc() {
   local label=$1; shift
-  local r
-  r=$(remaining)
-  if [ "$r" -le 0 ]; then
-    KOUT=""
+  local rem_ns slice_ns slice
+  rem_ns=$(remaining_ns)
+  slice_ns=$(( rem_ns - GRACE_SECONDS * NS_PER_S ))
+  KOUT=""
+  if [ "$slice_ns" -lt "$NS_PER_S" ]; then
     KRC=124
-    log "kubectl ${label}: NOT EXECUTED — wait budget exhausted after $(elapsed)s"
+    KEXEC=0
+    log "kubectl ${label}: NOT EXECUTED — less than $(( GRACE_SECONDS + 1 ))s of the ${BUDGET}s budget left after $(elapsed_s)s (the ${GRACE_SECONDS}s kill grace is charged inside the deadline)"
     return 0
   fi
-  KOUT=$(timeout -k 2 "${r}s" "$KUBECTL" --request-timeout="${r}s" -n "$NS" "$@" 2>&1)
+  slice=$(( slice_ns / NS_PER_S ))
+  KEXEC=1
+  KOUT=$(timeout -k "${GRACE_SECONDS}s" "${slice}s" "$KUBECTL" --request-timeout="${slice}s" -n "$NS" "$@" 2>&1)
   KRC=$?
   case "$KRC" in
-    0)   log "kubectl ${label}: rc=0" ;;
-    124) log "kubectl ${label}: TIMEOUT after ${r}s (wait budget exhausted at $(elapsed)s)" ;;
-    137) KRC=124; log "kubectl ${label}: KILLED after ${r}s (wait budget exhausted at $(elapsed)s)" ;;
-    *)   log "kubectl ${label}: rc=$KRC" ;;
+    0)   log "kubectl ${label}: rc=0 (slice=${slice}s, elapsed=$(elapsed_s)s)" ;;
+    124) log "kubectl ${label}: TIMEOUT after ${slice}s — wait budget exhausted at $(elapsed_s)s" ;;
+    137) KRC=124; log "kubectl ${label}: KILLED after ${slice}s — wait budget exhausted at $(elapsed_s)s" ;;
+    *)   log "kubectl ${label}: rc=$KRC (elapsed=$(elapsed_s)s)" ;;
   esac
   if [ "$KRC" -ne 0 ] && [ -n "$KOUT" ]; then
     printf '%s\n' "$KOUT" | sed 's/^/    | /'
@@ -198,9 +302,13 @@ kc() {
   return 0
 }
 
-# ------------------------------------------------- 1. restore the previous spec
+# ------------------------------------------------- 5. restore the previous spec
 kc rollout-undo rollout undo "deployment/$DEPLOY"
 UNDO_RC=$KRC
+if [ "$KEXEC" -eq 0 ]; then
+  die 12 budget-exceeded kept \
+    "the ${BUDGET}s wait budget left no room to start 'rollout undo' after $(elapsed_s)s"
+fi
 if [ "$UNDO_RC" -eq 124 ]; then
   die 12 budget-exceeded kept "rollout undo did not return within the ${BUDGET}s wait budget"
 fi
@@ -212,31 +320,42 @@ if [ "$UNDO_RC" -ne 0 ]; then
   log "rollout undo rc=$UNDO_RC -> fallback apply of $PRE_MANIFEST"
   kc apply-pre-manifest apply -f "$PRE_MANIFEST"
   APPLY_RC=$KRC
+  if [ "$KEXEC" -eq 0 ]; then
+    die 12 budget-exceeded kept \
+      "the ${BUDGET}s wait budget left no room to apply the pre-mutation manifest after $(elapsed_s)s"
+  fi
   if [ "$APPLY_RC" -eq 124 ]; then
-    die 12 budget-exceeded kept "applying the pre-mutation manifest exceeded the ${BUDGET}s wait budget (rollout undo rc=$UNDO_RC)"
+    die 12 budget-exceeded kept \
+      "applying the pre-mutation manifest exceeded the ${BUDGET}s wait budget (rollout undo rc=$UNDO_RC)"
   fi
   if [ "$APPLY_RC" -ne 0 ]; then
     die 10 restore-failed kept "rollout undo rc=$UNDO_RC, pre-manifest apply rc=$APPLY_RC"
   fi
 fi
 
-# --------------------------------------------------------------- 2. bounded wait
-WAIT_SLICE=$(remaining)
-if [ "$WAIT_SLICE" -lt 1 ]; then
-  die 12 budget-exceeded kept "no budget left for the rollout wait after $(elapsed)s"
-fi
-kc rollout-status rollout status "deployment/$DEPLOY" --timeout="${WAIT_SLICE}s"
+# --------------------------------------------------------------- 6. bounded wait
+# The rollout wait must fit into the same slice the outer `timeout` will allow:
+# kubectl's own --timeout is never larger than the remaining budget minus grace.
+kc rollout-status rollout status "deployment/$DEPLOY" --timeout="$(( ($(remaining_ns) - GRACE_SECONDS * NS_PER_S) / NS_PER_S ))s"
 STATUS_RC=$KRC
+if [ "$KEXEC" -eq 0 ]; then
+  die 12 budget-exceeded kept \
+    "the ${BUDGET}s wait budget left no room for 'rollout status' after $(elapsed_s)s"
+fi
 if [ "$STATUS_RC" -eq 124 ]; then
-  die 12 budget-exceeded kept "rollout status did not finish within the ${BUDGET}s wait budget (elapsed $(elapsed)s)"
+  die 12 budget-exceeded kept "rollout status did not finish within the ${BUDGET}s wait budget (elapsed $(elapsed_s)s)"
 fi
 if [ "$STATUS_RC" -ne 0 ]; then
-  die 11 rollout-not-complete kept "rollout status rc=$STATUS_RC after $(elapsed)s"
+  die 11 rollout-not-complete kept "rollout status rc=$STATUS_RC after $(elapsed_s)s"
 fi
 
-# ------------------------------------------- 3. verify against the pre-mutation
+# ------------------------------------------- 7. verify against the pre-mutation
 # Only reads; on any doubt the Secret stays.
 kc get-deployment get deployment "$DEPLOY" -o json
+if [ "$KEXEC" -eq 0 ]; then
+  die 12 budget-exceeded kept \
+    "the ${BUDGET}s wait budget left no room to read the deployment back after $(elapsed_s)s"
+fi
 if [ "$KRC" -eq 124 ]; then
   die 12 budget-exceeded kept "reading the deployment back exceeded the ${BUDGET}s wait budget"
 fi
@@ -251,34 +370,45 @@ VERIFY_OUT=$(printf '%s' "$KOUT" | python3 "$HELPER" verify \
   --expected-pull-secrets "$EXPECTED_PULL_SECRETS" 2>&1)
 VERIFY_RC=$?
 printf '%s\n' "$VERIFY_OUT"
+VERIFY_REASON=$(printf '%s\n' "$VERIFY_OUT" | sed -n 's/^VERDICT=FAIL reason=\([a-z0-9-]*\).*/\1/p' | tail -n 1)
+[ -n "$VERIFY_REASON" ] || VERIFY_REASON=verification-failed
 case "$VERIFY_RC" in
   0) : ;;
-  3) die 13 image-mismatch kept "restored image does not match the pre-mutation image/digest" ;;
-  4) die 14 template-mismatch kept "restored pod template does not match the pre-mutation template" ;;
-  5) die 16 pull-secrets-drift kept "imagePullSecrets still differ from pre-state; removing the Secret could wedge image pulls" ;;
+  3) die 13 "$VERIFY_REASON" kept "restored image does not match the pre-mutation image/digest — cleanup refused" ;;
+  4) die 14 "$VERIFY_REASON" kept "restored pod template does not match the pre-mutation template" ;;
+  5) die 16 "$VERIFY_REASON" kept "imagePullSecrets still differ from pre-state; removing the Secret could wedge image pulls" ;;
   *) die 15 state-unreadable kept "verification failed with rc=$VERIFY_RC" ;;
 esac
 
-TOTAL=$(elapsed)
-if [ "$TOTAL" -gt "$HARD_CAP_SECONDS" ]; then
+TOTAL=$(elapsed_s)
+if [ "$TOTAL" -gt "$BUDGET" ]; then
   die 12 budget-exceeded kept \
-    "total procedure time ${TOTAL}s exceeds the ${HARD_CAP_SECONDS}s hard cap (state was restored and verified; Secret intentionally kept)"
+    "total procedure time ${TOTAL}s exceeds the selected ${BUDGET}s budget (state was restored and verified; Secret intentionally kept)"
 fi
 
-# ------------------------------------------------------- 4. remove only own Secret
+# ------------------------------------------------------- 8. remove only own Secret
 if [ "$KEEP_SECRET" -eq 1 ]; then
   SECRET_STATE=kept-by-flag
   log "cleanup: --keep-secret given; Secret/$SECRET left in place"
 else
+  rem_ns=$(remaining_ns)
+  if [ "$rem_ns" -lt $(( DELETE_RESERVE_SECONDS * NS_PER_S )) ]; then
+    die 12 budget-exceeded kept \
+      "restored+verified, but only $(( rem_ns / NS_PER_S ))s of the ${BUDGET}s budget is left, less than the ${DELETE_RESERVE_SECONDS}s needed to issue the DELETE safely; Secret/$SECRET intentionally NOT deleted"
+  fi
   kc delete-secret delete secret "$SECRET" --ignore-not-found
-  if [ "$KRC" -eq 124 ]; then
-    die 20 cleanup-failed may-remain "deleting Secret/$SECRET timed out at the budget edge"
+  if [ "$KEXEC" -eq 0 ]; then
+    die 12 budget-exceeded kept \
+      "restored+verified, but the wait budget was exhausted before the DELETE of Secret/$SECRET was issued; Secret intentionally kept"
   fi
-  if [ "$KRC" -ne 0 ]; then
-    die 20 cleanup-failed may-remain "restored+verified, but deleting Secret/$SECRET failed (rc=$KRC)"
-  fi
-  SECRET_STATE=absent
+  case "$KRC" in
+    0) SECRET_STATE=absent ;;
+    124) die 12 budget-exceeded unknown \
+      "DELETE Secret/$SECRET was sent but did not return inside the ${BUDGET}s budget; its state is UNKNOWN — check 'kubectl -n $NS get secret $SECRET'" ;;
+    *) die 20 cleanup-failed unknown \
+      "restored+verified, but DELETE Secret/$SECRET returned rc=$KRC after being sent; its state is UNKNOWN — check 'kubectl -n $NS get secret $SECRET'" ;;
+  esac
 fi
 
-log "RESULT=PASS code=0 restored=verified image=${EXPECTED_IMAGE} template_sha256=${EXPECTED_TEMPLATE_SHA256} secret=${SECRET_STATE} elapsed=$(elapsed)s"
+log "RESULT=PASS code=0 secret=${SECRET_STATE} restored=verified image=${EXPECTED_IMAGE} template_sha256=${EXPECTED_TEMPLATE_SHA256} elapsed=$(elapsed_s)s"
 exit 0

@@ -3,16 +3,32 @@
 
 No cluster, no mutations, no network: `ops/fulcio/rollback.sh` is driven with a
 stub `kubectl` that records every invocation and replays configured return
-codes/outputs. Every failure mode of the procedure is exercised, together with
-the three contract points of #307:
+codes/outputs/delays. Every failure mode of the procedure is exercised,
+together with the contract points of #307 and of the architect review on
+PR #308 (issue #307, comment 16014):
 
   D1  the pull Secret is removed ONLY after a verified success and is kept on
       every failure (restore error, wait error, budget exhaustion, image /
-      template / imagePullSecrets mismatch, unreadable state);
+      digest / template / imagePullSecrets mismatch, unreadable state);
   D2  the script's exit status is the outcome (no masked return code), with a
       distinct code per failure class and a machine-readable RESULT= line;
-  D3  a single wait budget < 120 s bounds the procedure and its exhaustion is
-      signalled explicitly (code 12) instead of hanging.
+  D3  a single wait budget < 120 s bounds the procedure, its SIGKILL grace is
+      charged inside the deadline and its exhaustion is signalled explicitly
+      (code 12) instead of hanging;
+  R1  with --pre-manifest all three expectations are derived from it, explicit
+      values must agree with it, and contradictions are rejected before any
+      kubectl call (the review's blocker);
+  R2  a matching image reference without a digest never authorises cleanup;
+  R3  a DELETE that was actually sent but not confirmed reports the Secret
+      state as `unknown`; a DELETE that could not be paid for is not sent
+      (code 12, `secret=kept`); the final guard uses the SELECTED budget;
+  R4  argv arity and the decimal budget range are validated before any
+      computation or kubectl call, and every usage refusal is code 17 with a
+      RESULT line.
+
+The suite refuses to be vacuously green: a missing PyYAML (needed for the
+manifest path) is an ERROR, not a skip, and `main()` fails when fewer tests ran
+than declared or when any test was skipped.
 
 Run: python3 tests/fulcio/test_rollback_safe.py -v
 """
@@ -34,10 +50,11 @@ HISTORICAL_EVIDENCE = "evidence/P8/20261201T0300Z-304-fulcio-image-mutation"
 HISTORICAL_SHA = "e7d7a14b74c5c59924bcc000ca14abe5d6ec760d"
 NEW_IMAGE_FROM_304 = ("git.aiopslab.online/aiopslab/fulcio:v1.10.2@"
                       "sha256:f268bfac475259d2fcfc120eca9b0c775522c139e39a623ba8eda1856bd45168")
+EXPECTED_MIN_TESTS = 36   # main() fails if fewer tests than this actually run
 
 STUB_KUBECTL = r'''#!/usr/bin/env python3
 """Stub kubectl: replays the scenario in $STUB_CONFIG, records every call."""
-import json, os, sys, time
+import json, os, re, sys, time
 
 argv = sys.argv[1:]
 with open(os.environ["STUB_CONFIG"], encoding="utf-8") as fh:
@@ -53,19 +70,37 @@ def finish(rc, out=""):
     sys.exit(rc)
 
 
+def sleep_for(value):
+    """Numeric seconds, or "sliced" = a fraction of our own kubectl timeout."""
+    if value in (None, 0, "0"):
+        return
+    if value == "sliced":
+        for arg in argv:
+            if arg.startswith("--request-timeout="):
+                limit = float(re.sub(r"[^0-9.]", "", arg.split("=", 1)[1]) or 0)
+                time.sleep(0.9 * limit)
+                return
+        raise SystemExit("stub: get_sleep=sliced without --request-timeout")
+    time.sleep(float(value))
+
+
 if "rollout" in argv and "undo" in argv:
+    sleep_for(cfg.get("undo_sleep"))
     finish(cfg.get("undo_rc", 0), cfg.get("undo_out", ""))
 if "apply" in argv:
+    sleep_for(cfg.get("apply_sleep"))
     finish(cfg.get("apply_rc", 0), cfg.get("apply_out", ""))
 if "rollout" in argv and "status" in argv:
-    time.sleep(cfg.get("status_sleep", 0))
+    sleep_for(cfg.get("status_sleep"))
     finish(cfg.get("status_rc", 0), cfg.get("status_out", ""))
 if "get" in argv and "deployment" in argv:
+    sleep_for(cfg.get("get_sleep"))
     rc = cfg.get("get_rc", 0)
     if rc != 0:
         finish(rc, cfg.get("get_out", 'Error from server (NotFound): deployments.apps "fulcio" not found'))
     finish(0, json.dumps(cfg["deployment"]))
 if "delete" in argv and "secret" in argv:
+    sleep_for(cfg.get("delete_sleep"))
     finish(cfg.get("delete_rc", 0), cfg.get("delete_out", ""))
 finish(0)
 '''
@@ -95,6 +130,14 @@ class FulcioRollbackSafeTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
+        # A missing PyYAML must fail the suite, not skip it into a green run.
+        try:
+            import yaml  # noqa: F401
+        except ImportError as exc:  # pragma: no cover - environment guard
+            raise RuntimeError(
+                "PyYAML is required for the manifest path of this suite; a "
+                "missing dependency must fail, not silently skip: %s" % exc)
+
         cls.tmp = pathlib.Path(tempfile.mkdtemp(prefix="fulcio-307-"))
         cls.stub = cls.tmp / "kubectl"
         cls.stub.write_text(STUB_KUBECTL, encoding="utf-8")
@@ -102,7 +145,7 @@ class FulcioRollbackSafeTest(unittest.TestCase):
 
         derived = _helper("expected", "--manifest", str(FIXTURE))
         if derived.returncode != 0:
-            raise unittest.SkipTest("cannot derive expectations: %s" % derived.stderr)
+            raise RuntimeError("cannot derive expectations: %s" % derived.stderr)
         cls.expectations = {}
         for line in derived.stdout.splitlines():
             key, _, value = line.partition("=")
@@ -116,6 +159,16 @@ class FulcioRollbackSafeTest(unittest.TestCase):
                                     "print(json.dumps(yaml.safe_load(open(sys.argv[1]))"
                                     "['spec']['template']))", str(FIXTURE)]).stdout)
         cls.template = template
+
+        # Same pre-mutation manifest, but its pod template already references
+        # the pull Secret of order #304: the ownership precondition must fire.
+        import yaml
+        manifest = yaml.safe_load(FIXTURE.read_text(encoding="utf-8"))
+        manifest["spec"]["template"]["spec"]["imagePullSecrets"] = [
+            {"name": "fulcio-registry-pull"}]
+        cls.manifest_with_secret = cls.tmp / "fulcio-deploy-pre-with-secret.yaml"
+        cls.manifest_with_secret.write_text(
+            yaml.safe_dump(manifest, sort_keys=False), encoding="utf-8")
 
     # ------------------------------------------------------------------ helpers
     def deployment(self, image=None, template=None):
@@ -147,7 +200,7 @@ class FulcioRollbackSafeTest(unittest.TestCase):
         return cfg
 
     def run_rollback(self, cfg=None, budget=30, argv=(), env_extra=None,
-                     with_manifest=True, explicit_expectations=True):
+                     with_manifest=True, explicit_expectations=True, manifest=None):
         cfg = cfg if cfg is not None else self.scenario()
         cfg_path = self.tmp / "stub-config.json"
         log_path = self.tmp / "stub-log.jsonl"
@@ -168,7 +221,7 @@ class FulcioRollbackSafeTest(unittest.TestCase):
             env["EXPECTED_TEMPLATE_SHA256"] = self.template_sha
             env["EXPECTED_PULL_SECRETS"] = ""
         if with_manifest:
-            env["PRE_MANIFEST"] = str(FIXTURE)
+            env["PRE_MANIFEST"] = str(manifest or FIXTURE)
         if env_extra:
             env.update(env_extra)
         started = time.monotonic()
@@ -207,6 +260,11 @@ class FulcioRollbackSafeTest(unittest.TestCase):
                          % (code, proc.stdout, proc.stderr))
         self.assertIn("RESULT=FAIL code=%d reason=%s" % (code, reason), proc.stdout)
 
+    def assert_no_calls(self, proc):
+        self.assertEqual(proc.calls, [],
+                         "no kubectl call is allowed here; got %r\n%s"
+                         % (self.labels(proc.calls), proc.stdout))
+
     # -------------------------------------------------------------- happy paths
     def test_success_removes_secret_after_verification(self):
         proc = self.run_rollback()
@@ -234,6 +292,14 @@ class FulcioRollbackSafeTest(unittest.TestCase):
         self.assertIn("VERDICT=PASS", proc.stdout)
         self.assertIn("secret=absent", proc.stdout)
 
+    def test_manifest_alone_supplies_expectations(self):
+        """No --expected-*: all three expectations must come from the manifest."""
+        proc = self.run_rollback(explicit_expectations=False)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("expectations derived from", proc.stdout)
+        self.assertIn("expected image=%s" % self.image, proc.stdout)
+        self.assertIn("secret=absent", proc.stdout)
+
     # ----------------------------------------------------------------- failures
     def test_restore_failure_keeps_secret_and_exits_10(self):
         proc = self.run_rollback(self.scenario(undo_rc=1, apply_rc=1))
@@ -256,32 +322,37 @@ class FulcioRollbackSafeTest(unittest.TestCase):
         self.assertIn("progress deadline", proc.stdout)
 
     def test_budget_exhaustion_exits_12_and_keeps_secret(self):
-        proc = self.run_rollback(self.scenario(status_sleep=8), budget=2)
+        proc = self.run_rollback(self.scenario(status_sleep=9), budget=4)
         self.assert_failure(proc, 12, "budget-exceeded")
         self.assert_secret_kept(proc)
-        self.assertLess(proc.duration, 6.0,
-                        "procedure overran its 2 s budget: %.1fs" % proc.duration)
+        self.assertLessEqual(proc.duration, 4 + 1.5,
+                             "procedure overran its 4 s budget: %.1fs" % proc.duration)
         self.assertIn("TIMEOUT", proc.stdout)
         self.assertEqual(self.labels(proc.calls), ["undo", "status"])
+
+    def test_budget_without_room_for_grace_exits_12_without_calls(self):
+        # 2 s budget cannot pay for the 2 s kill grace -> fail closed, no call.
+        proc = self.run_rollback(budget=2)
+        self.assert_failure(proc, 12, "budget-exceeded")
+        self.assert_no_calls(proc)
+        self.assertLessEqual(proc.duration, 2 + 1.0)
 
     def test_budget_above_hard_cap_rejected_before_any_call(self):
         proc = self.run_rollback(budget=120)
         self.assert_failure(proc, 17, "usage-error")
-        self.assert_secret_kept(proc)
-        self.assertEqual(proc.calls, [], "kubectl must not run when the budget is invalid")
+        self.assert_no_calls(proc)
         self.assertIn("below 2 minutes", proc.stdout)
 
     def test_missing_expectations_exits_17_without_calls(self):
         proc = self.run_rollback(explicit_expectations=False, with_manifest=False)
         self.assert_failure(proc, 17, "precondition-error")
-        self.assertEqual(proc.calls, [])
+        self.assert_no_calls(proc)
 
     def test_image_mismatch_exits_13(self):
         proc = self.run_rollback(self.scenario(deployment=self.deployment(image=NEW_IMAGE_FROM_304)))
         self.assert_failure(proc, 13, "image-mismatch")
         self.assert_secret_kept(proc)
         self.assertIn("CHECK image status=mismatch", proc.stdout)
-        self.assertIn("CHECK image-digest status=mismatch", proc.stdout)
 
     def test_tag_only_drift_exits_13_with_digest_note(self):
         # Same digest, different image reference: the old tag was not restored.
@@ -292,6 +363,21 @@ class FulcioRollbackSafeTest(unittest.TestCase):
         self.assert_secret_kept(proc)
         self.assertIn("CHECK image-digest status=ok", proc.stdout)
         self.assertIn("NOTE image tag differs but the digest matches", proc.stdout)
+
+    def test_tag_only_both_sides_blocks_cleanup(self):
+        """R2: equal tag-only references prove nothing -> no cleanup."""
+        tag_only = "ghcr.io/sigstore/fulcio:v1.10.2"
+        proc = self.run_rollback(
+            self.scenario(deployment=self.deployment(image=tag_only)),
+            with_manifest=False,
+            env_extra={"EXPECTED_IMAGE": tag_only,
+                       "EXPECTED_TEMPLATE_SHA256": self.template_sha,
+                       "EXPECTED_PULL_SECRETS": ""})
+        self.assert_failure(proc, 13, "image-digest-missing")
+        self.assert_secret_kept(proc)
+        self.assertIn("CHECK image status=ok", proc.stdout)
+        self.assertIn("CHECK image-digest status=mismatch", proc.stdout)
+        self.assertIn("NOTE both image references are tag-only", proc.stdout)
 
     def test_template_mismatch_exits_14(self):
         template = json.loads(json.dumps(self.template))
@@ -322,25 +408,111 @@ class FulcioRollbackSafeTest(unittest.TestCase):
                                             "EXPECTED_PULL_SECRETS": "other fulcio-registry-pull"})
         self.assert_failure(proc, 17, "precondition-error")
         self.assert_secret_kept(proc)
-        self.assertEqual(proc.calls, [], "nothing may run when the Secret is not owned by the order")
+        self.assert_no_calls(proc)
 
-    def test_secret_delete_failure_exits_20(self):
+    def test_secret_delete_error_reports_unknown_state(self):
+        """R3: a DELETE that was sent cannot be claimed as `kept`."""
         proc = self.run_rollback(self.scenario(delete_rc=1))
         self.assertEqual(proc.returncode, 20, proc.stdout + proc.stderr)
-        self.assertIn("RESULT=FAIL code=20 reason=cleanup-failed secret=may-remain", proc.stdout)
-        self.assertIn("restored+verified", proc.stdout)
+        self.assertIn("RESULT=FAIL code=20 reason=cleanup-failed secret=unknown", proc.stdout)
         self.assertEqual(self.labels(proc.calls)[-1], "delete")
+        self.assertIn("UNKNOWN", proc.stdout)
+
+    def test_delete_timeout_reports_unknown_state(self):
+        proc = self.run_rollback(self.scenario(delete_sleep=12), budget=8)
+        self.assert_failure(proc, 12, "budget-exceeded")
+        self.assertIn("secret=unknown", proc.stdout)
+        self.assertEqual(self.labels(proc.calls)[-1], "delete")
+        self.assertLessEqual(proc.duration, 8 + 1.5,
+                             "delete overran the 8 s budget: %.1fs" % proc.duration)
+
+    def test_cleanup_refused_when_budget_below_reserve(self):
+        """R3: no DELETE when the remaining budget cannot pay for it -> 12, kept."""
+        proc = self.run_rollback(self.scenario(get_sleep="sliced"), budget=6)
+        self.assert_failure(proc, 12, "budget-exceeded")
+        self.assert_secret_kept(proc)
+        self.assertEqual(self.labels(proc.calls), ["undo", "status", "get"])
+        self.assertIn("NOT deleted", proc.stdout)
+
+    # ---------------------------------------- manifest / explicit contradictions
+    def test_manifest_reference_to_secret_is_detected_before_any_call(self):
+        """Review blocker: explicit image+sha hid a manifest-owned Secret ref."""
+        proc = self.run_rollback(manifest=self.manifest_with_secret)
+        self.assert_failure(proc, 17, "precondition-error")
+        self.assert_secret_kept(proc)
+        self.assert_no_calls(proc)
+        self.assertIn("expectations derived from", proc.stdout)
+
+    def test_manifest_conflicting_pull_secrets_rejected(self):
+        # `--expected-pull-secrets ""` is an explicit claim of "no pull secrets";
+        # it contradicts a manifest that references one, so it must be refused
+        # before any kubectl call instead of being silently overridden.
+        proc = self.run_rollback(explicit_expectations=False,
+                                 argv=["--expected-pull-secrets", ""],
+                                 manifest=self.manifest_with_secret)
+        self.assert_failure(proc, 17, "expected-state-conflict")
+        self.assert_no_calls(proc)
+        self.assertIn("fulcio-registry-pull", proc.stdout)
+
+    def test_manifest_conflicting_image_rejected(self):
+        proc = self.run_rollback(env_extra={"EXPECTED_IMAGE": NEW_IMAGE_FROM_304})
+        self.assert_failure(proc, 17, "expected-state-conflict")
+        self.assert_no_calls(proc)
+
+    def test_manifest_conflicting_template_sha_rejected(self):
+        proc = self.run_rollback(env_extra={"EXPECTED_TEMPLATE_SHA256": "0" * 64})
+        self.assert_failure(proc, 17, "expected-state-conflict")
+        self.assert_no_calls(proc)
+
+    # ----------------------------------------------------------------- CLI argv
+    def test_cli_missing_value_for_budget_is_usage_error(self):
+        proc = self.run_rollback(argv=["--budget"])
+        self.assert_failure(proc, 17, "usage-error")
+        self.assert_no_calls(proc)
+        self.assertIn("requires a value", proc.stdout)
+        self.assertNotIn("unbound variable", proc.stderr)
+
+    def test_cli_missing_value_for_pull_secrets_is_usage_error(self):
+        proc = self.run_rollback(argv=["--expected-pull-secrets"])
+        self.assert_failure(proc, 17, "usage-error")
+        self.assert_no_calls(proc)
+
+    def test_cli_non_numeric_budget_is_usage_error(self):
+        proc = self.run_rollback(argv=["--budget", "abc"])
+        self.assert_failure(proc, 17, "usage-error")
+        self.assert_no_calls(proc)
+        self.assertIn("decimal integer", proc.stdout)
+        self.assertNotIn("arithmetic", proc.stderr.lower())
+
+    def test_cli_leading_zero_budget_is_decimal(self):
+        proc = self.run_rollback(argv=["--budget", "090"])
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("budget=90s", proc.stdout)
+
+    def test_cli_unknown_argument_is_usage_error(self):
+        proc = self.run_rollback(argv=["--nope"])
+        self.assert_failure(proc, 17, "usage-error")
+        self.assert_no_calls(proc)
+
+    def test_cli_empty_expected_image_is_usage_error(self):
+        proc = self.run_rollback(argv=["--expected-image", ""])
+        self.assert_failure(proc, 17, "usage-error")
+        self.assert_no_calls(proc)
 
     # ------------------------------------------------- budget accounting details
     def test_rollout_status_timeout_is_sliced_from_the_budget(self):
         proc = self.run_rollback(budget=45)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        status = next(argv for argv in proc.calls if "status" in argv)
-        timeout_args = [a for a in status if a.startswith("--timeout=")]
-        self.assertEqual(len(timeout_args), 1, status)
-        seconds = int(timeout_args[0].split("=", 1)[1].rstrip("s"))
-        self.assertLessEqual(seconds, 45)
-        self.assertLess(seconds, 120)
+        for argv in proc.calls:
+            timeouts = [a for a in argv if a.startswith("--request-timeout=")
+                        or a.startswith("--timeout=")]
+            self.assertTrue(1 <= len(timeouts) <= 2, argv)
+            for flag in timeouts:
+                seconds = int(flag.split("=", 1)[1].rstrip("s"))
+                self.assertLessEqual(seconds, 45 - 2,
+                                     "the 2 s kill grace must stay inside the 45 s budget: %s"
+                                     % flag)
+                self.assertLess(seconds, 120)
 
     # --------------------------------------------------------- helper round-trip
     def test_expected_values_roundtrip_through_live_json(self):
@@ -355,45 +527,78 @@ class FulcioRollbackSafeTest(unittest.TestCase):
                     "--deployment-json", "-"], input=live)
         self.assertEqual(sha.stdout.strip(), self.template_sha)
 
+    def test_verify_requires_a_digest(self):
+        """R2 at helper level: tag-only equality must not pass."""
+        tag_only = "ghcr.io/sigstore/fulcio:v1.10.2"
+        live = json.dumps(self.deployment(image=tag_only))
+        proc = _run([sys.executable, str(HELPER), "verify", "--deployment-json", "-",
+                     "--expected-image", tag_only,
+                     "--expected-template-sha256", self.template_sha,
+                     "--expected-pull-secrets", ""], input=live)
+        self.assertEqual(proc.returncode, 3, proc.stdout + proc.stderr)
+        self.assertIn("VERDICT=FAIL reason=image-digest-missing", proc.stdout)
+
+    def test_manifest_dependency_is_present(self):
+        """The suite must exercise the manifest path rather than skip it."""
+        proc = _helper("expected", "--manifest", str(FIXTURE))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("EXPECTED_TEMPLATE_SHA256=", proc.stdout)
+
     # ------------------------------------------------------- evidence integrity
     def test_historical_304_evidence_is_not_rewritten(self):
         if not (ROOT / ".git").exists():
-            self.skipTest("not a git checkout")
-        head = _run(["git", "-C", str(ROOT), "rev-parse", "--verify", "HEAD"])
-        if head.returncode != 0:
-            self.skipTest("git HEAD unavailable")
+            self.fail("not a git checkout: cannot prove the #304 evidence is "
+                      "untouched, so the suite must not pass")
         path = "%s/rollback.sh" % HISTORICAL_EVIDENCE
         in_head = _run(["git", "-C", str(ROOT), "cat-file", "-e", "HEAD:%s" % path])
         historical = _run(["git", "-C", str(ROOT), "cat-file", "-p",
                            "%s:%s" % (HISTORICAL_SHA, path)])
         if historical.returncode != 0:
-            self.skipTest("historical blob %s not present in this clone" % HISTORICAL_SHA)
+            self.fail("historical blob %s is not present in this clone: cannot "
+                      "prove the #304 evidence is untouched" % HISTORICAL_SHA)
         self.assertIn("rollout undo deployment/fulcio", historical.stdout)
         if in_head.returncode == 0:
             current = _run(["git", "-C", str(ROOT), "cat-file", "-p", "HEAD:%s" % path])
             self.assertEqual(current.stdout, historical.stdout,
                              "the #304 evidence rollback.sh must stay byte-identical")
-        else:
-            tracked = _run(["git", "-C", str(ROOT), "ls-tree", "-r", "--name-only",
-                            "HEAD", "--", HISTORICAL_EVIDENCE])
-            self.assertEqual(tracked.returncode, 0, tracked.stderr)
-            self.assertEqual(tracked.stdout.strip(), "",
-                             "this branch must not add or modify anything under the "
-                             "#304 evidence directory")
-            for base in ("origin/main", "main"):
-                ref = _run(["git", "-C", str(ROOT), "rev-parse", "--verify",
-                            "%s^{commit}" % base])
-                if ref.returncode != 0:
-                    continue
-                diff = _run(["git", "-C", str(ROOT), "diff", "--name-status",
-                             "%s...HEAD" % base, "--", HISTORICAL_EVIDENCE])
-                self.assertEqual(diff.returncode, 0, diff.stderr)
-                self.assertEqual(diff.stdout.strip(), "",
-                                 "this change must not touch the #304 evidence directory")
-                break
-            else:
-                self.skipTest("no main/origin-main ref to diff against")
+            return
+        tracked = _run(["git", "-C", str(ROOT), "ls-tree", "-r", "--name-only",
+                        "HEAD", "--", HISTORICAL_EVIDENCE])
+        self.assertEqual(tracked.returncode, 0, tracked.stderr)
+        self.assertEqual(tracked.stdout.strip(), "",
+                         "this branch must not add or modify anything under the "
+                         "#304 evidence directory")
+        bases = []
+        for base in ("origin/main", "main"):
+            ref = _run(["git", "-C", str(ROOT), "rev-parse", "--verify",
+                        "%s^{commit}" % base])
+            if ref.returncode == 0:
+                bases.append(base)
+        if not bases:
+            self.fail("no main/origin-main ref to diff against: cannot prove the "
+                      "#304 evidence is untouched")
+        for base in bases:
+            diff = _run(["git", "-C", str(ROOT), "diff", "--name-status",
+                         "%s...HEAD" % base, "--", HISTORICAL_EVIDENCE])
+            self.assertEqual(diff.returncode, 0, diff.stderr)
+            self.assertEqual(diff.stdout.strip(), "",
+                             "this change must not touch the #304 evidence directory")
 
 
 if __name__ == "__main__":
-    unittest.main(verbosity=2)
+    program = unittest.main(exit=False, verbosity=2)
+    result = program.result
+    ran = result.testsRun
+    problems = []
+    if not result.wasSuccessful():
+        problems.append("failures/errors present")
+    if ran < EXPECTED_MIN_TESTS:
+        problems.append("only %d of %d expected tests ran" % (ran, EXPECTED_MIN_TESTS))
+    if result.skipped:
+        problems.append("%d test(s) skipped: %s"
+                        % (len(result.skipped), [t.id() for t, _ in result.skipped]))
+    if problems:
+        print("\nSUITE RESULT: RED — %s" % "; ".join(problems))
+        sys.exit(1)
+    print("\nSUITE RESULT: GREEN — %d/%d tests, 0 skipped" % (ran, EXPECTED_MIN_TESTS))
+    sys.exit(0)

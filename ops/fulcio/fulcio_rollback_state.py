@@ -16,9 +16,15 @@ Subcommands
   verify --deployment-json FILE|- --expected-image IMG
          --expected-template-sha256 SHA [--expected-pull-secrets "a b"]
       Compare a read-back deployment against the pre-mutation expectations.
-      Prints CHECK/ACTUAL/VERDICT lines. Exit codes:
-        0 verified, 3 image mismatch, 4 template mismatch,
+      Prints CHECK/ACTUAL/VERDICT lines. A PASS requires the exact image
+      reference AND a digest that is present on both sides and equal: a
+      matching tag-only reference is rejected, because it cannot prove which
+      bytes will be pulled. Exit codes:
+        0 verified, 3 image/digest mismatch, 4 template mismatch,
         5 imagePullSecrets mismatch, 6 unparsable input.
+      The FAIL line carries a machine-readable slug
+      (reason=image-mismatch | image-digest-missing | template-mismatch |
+      pull-secrets-mismatch) which the caller republishes as its own reason.
 
   template-sha256 (--manifest FILE | --deployment-json FILE|-)
       Print the canonical template sha256 only (debugging aid).
@@ -101,8 +107,11 @@ def _load_yaml(path: str) -> dict:
     try:
         import yaml  # noqa: WPS433 (optional dependency, manifest path only)
     except ImportError:  # pragma: no cover - explicit, not silent
-        raise SystemExit("PyYAML is required to read the saved pre-mutation "
-                         "manifest; pass explicit --expected-* values instead")
+        sys.stderr.write(
+            "PyYAML is required to read the saved pre-mutation manifest; "
+            "install it or pass explicit --expected-* values without "
+            "--pre-manifest\n")
+        raise SystemExit(EXIT_UNPARSABLE)
     with open(path, "r", encoding="utf-8") as fh:
         doc = yaml.safe_load(fh)
     if not isinstance(doc, dict):
@@ -156,9 +165,13 @@ def cmd_verify(args) -> int:
     actual_pull = pull_secret_names(template)
     expected_pull = sorted(x for x in args.expected_pull_secrets.split() if x)
 
+    expected_digest = image_digest(args.expected_image)
+    actual_digest = image_digest(actual_image)
+
     image_ok = actual_image == args.expected_image
-    digest_ok = (image_digest(actual_image) == image_digest(args.expected_image)
-                 and image_digest(actual_image) != "")
+    # A digest is mandatory: two identical tag-only references prove nothing
+    # about which bytes will be pulled, so they never authorise Secret removal.
+    digest_ok = bool(expected_digest) and expected_digest == actual_digest
     template_ok = actual_sha == args.expected_template_sha256
     pull_ok = actual_pull == expected_pull
 
@@ -166,8 +179,7 @@ def cmd_verify(args) -> int:
           % ("ok" if image_ok else "mismatch", args.expected_image, actual_image))
     print("CHECK image-digest status=%s expected=%s actual=%s"
           % ("ok" if digest_ok else "mismatch",
-             image_digest(args.expected_image) or "<none>",
-             image_digest(actual_image) or "<none>"))
+             expected_digest or "<none>", actual_digest or "<none>"))
     print("CHECK template status=%s expected_sha256=%s actual_sha256=%s"
           % ("ok" if template_ok else "mismatch",
              args.expected_template_sha256, actual_sha))
@@ -184,11 +196,23 @@ def cmd_verify(args) -> int:
                   "digest; the tag part of the spec was not restored")
         print("VERDICT=FAIL reason=image-mismatch")
         return EXIT_IMAGE
+    if not digest_ok:
+        if not expected_digest and not actual_digest:
+            print("NOTE both image references are tag-only, so the restored image "
+                  "carries no digest and cannot be proven identical to the "
+                  "pre-mutation bytes")
+        elif not actual_digest:
+            print("NOTE the restored image carries no digest; the pre-mutation "
+                  "reference has one")
+        else:
+            print("NOTE the restored digest differs from the pre-mutation digest")
+        print("VERDICT=FAIL reason=image-digest-missing")
+        return EXIT_IMAGE
     if not template_ok:
         print("VERDICT=FAIL reason=template-mismatch")
         return EXIT_TEMPLATE
     if not pull_ok:
-        print("VERDICT=FAIL reason=pull-secrets-mismatch")
+        print("VERDICT=FAIL reason=pull-secrets-drift")
         return EXIT_PULL_SECRETS
     print("VERDICT=PASS")
     return EXIT_VERIFIED
