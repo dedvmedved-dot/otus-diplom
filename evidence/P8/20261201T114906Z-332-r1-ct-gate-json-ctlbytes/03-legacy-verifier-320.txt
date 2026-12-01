@@ -1,0 +1,45 @@
+# transcript: 03 - the #320 verifier, unchanged, as a regression guard (#332)
+# utc       : 2026-12-01T11:58:41Z
+# repo      : https://git.aiopslab.online/aiopslab/otus-diplom.git engineer/327-ct-initgate-rollback @ 0cc2a032231fed318dc7049081348cbf08d37ed2
+# host      : Linux 6.8.0-142-generic / Python 3.12.3 (main, Aug 31 2026, 10:18:26) [GCC 13.3.0]
+# offline   : no cluster call, no apply/patch/delete, no Secret read, no issue/sign/publish
+
+$ bash manifests/sigstore/ct-enable/verify_ct_enable.sh /tmp/chart324/scaffold
+# chart: /tmp/chart324/scaffold  version=0.6.125
+PASS  chart version is the pinned 0.6.125
+PASS  baseline spec sha256 == pinned value  [4a9106a4ccd0e05e… vs 4a9106a4ccd0e05e…]
+PASS  320a applies on baseline (git apply --check)  [Checking patch manifests/sigstore/values.yaml...
+Hunk #2 succeeded at 485 (offset 49 lines).
+Hunk #3 succeeded at 514 (o]
+PASS  320b applies on baseline (git apply --check)  [Checking patch manifests/sigstore/values.yaml...]
+PASS  320a+320b apply together
+PASS  UNPATCHED render: --ct-log-url is empty (CT disabled)  [['--ct-log-url=']]
+PASS  UNPATCHED render: no ctlog workload exists
+PASS  UNPATCHED render: issuer Type is github-workflow (SAN not issuable)  [github-workflow]
+PASS  ctlog Deployment rendered in ns sigstore
+PASS  ctlog image is digest-pinned  [ghcr.io/sigstore/scaffolding/ct_server:v0.7.40@sha256:b3f5962d293621c9026b9e81e09a4e32c08cfb79ccce4e933c6d3cc11b415d1d]
+PASS  ctlog reads its key/config from Secret ctlog-secret
+PASS  ctlog Service rendered (port 80 -> 6962)
+PASS  Fulcio gets non-empty --ct-log-url  [['--ct-log-url=http://ctlog.sigstore.svc/sigstorescaffolding']]
+PASS  Fulcio no longer passes an empty --ct-log-url
+PASS  fail-closed ctlog health initContainer present  [check-ctlog-health,verify-ctlog-get-roots]
+PASS  createctconfig Job rendered
+PASS  createctconfig arg --log-prefix=sigstorescaffolding
+PASS  createctconfig arg --trillian-server=trillian-logserver.sigstore:8091
+PASS  createctconfig arg --pubkeysecret=ctlog-public-key
+PASS  createctconfig arg --secret=ctlog-secret
+PASS  createctconfig arg --configmap=ctlog-config
+PASS  exactly one OIDC issuer configured
+PASS  fulcio config Type == pinned literal  [forgejo-subject]
+PASS  fulcio config Subject == pinned literal  [repo:aiopslab/otus-diplom:ref:refs/heads/main]
+PASS  fulcio config Workflow == pinned literal  [p8c-portal-forgejo-release.yml]
+PASS  fulcio config WorkflowRef == pinned literal  [aiopslab/otus-diplom/.forgejo/workflows/p8c-portal-forgejo-release.yml]
+PASS  fulcio config issuer URL unchanged
+PASS  fulcio config audience unchanged
+PASS  rendered config.json equals fulcio-config.forgejo-subject.json
+PASS  reverse-apply (rollback) succeeds
+PASS  rolled-back file is byte-identical to baseline
+PASS  rolled-back render is structurally identical to the baseline render  [Secrets redacted; document set compared by kind/namespace/name]
+
+RESULT=PASS checks=32 failed=0
+rc=0

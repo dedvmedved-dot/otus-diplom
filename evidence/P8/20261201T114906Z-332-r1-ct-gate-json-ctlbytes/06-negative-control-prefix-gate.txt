@@ -1,0 +1,134 @@
+# transcript: 06 - negative control: the same matrix against the PRE-FIX gate (#332)
+# utc       : 2026-12-01T11:58:43Z
+# repo      : https://git.aiopslab.online/aiopslab/otus-diplom.git engineer/327-ct-initgate-rollback @ 0cc2a032231fed318dc7049081348cbf08d37ed2
+# host      : Linux 6.8.0-142-generic / Python 3.12.3 (main, Aug 31 2026, 10:18:26) [GCC 13.3.0]
+# offline   : no cluster call, no apply/patch/delete, no Secret read, no issue/sign/publish
+
+candidate gate: evidence/P8/20261201T110445Z-330-r1-ct-gate-rollback/scripts/ctlog-get-roots-gate.sh
+sha256 6d4235c538081acc8f58b46e83ab25d70c810bb9952555f5d38ba8ce8a728cba (15076 bytes) - the gate that PR #328 carried before this round, committed unchanged in the #330 evidence.
+The matrix must go RED on it; otherwise the new controls prove nothing.
+
+$ python3 manifests/sigstore/ct-enable/test_package_327.py ... --gate-file <pre-fix gate>
+NOTE  gate under test is the candidate /root/otus-330/evidence/P8/20261201T110445Z-330-r1-ct-gate-rollback/scripts/ctlog-get-roots-gate.sh (15076 bytes): the byte-identity check above is not about it, and a REFUSE here would be the matrix working, not the package failing
+== A. init gate: one negative control per contract boundary + positives ==
+== A3. cross-check of the fixtures against a real JSON parser ==
+== A2. document-wide byte scan: the tr set the gate carries, executed in the image ==
+FAIL  the gate counts forbidden bytes with `tr -d <set> | wc -c` on the raw body  [no `bad_bytes=` line found in the gate]
+FAIL  [pinned-image] /json-ctl-esc-value              -> REFUSE  [rc=0 CT-GATE: OK http=200 certificates=1 first_cert_der_bytes=508 url=http://127.0.0.1:46717/json-ctl-esc]
+FAIL  [pinned-image] /json-ctl-ff-key                 -> REFUSE  [rc=0 CT-GATE: OK http=200 certificates=1 first_cert_der_bytes=508 url=http://127.0.0.1:46717/json-ctl-ff-]
+FAIL  [pinned-image] /json-ctl-ff-outside             -> REFUSE  [rc=1 CT-GATE: FAIL: body is not a structurally valid get-roots answer: CT-GATE-JSON: expected ',' or '}' ]
+FAIL  [pinned-image] /json-ctl-ff-trailing            -> REFUSE  [rc=1 CT-GATE: FAIL: body is not a structurally valid get-roots answer: CT-GATE-JSON: trailing data after ]
+FAIL  [pinned-image] /json-ctl-ff-value               -> REFUSE  [rc=0 CT-GATE: OK http=200 certificates=1 first_cert_der_bytes=508 url=http://127.0.0.1:46717/json-ctl-ff-]
+FAIL  [pinned-image] /json-ctl-nul-key                -> REFUSE  [rc=1 CT-GATE: FAIL: body is not a structurally valid get-roots answer: CT-GATE-JSON: a raw control charac]
+FAIL  [pinned-image] /json-ctl-nul-outside            -> REFUSE  [rc=0 CT-GATE: OK http=200 certificates=1 first_cert_der_bytes=508 url=http://127.0.0.1:46717/json-ctl-nul]
+FAIL  [pinned-image] /json-ctl-nul-trailing           -> REFUSE  [rc=0 CT-GATE: OK http=200 certificates=1 first_cert_der_bytes=508 url=http://127.0.0.1:46717/json-ctl-nul]
+FAIL  [pinned-image] /json-ctl-nul-value              -> REFUSE  [rc=1 CT-GATE: FAIL: body is not a structurally valid get-roots answer: CT-GATE-JSON: a raw control charac]
+FAIL  [pinned-image] /json-ctl-soh-key                -> REFUSE  [rc=0 CT-GATE: OK http=200 certificates=1 first_cert_der_bytes=508 url=http://127.0.0.1:46717/json-ctl-soh]
+FAIL  [pinned-image] /json-ctl-soh-outside            -> REFUSE  [rc=1 CT-GATE: FAIL: body is not a structurally valid get-roots answer: CT-GATE-JSON: expected ',' or '}' ]
+FAIL  [pinned-image] /json-ctl-soh-trailing           -> REFUSE  [rc=1 CT-GATE: FAIL: body is not a structurally valid get-roots answer: CT-GATE-JSON: trailing data after ]
+FAIL  [pinned-image] /json-ctl-soh-value              -> REFUSE  [rc=0 CT-GATE: OK http=200 certificates=1 first_cert_der_bytes=508 url=http://127.0.0.1:46717/json-ctl-soh]
+FAIL  [pinned-image] /json-ctl-us-value               -> REFUSE  [rc=0 CT-GATE: OK http=200 certificates=1 first_cert_der_bytes=508 url=http://127.0.0.1:46717/json-ctl-us-]
+FAIL  [pinned-image] /json-ctl-vtab-key               -> REFUSE  [rc=0 CT-GATE: OK http=200 certificates=1 first_cert_der_bytes=508 url=http://127.0.0.1:46717/json-ctl-vta]
+FAIL  [pinned-image] /json-ctl-vtab-outside           -> REFUSE  [rc=1 CT-GATE: FAIL: body is not a structurally valid get-roots answer: CT-GATE-JSON: expected ',' or '}' ]
+FAIL  [pinned-image] /json-ctl-vtab-trailing          -> REFUSE  [rc=1 CT-GATE: FAIL: body is not a structurally valid get-roots answer: CT-GATE-JSON: trailing data after ]
+FAIL  [pinned-image] /json-ctl-vtab-value             -> REFUSE  [rc=0 CT-GATE: OK http=200 certificates=1 first_cert_der_bytes=508 url=http://127.0.0.1:46717/json-ctl-vta]
+FAIL  [busybox sh] /json-ctl-esc-value              -> REFUSE  [rc=0 CT-GATE: OK http=200 certificates=1 first_cert_der_bytes=508 url=http://127.0.0.1:46717/json-ctl-esc]
+FAIL  [busybox sh] /json-ctl-ff-key                 -> REFUSE  [rc=0 CT-GATE: OK http=200 certificates=1 first_cert_der_bytes=508 url=http://127.0.0.1:46717/json-ctl-ff-]
+FAIL  [busybox sh] /json-ctl-ff-outside             -> REFUSE  [rc=1 CT-GATE: FAIL: body is not a structurally valid get-roots answer: CT-GATE-JSON: expected ',' or '}' ]
+FAIL  [busybox sh] /json-ctl-ff-trailing            -> REFUSE  [rc=1 CT-GATE: FAIL: body is not a structurally valid get-roots answer: CT-GATE-JSON: trailing data after ]
+FAIL  [busybox sh] /json-ctl-ff-value               -> REFUSE  [rc=0 CT-GATE: OK http=200 certificates=1 first_cert_der_bytes=508 url=http://127.0.0.1:46717/json-ctl-ff-]
+FAIL  [busybox sh] /json-ctl-nul-key                -> REFUSE  [rc=1 CT-GATE: FAIL: body is not a structurally valid get-roots answer: CT-GATE-JSON: a raw control charac]
+FAIL  [busybox sh] /json-ctl-nul-outside            -> REFUSE  [rc=0 CT-GATE: OK http=200 certificates=1 first_cert_der_bytes=508 url=http://127.0.0.1:46717/json-ctl-nul]
+FAIL  [busybox sh] /json-ctl-nul-trailing           -> REFUSE  [rc=0 CT-GATE: OK http=200 certificates=1 first_cert_der_bytes=508 url=http://127.0.0.1:46717/json-ctl-nul]
+FAIL  [busybox sh] /json-ctl-nul-value              -> REFUSE  [rc=1 CT-GATE: FAIL: body is not a structurally valid get-roots answer: CT-GATE-JSON: a raw control charac]
+FAIL  [busybox sh] /json-ctl-soh-key                -> REFUSE  [rc=0 CT-GATE: OK http=200 certificates=1 first_cert_der_bytes=508 url=http://127.0.0.1:46717/json-ctl-soh]
+FAIL  [busybox sh] /json-ctl-soh-outside            -> REFUSE  [rc=1 CT-GATE: FAIL: body is not a structurally valid get-roots answer: CT-GATE-JSON: expected ',' or '}' ]
+FAIL  [busybox sh] /json-ctl-soh-trailing           -> REFUSE  [rc=1 CT-GATE: FAIL: body is not a structurally valid get-roots answer: CT-GATE-JSON: trailing data after ]
+FAIL  [busybox sh] /json-ctl-soh-value              -> REFUSE  [rc=0 CT-GATE: OK http=200 certificates=1 first_cert_der_bytes=508 url=http://127.0.0.1:46717/json-ctl-soh]
+FAIL  [busybox sh] /json-ctl-us-value               -> REFUSE  [rc=0 CT-GATE: OK http=200 certificates=1 first_cert_der_bytes=508 url=http://127.0.0.1:46717/json-ctl-us-]
+FAIL  [busybox sh] /json-ctl-vtab-key               -> REFUSE  [rc=0 CT-GATE: OK http=200 certificates=1 first_cert_der_bytes=508 url=http://127.0.0.1:46717/json-ctl-vta]
+FAIL  [busybox sh] /json-ctl-vtab-outside           -> REFUSE  [rc=1 CT-GATE: FAIL: body is not a structurally valid get-roots answer: CT-GATE-JSON: expected ',' or '}' ]
+FAIL  [busybox sh] /json-ctl-vtab-trailing          -> REFUSE  [rc=1 CT-GATE: FAIL: body is not a structurally valid get-roots answer: CT-GATE-JSON: trailing data after ]
+FAIL  [busybox sh] /json-ctl-vtab-value             -> REFUSE  [rc=0 CT-GATE: OK http=200 certificates=1 first_cert_der_bytes=508 url=http://127.0.0.1:46717/json-ctl-vta]
+FAIL  [dash] /json-ctl-esc-value              -> REFUSE  [rc=0 CT-GATE: OK http=200 certificates=1 first_cert_der_bytes=508 url=http://127.0.0.1:46717/json-ctl-esc]
+FAIL  [dash] /json-ctl-ff-key                 -> REFUSE  [rc=0 CT-GATE: OK http=200 certificates=1 first_cert_der_bytes=508 url=http://127.0.0.1:46717/json-ctl-ff-]
+FAIL  [dash] /json-ctl-ff-outside             -> REFUSE  [rc=1 CT-GATE: FAIL: body is not a structurally valid get-roots answer: CT-GATE-JSON: expected ',' or '}' ]
+FAIL  [dash] /json-ctl-ff-trailing            -> REFUSE  [rc=1 CT-GATE: FAIL: body is not a structurally valid get-roots answer: CT-GATE-JSON: trailing data after ]
+FAIL  [dash] /json-ctl-ff-value               -> REFUSE  [rc=0 CT-GATE: OK http=200 certificates=1 first_cert_der_bytes=508 url=http://127.0.0.1:46717/json-ctl-ff-]
+FAIL  [dash] /json-ctl-nul-key                -> REFUSE  [rc=0 CT-GATE: OK http=200 certificates=1 first_cert_der_bytes=508 url=http://127.0.0.1:46717/json-ctl-nul]
+FAIL  [dash] /json-ctl-nul-outside            -> REFUSE  [rc=1 CT-GATE: FAIL: body is not a structurally valid get-roots answer: CT-GATE-JSON: expected ',' or '}' ]
+FAIL  [dash] /json-ctl-nul-trailing           -> REFUSE  [rc=1 CT-GATE: FAIL: body is not a structurally valid get-roots answer: CT-GATE-JSON: trailing data after ]
+FAIL  [dash] /json-ctl-nul-value              -> REFUSE  [rc=0 CT-GATE: OK http=200 certificates=1 first_cert_der_bytes=508 url=http://127.0.0.1:46717/json-ctl-nul]
+FAIL  [dash] /json-ctl-soh-key                -> REFUSE  [rc=0 CT-GATE: OK http=200 certificates=1 first_cert_der_bytes=508 url=http://127.0.0.1:46717/json-ctl-soh]
+FAIL  [dash] /json-ctl-soh-outside            -> REFUSE  [rc=1 CT-GATE: FAIL: body is not a structurally valid get-roots answer: CT-GATE-JSON: expected ',' or '}' ]
+FAIL  [dash] /json-ctl-soh-trailing           -> REFUSE  [rc=1 CT-GATE: FAIL: body is not a structurally valid get-roots answer: CT-GATE-JSON: trailing data after ]
+FAIL  [dash] /json-ctl-soh-value              -> REFUSE  [rc=0 CT-GATE: OK http=200 certificates=1 first_cert_der_bytes=508 url=http://127.0.0.1:46717/json-ctl-soh]
+FAIL  [dash] /json-ctl-us-value               -> REFUSE  [rc=0 CT-GATE: OK http=200 certificates=1 first_cert_der_bytes=508 url=http://127.0.0.1:46717/json-ctl-us-]
+FAIL  [dash] /json-ctl-vtab-key               -> REFUSE  [rc=0 CT-GATE: OK http=200 certificates=1 first_cert_der_bytes=508 url=http://127.0.0.1:46717/json-ctl-vta]
+FAIL  [dash] /json-ctl-vtab-outside           -> REFUSE  [rc=1 CT-GATE: FAIL: body is not a structurally valid get-roots answer: CT-GATE-JSON: expected ',' or '}' ]
+FAIL  [dash] /json-ctl-vtab-trailing          -> REFUSE  [rc=1 CT-GATE: FAIL: body is not a structurally valid get-roots answer: CT-GATE-JSON: trailing data after ]
+FAIL  [dash] /json-ctl-vtab-value             -> REFUSE  [rc=0 CT-GATE: OK http=200 certificates=1 first_cert_der_bytes=508 url=http://127.0.0.1:46717/json-ctl-vta]
+== B. rollback: precondition on drift, restore, key/tree preserved ==
+== B0. delete-list guard: exact (apiVersion, kind, namespace, name) set ==
+RESULT=FAIL checks=296 failed=55
+  failed: the gate counts forbidden bytes with `tr -d <set> | wc -c` on the raw body
+  failed: [pinned-image] /json-ctl-esc-value              -> REFUSE
+  failed: [pinned-image] /json-ctl-ff-key                 -> REFUSE
+  failed: [pinned-image] /json-ctl-ff-outside             -> REFUSE
+  failed: [pinned-image] /json-ctl-ff-trailing            -> REFUSE
+  failed: [pinned-image] /json-ctl-ff-value               -> REFUSE
+  failed: [pinned-image] /json-ctl-nul-key                -> REFUSE
+  failed: [pinned-image] /json-ctl-nul-outside            -> REFUSE
+  failed: [pinned-image] /json-ctl-nul-trailing           -> REFUSE
+  failed: [pinned-image] /json-ctl-nul-value              -> REFUSE
+  failed: [pinned-image] /json-ctl-soh-key                -> REFUSE
+  failed: [pinned-image] /json-ctl-soh-outside            -> REFUSE
+  failed: [pinned-image] /json-ctl-soh-trailing           -> REFUSE
+  failed: [pinned-image] /json-ctl-soh-value              -> REFUSE
+  failed: [pinned-image] /json-ctl-us-value               -> REFUSE
+  failed: [pinned-image] /json-ctl-vtab-key               -> REFUSE
+  failed: [pinned-image] /json-ctl-vtab-outside           -> REFUSE
+  failed: [pinned-image] /json-ctl-vtab-trailing          -> REFUSE
+  failed: [pinned-image] /json-ctl-vtab-value             -> REFUSE
+  failed: [busybox sh] /json-ctl-esc-value              -> REFUSE
+  failed: [busybox sh] /json-ctl-ff-key                 -> REFUSE
+  failed: [busybox sh] /json-ctl-ff-outside             -> REFUSE
+  failed: [busybox sh] /json-ctl-ff-trailing            -> REFUSE
+  failed: [busybox sh] /json-ctl-ff-value               -> REFUSE
+  failed: [busybox sh] /json-ctl-nul-key                -> REFUSE
+  failed: [busybox sh] /json-ctl-nul-outside            -> REFUSE
+  failed: [busybox sh] /json-ctl-nul-trailing           -> REFUSE
+  failed: [busybox sh] /json-ctl-nul-value              -> REFUSE
+  failed: [busybox sh] /json-ctl-soh-key                -> REFUSE
+  failed: [busybox sh] /json-ctl-soh-outside            -> REFUSE
+  failed: [busybox sh] /json-ctl-soh-trailing           -> REFUSE
+  failed: [busybox sh] /json-ctl-soh-value              -> REFUSE
+  failed: [busybox sh] /json-ctl-us-value               -> REFUSE
+  failed: [busybox sh] /json-ctl-vtab-key               -> REFUSE
+  failed: [busybox sh] /json-ctl-vtab-outside           -> REFUSE
+  failed: [busybox sh] /json-ctl-vtab-trailing          -> REFUSE
+  failed: [busybox sh] /json-ctl-vtab-value             -> REFUSE
+  failed: [dash] /json-ctl-esc-value              -> REFUSE
+  failed: [dash] /json-ctl-ff-key                 -> REFUSE
+  failed: [dash] /json-ctl-ff-outside             -> REFUSE
+  failed: [dash] /json-ctl-ff-trailing            -> REFUSE
+  failed: [dash] /json-ctl-ff-value               -> REFUSE
+  failed: [dash] /json-ctl-nul-key                -> REFUSE
+  failed: [dash] /json-ctl-nul-outside            -> REFUSE
+  failed: [dash] /json-ctl-nul-trailing           -> REFUSE
+  failed: [dash] /json-ctl-nul-value              -> REFUSE
+  failed: [dash] /json-ctl-soh-key                -> REFUSE
+  failed: [dash] /json-ctl-soh-outside            -> REFUSE
+  failed: [dash] /json-ctl-soh-trailing           -> REFUSE
+  failed: [dash] /json-ctl-soh-value              -> REFUSE
+  failed: [dash] /json-ctl-us-value               -> REFUSE
+  failed: [dash] /json-ctl-vtab-key               -> REFUSE
+  failed: [dash] /json-ctl-vtab-outside           -> REFUSE
+  failed: [dash] /json-ctl-vtab-trailing          -> REFUSE
+  failed: [dash] /json-ctl-vtab-value             -> REFUSE
+
+rc=1; FAIL lines=55
+expected: rc!=0 and the whole control-byte family red (every 0x01/0x0b/0x0c/0x1b/0x1f
+fixture accepted by the pre-fix gate, the NUL-between-tokens and NUL-after-the-document
+fixtures among them - those two are the input-normalisation laundering the #331 review
+named), plus the byte-scan pin (the pre-fix gate has no scan).

@@ -1,0 +1,22 @@
+{
+  "chart": "sigstore/scaffold 0.6.125",
+  "baseline_sha256": "4a9106a4ccd0e05eb9b89f164553fa05a6ec123a3573b677e03f177e93808ea4",
+  "gate_script_sha256": "e1806cc4c529d5208f0d7021730def29706f6f9e80c23b1f5221b8f0d560e8de",
+  "gate_script_bytes": 18584,
+  "render_stable_sha256": "8072a00474f4b912961fcdee33e8e2eb3f384b3015e42b62e3917b19b9264520",
+  "render_documents": 43,
+  "artifacts": {
+    "limited-fulcio-patch.json": {
+      "bytes": 20966,
+      "sha256": "fe10eece948cda1465b5aaae941058b2f599c936d24c93bf0ceb94e59e81ae42"
+    },
+    "limited-fulcio-config-merge.json": {
+      "bytes": 515,
+      "sha256": "e386bc64c002134b050c576d5221f5d56e650c0e7621396ff3fa600f7becf908"
+    },
+    "limited-ct-objects.yaml": {
+      "bytes": 9577,
+      "sha256": "92066b4bc66645584ccda02441748cbb13d237f6acb1f25a4752eb8de53d870c"
+    }
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "data": {
+    "config.json": "{\n  \"OIDCIssuers\": {\n    \"https://git.aiopslab.online/api/actions\": {\n      \"ClientID\": \"sigstore\",\n      \"IssuerURL\": \"https://git.aiopslab.online/api/actions\",\n      \"Subject\": \"repo:aiopslab/otus-diplom:ref:refs/heads/main\",\n      \"Type\": \"forgejo-subject\",\n      \"Workflow\": \"p8c-portal-forgejo-release.yml\",\n      \"WorkflowRef\": \"aiopslab/otus-diplom/.forgejo/workflows/p8c-portal-forgejo-release.yml@refs/heads/main\"\n    }\n  }\n}"
+  }
+}
