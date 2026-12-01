@@ -1,0 +1,39 @@
+# Ad-hoc verification (this repository has no canonical test/lint/build command).
+# Generated 2026-12-01T23:51:35Z at HEAD 70c0e10; the transcript file itself is excluded from the tree check.
+
+
+== 1 syntax
+PASS  bash -n (8 scripts)
+
+== 2 lint
+PASS  shellcheck -S warning
+
+== 3 manifests parse; everything the package CREATES is in ns portal
+PASS  yaml parses; the 6 created objects are namespaced to portal
+PASS  S4 dataplane policy (other namespace) is never created by this package
+
+== 4 behaviour harness (real scripts, mocked transport)
+== summary PASS=23 FAIL=0
+== RESULT=ALL_PASS
+PASS  23/23 checks
+
+== 5 the four review findings, asserted structurally
+PASS  delete path carries DeleteOptions.preconditions.uid (no name-only delete)
+PASS  exactly one rollback invocation, inside the EXIT trap
+PASS  registry path not double-stripped
+PASS  gate/postcheck read containerStatuses[].imageID of Ready pods
+PASS  postcheck criteria feed rc
+
+== 6 no credential leak in argv/evidence/repo
+PASS  no secret material in ops/p8c or evidence
+PASS  credentials only via curl -K - (stdin)
+
+== 7 gate still closed on the real locks (no silent pass)
+   versions.lock: registry=ghcr.io/dedvmedved-dot/otus-diplom-portal digest=NOT_VERIFIED
+PASS  GATE=CLOSED with the exact reason
+
+== 8 tree state
+PASS  working tree clean apart from this transcript, HEAD 70c0e10
+
+== AD-HOC VERIFICATION: fails=0
+SCRIPT_RC=0
