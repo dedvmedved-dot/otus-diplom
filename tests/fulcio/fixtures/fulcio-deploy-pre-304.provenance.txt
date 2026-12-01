@@ -1,0 +1,23 @@
+Fixture provenance
+==================
+
+file: fulcio-deploy-pre-304.yaml
+origin commit: e7d7a14b74c5c59924bcc000ca14abe5d6ec760d
+origin path:   evidence/P8/20261201T0300Z-304-fulcio-image-mutation/fulcio-deploy-pre.yaml
+origin branch: engineer/304-fulcio-image-mutation (merged to no branch; review branch architect/306-review)
+blob sha256:   57992de570eb0d17c70794ee165a536fe0ee943cbbac5a0a7ec0f2459dd22333
+
+The copy is byte-identical to the evidence blob (sha256 above). It exists here
+only so the offline suite for task #307 can derive the pre-mutation
+expectations without depending on an unmerged evidence branch, and without
+duplicating the rollback procedure itself.
+
+Reproduce:
+
+  git -C <repo> cat-file -p \
+    e7d7a14b74c5c59924bcc000ca14abe5d6ec760d:evidence/P8/20261201T0300Z-304-fulcio-image-mutation/fulcio-deploy-pre.yaml \
+    | sha256sum
+
+The historical rollback.sh of order #304 is NOT copied and NOT modified; the
+suite asserts (via git) that this change does not touch
+evidence/P8/20261201T0300Z-304-fulcio-image-mutation/.
