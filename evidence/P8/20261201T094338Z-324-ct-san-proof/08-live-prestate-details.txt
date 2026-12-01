@@ -1,0 +1,93 @@
+# live pre-state details — 2026-12-01T09:49:22Z on node-01
+
+##### A. Deployment/fulcio — full non-secret spec #####
+labels              : {"app.kubernetes.io/instance": "sigstore", "app.kubernetes.io/managed-by": "Helm", "app.kubernetes.io/name": "fulcio", "app.kubernetes.io/version": "1.10.2", "helm.sh/chart": "fulcio-2.11.7"}
+annotations(non-hash): {'deployment.kubernetes.io/revision': '2'}
+strategy            : {'rollingUpdate': {'maxSurge': '25%', 'maxUnavailable': '25%'}, 'type': 'RollingUpdate'}
+serviceAccountName  : fulcio
+imagePullSecrets    : [{'name': 'fulcio-registry-pull'}]
+securityContext(pod): {'runAsNonRoot': True, 'runAsUser': 65533}
+container.name      : fulcio
+container.image     : git.aiopslab.online/aiopslab/fulcio:v1.10.2@sha256:f268bfac475259d2fcfc120eca9b0c775522c139e39a623ba8eda1856bd45168
+imagePullPolicy     : IfNotPresent
+container.ports     : [{'containerPort': 5555, 'protocol': 'TCP'}, {'containerPort': 5554, 'protocol': 'TCP'}, {'containerPort': 2112, 'protocol': 'TCP'}]
+container.env names : ['PASSWORD']
+volumeMounts        : [('fulcio-config', '/etc/fulcio-config'), ('oidc-info', '/var/run/fulcio'), ('fulcio-cert', '/var/run/fulcio-secrets')]
+volumes             : [('fulcio-config', ['configMap', 'name']), ('oidc-info', ['name', 'projected']), ('fulcio-cert', ['name', 'secret'])]
+probes              : {'livenessProbe': True, 'readinessProbe': True}
+
+##### B. which ServiceAccount runs fulcio, does it need a pull secret? #####
+fulcio
+ SA: default imagePullSecrets: None
+ SA: fulcio imagePullSecrets: None
+ SA: rekor imagePullSecrets: None
+ SA: rekor-redis imagePullSecrets: None
+ SA: sigstore-rekor-createtree imagePullSecrets: None
+ SA: trillian-logserver imagePullSecrets: None
+ SA: trillian-logsigner imagePullSecrets: None
+ SA: trillian-mysql imagePullSecrets: None
+
+##### C. rekor Service ports (for a read-only log query) #####
+[{"name":"3000-tcp","port":80,"protocol":"TCP","targetPort":3000},{"name":"2112-tcp","port":2112,"protocol":"TCP","targetPort":2112}]
+## rekor log info via apiserver proxy:
+Error from server (ServiceUnavailable): no service port 3000 found for service "rekor"
+
+Error from server (ServiceUnavailable): no service port 3000 found for service "rekor"
+
+
+##### D. trust (TUF) service targets — is a ctlog anchor shipped? #####
+[{"name":"http","port":80,"protocol":"TCP","targetPort":8080}]
+Error from server (ServiceUnavailable): no service port 3000 found for service "trust"
+
+
+##### E. sigstore-client-visibility policy (who the signer must be) #####
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  annotations:
+    kubectl.kubernetes.io/last-applied-configuration: |
+      {"apiVersion":"gateway.envoyproxy.io/v1alpha1","kind":"SecurityPolicy","metadata":{"annotations":{},"labels":{"app.kubernetes.io/managed-by":"sigstore-https-profile"},"name":"sigstore-client-visibility","namespace":"sigstore"},"spec":{"authorization":{"defaultAction":"Deny","rules":[{"action":"Allow","name":"allow-agreed-client-cidr","principal":{"clientCIDRs":["10.244.0.0/16"]}}]},"targetRefs":[{"group":"gateway.networking.k8s.io","kind":"Gateway","name":"sigstore-gateway"}]}}
+  creationTimestamp: "2026-11-29T22:11:36Z"
+  generation: 2
+  labels:
+    app.kubernetes.io/managed-by: sigstore-https-profile
+  name: sigstore-client-visibility
+  namespace: sigstore
+  resourceVersion: "57940334"
+  uid: 46da87fd-fcc3-4558-bc15-14af81b8ecbb
+spec:
+  authorization:
+    defaultAction: Deny
+    rules:
+    - action: Allow
+      name: allow-agreed-client-cidr
+      principal:
+        clientCIDRs:
+        - 10.244.0.0/16
+  targetRefs:
+  - group: gateway.networking.k8s.io
+    kind: Gateway
+    name: sigstore-gateway
+status:
+  ancestors:
+  - ancestorRef:
+      group: gateway.networking.k8s.io
+      kind: Gateway
+      name: sigstore-gateway
+      namespace: sigstore
+    conditions:
+    - lastTransitionTime: "2026-11-29T22:19:02Z"
+      message: Policy has been accepted.
+      observedGeneration: 2
+      reason: Accepted
+      status: "True"
+      type: Accepted
+    controllerName: gateway.envoyproxy.io/gatewayclass-controller
+
+##### F. Fulcio pod started-at / uptime (pre-state timestamp) #####
+fulcio-557c596478-6bznp               1/1     Running   0          6h48m   10.244.254.127   node-03   <none>           <none>
+NAME                DESIRED   CURRENT   READY   AGE     CONTAINERS   IMAGES                                                                                                                SELECTOR
+fulcio-557c596478   1         1         1       6h48m   fulcio       git.aiopslab.online/aiopslab/fulcio:v1.10.2@sha256:f268bfac475259d2fcfc120eca9b0c775522c139e39a623ba8eda1856bd45168   app.kubernetes.io/instance=sigstore,app.kubernetes.io/name=fulcio,pod-template-hash=557c596478
+fulcio-85c6d44b4d   0         0         0       35h     fulcio       ghcr.io/sigstore/fulcio:v1.10.2@sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f               app.kubernetes.io/instance=sigstore,app.kubernetes.io/name=fulcio,pod-template-hash=85c6d44b4d
+
+# end — 2026-12-01T09:49:22Z

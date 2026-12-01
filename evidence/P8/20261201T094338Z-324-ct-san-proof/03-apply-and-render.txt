@@ -1,0 +1,91 @@
+# 320a -> 320b applied to values-baseline in a separate worktree
+# repo HEAD : 08d632e9f2e647fcaab94767248ec9120eb67769
+# kit       : manifests/sigstore/ct-enable  320a sha256 03c40472f945a20a26a305d409340d58c0f04f6bc1df1afe6ce4504f408321dc
+#                                        320b sha256 16d21525799589e458e7ff791414c32a1347a7fbed9be34dcd97d38a2cedbab5
+# baseline  : sha256 4a9106a4ccd0e05eb9b89f164553fa05a6ec123a3573b677e03f177e93808ea4  blob 37ad5534734a397805143835147c0711531b2ac2
+# chart     : /tmp/chart324/scaffold version: 0.6.125  tree-sha256 032783af9ea0cd88997149a3281d7344a2bfda549d895e9211a3d2d2c0d3e2a0
+# worktree  : /tmp/p8c324-apply.G5s75W (fresh git worktree of /root/otus-324, detached HEAD — not the verification tree)
+# date      : 2026-12-01T09:58:02Z
+
+## render BEFORE (unpatched baseline) — negative control
+PASS  render before: helm template exit 0 -> 03-render-before.yaml (1118 lines)
+  unpatched --ct-log-url args: --ct-log-url= 
+
+## apply 320a-ct-enable.patch
+  Checking patch manifests/sigstore/values.yaml...
+  Applied patch manifests/sigstore/values.yaml cleanly.
+PASS  320a applied
+## apply 320b-fulcio-forgejo-subject.patch
+  Checking patch manifests/sigstore/values.yaml...
+  Hunk #1 succeeded at 72 (offset 12 lines).
+  Applied patch manifests/sigstore/values.yaml cleanly.
+PASS  320b applied
+
+## diff actually applied to values.yaml -> 03-diff-applied.patch
+  content diff: +43 / -6 lines  (03-diff-applied.patch)
+  files touched by the two patches together: values.yaml only
+  patched values sha256 : 3dcd01089e6f453cebdffa8ee36fe35017959565f418a1e6dbeeded7ca9cbda8  blob 4444d58886d3e8e509a3ed17c91765c9ae9f09bf
+
+## render AFTER (patched)
+PASS  render after: helm template exit 0 -> 03-render-after.yaml (1473 lines)
+
+## independent assertions over the render produced here (03-render-after.yaml)
+# render under test : /root/otus-324/evidence/P8/20261201T094338Z-324-ct-san-proof/03-render-after.yaml  sha256=aa82cadf9c08e1584e1a398d1ef2a1f97a93a406914c05728b1c50ad03c81375
+# documents         : 43 (baseline 31)
+
+PASS  exactly one Deployment/fulcio in ns sigstore
+PASS  fulcio --ct-log-url is exactly [['--ct-log-url=http://ctlog.sigstore.svc/sigstorescaffolding']]
+PASS  no empty --ct-log-url argument remains
+PASS  fulcio does not pass a disable-CT flag
+PASS  initContainer check-ctlog-health present (initContainers=['check-ctlog-health'])
+PASS  health gate WAITS on the CT log: sh -c until curl --max-time 10 http://ctlog.sigstore.svc/sigstorescaffolding/ct/v1/get-roots ; do echo waiting…
+PASS  health-gate image digest-pinned: docker.io/curlimages/curl@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40
+PASS  health gate cannot be bypassed (no continueOnError)
+PASS  fulcio is a long-running Deployment (rollout blocks on the gate)
+PASS  Deployment/ctlog rendered in ns sigstore
+PASS  ctlog image digest-pinned: ghcr.io/sigstore/scaffolding/ct_server:v0.7.40@sha256:b3f5962d293621c9026b9e81e09a4e32c08cfb79ccce4e933c6d3cc11b415d1d
+PASS  ctlog reads log_config from the mounted keys dir: ['--http_endpoint=0.0.0.0:6962', '--metrics_endpoint=0.0.0.0:6963', '--log_config=/ctfe-keys/config', '--alsologtostderr']
+PASS  log config mounted from Secret ctlog-secret (mounts=[('keys', '/ctfe-keys')], volumes=[('keys', 'ctlog-secret')])
+PASS  ctlog key/config come from Secret ctlog-secret
+PASS  Service/ctlog rendered
+PASS  Service/ctlog port mapping {'name': '6962-tcp', 'port': 80, 'protocol': 'TCP', 'targetPort': 6962}
+PASS  Job/sigstore-ctlog-createctconfig rendered
+PASS  Job/ctlog-createtree rendered
+PASS  createctconfig arg --log-prefix=sigstorescaffolding
+PASS  createctconfig arg --trillian-server=trillian-logserver.sigstore:8091
+PASS  createctconfig arg --pubkeysecret=ctlog-public-key
+PASS  createctconfig arg --secret=ctlog-secret
+PASS  createctconfig arg --configmap=ctlog-config
+PASS  createctconfig --log-prefix ['sigstorescaffolding'] == CT URL path 'sigstorescaffolding'
+# CT-related RBAC/SA objects: [('Role', 'ctlog-cm-operator'), ('Role', 'ctlog-secret-operator'), ('RoleBinding', 'ctlog-cm-operator'), ('RoleBinding', 'ctlog-secret-operator'), ('ServiceAccount', 'ctlog'), ('ServiceAccount', 'ctlog-createtree'), ('ServiceAccount', 'sigstore-ctlog-createctconfig'), ('ServiceAccount', 'sigstore-rekor-createtree')]
+PASS  8 CT-related Role/RoleBinding/ServiceAccount objects rendered
+PASS  exactly one ConfigMap/fulcio-config
+PASS  exactly one OIDC issuer (['https://git.aiopslab.online/api/actions'])
+PASS  Type == spec literal exactly: 'forgejo-subject'
+PASS  Type literal appears verbatim in the render text (no truncation by templating)
+PASS  Subject == spec literal exactly: 'repo:aiopslab/otus-diplom:ref:refs/heads/main'
+PASS  Subject literal appears verbatim in the render text (no truncation by templating)
+PASS  Workflow == spec literal exactly: 'p8c-portal-forgejo-release.yml'
+PASS  Workflow literal appears verbatim in the render text (no truncation by templating)
+PASS  WorkflowRef == spec literal exactly: 'aiopslab/otus-diplom/.forgejo/workflows/p8c-portal-forgejo-release.yml@refs/heads/main'
+PASS  WorkflowRef literal appears verbatim in the render text (no truncation by templating)
+PASS  IssuerURL unchanged: 'https://git.aiopslab.online/api/actions'
+PASS  ClientID/audience unchanged: 'sigstore'
+PASS  negative control: unpatched render carries an EMPTY --ct-log-url
+PASS  negative control: unpatched render has no ctlog object at all
+PASS  negative control: unpatched render is still Type=github-workflow (SAN not issuable)
+
+RENDER RESULT=PASS checks=40 failed=0
+PASS  render assertions: RESULT=PASS (04-render-assertions.txt)
+
+## redact chart-generated Secret payloads before the render is committed
+/root/otus-324/evidence/P8/20261201T094338Z-324-ct-san-proof/03-render-after.yaml: raw sha256=aa82cadf9c08e1584e1a398d1ef2a1f97a93a406914c05728b1c50ad03c81375 redacted sha256=c50c2786100ba9cb23d7cea5bbd4228c51fbb3e187f2b5521d674730d552f73d secret-blocks=1
+/root/otus-324/evidence/P8/20261201T094338Z-324-ct-san-proof/03-render-before.yaml: raw sha256=b449497f676c759ded9e725ec5d40e49a8beceef3408e61cbd94d9a789029213 redacted sha256=82c456b0f5441726de8f16be7a13d9f1e96a06b4d792862547c60b1cc1da15f6 secret-blocks=1
+
+## untouched paths in the worktree
+   A manifests/sigstore/values.yaml
+PASS  the only modified path is manifests/sigstore/values.yaml
+PASS  no other new files in the worktree
+
+APPLY RESULT=PASS
+# worktree /tmp/p8c324-apply.G5s75W removed; verification tree untouched

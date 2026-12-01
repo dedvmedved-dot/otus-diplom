@@ -1,0 +1,99 @@
+# live read-only snapshot (part 2: SCT / SAN / SPKI facts) — 2026-12-01T09:48:55Z on node-01
+
+##### 4b. trust-anchors manifest: which roles are published? #####
+current.json:
+{
+  "mediaType": "application/vnd.otus-diplom.sigstore-anchor-pointer+json;version=1",
+  "version": "v1"
+}
+
+
+v1.manifest.json:
+{
+  "mediaType": "application/vnd.otus-diplom.sigstore-anchor-manifest+json;version=1",
+  "version": "v1",
+  "publishedAt": "2026-11-29T00:00:00Z",
+  "anchors": [
+    {
+      "role": "fulcio-root",
+      "name": "fulcio-root.pem",
+      "format": "x509-pem",
+      "sha256": "f38e7fe6c8e11b24300624ba9591a4c3a455bbf600ebf7ebb9f2f5144312068c",
+      "derSha256Fingerprint": "ddc5db37e14d5e68f117486211ca8a5337064489f361ff495fab8ac258371da9"
+    },
+    {
+      "role": "fulcio-intermediate",
+      "name": "fulcio-intermediate.pem",
+      "format": "x509-pem",
+      "sha256": "97ee4ce723b365edb9df6b236da481d8eff4e2ead33207d452d295e2330eb091",
+      "derSha256Fingerprint": "82ec9c20ba63190aaea044b66743fd26c23480bd84ff462623f61fd92f400b05"
+    },
+    {
+      "role": "rekor",
+      "name": "rekor.pem",
+      "format": "spki-pem",
+      "sha256": "e5b443f022fdb510593a0c18899c42077bee11f0d534170042d366e3d66ca39d",
+      "derSha256Fingerprint": "04b682aa0bc91d0fc32614b803f13aabc04fdac31840d39e664794f9b1979e10"
+    }
+  ],
+  "revoked": [],
+  "overlapWith": [],
+  "independentSource": {
+    "id": "docs/architecture/trust-anchors",
+    "version": "v1"
+  }
+}
+
+
+keys present: ['current.json', 'v1.fulcio-intermediate.pem', 'v1.fulcio-root.pem', 'v1.manifest.json', 'v1.rekor.pem']
+
+##### 4c. public keys stored in trust-anchors (PEM headers only) #####
+--- v1.fulcio-intermediate.pem: -----BEGIN CERTIFICATE----- ... -----END CERTIFICATE----- (782 bytes, 14 lines)
+--- v1.fulcio-root.pem: -----BEGIN CERTIFICATE----- ... -----END CERTIFICATE----- (745 bytes, 13 lines)
+--- v1.rekor.pem: -----BEGIN PUBLIC KEY----- ... -----END PUBLIC KEY----- (178 bytes, 4 lines)
+
+##### 4d. is there ANY role/slot for a CT log signing key? #####
+occurrences of ctlog/ctfe/sct: {'ctlog': 0, 'ctfe': 0, 'sct': 0, 'certificate-transparency': 0}
+
+##### 4e. Fulcio CA/leaf facts from the published certs (offline parse, public data) #####
+--- /tmp/fi324.pem
+subject=O=aiopslab, CN=otus-diplom private Sigstore Fulcio Intermediate CA
+issuer=O=aiopslab, CN=otus-diplom private Sigstore Fulcio Root CA
+notBefore=Nov 29 22:07:34 2026 GMT
+notAfter=Nov 28 22:07:34 2031 GMT
+X509v3 Basic Constraints: critical
+    CA:TRUE
+X509v3 Key Usage: critical
+    Certificate Sign, CRL Sign
+X509v3 Extended Key Usage: 
+    Code Signing
+    SCT extension present in this CA cert: 0
+--- /tmp/fr324.pem
+subject=O=aiopslab, CN=otus-diplom private Sigstore Fulcio Root CA
+issuer=O=aiopslab, CN=otus-diplom private Sigstore Fulcio Root CA
+notBefore=Nov 29 21:56:53 2026 GMT
+notAfter=Nov 26 21:56:53 2036 GMT
+X509v3 Basic Constraints: critical
+    CA:TRUE
+X509v3 Key Usage: critical
+    Certificate Sign, CRL Sign
+    SCT extension present in this CA cert: 0
+
+##### 4f. any leaf certificate already issued by this Fulcio, publicly available? #####
+## Rekor (public transparency log) — read-only through the apiserver proxy:
+
+
+
+## certificates tracked in git (would be a sample leaf if any):
+
+##### 8b. Gateway security policy (who may reach the sigstore API) #####
+NAMESPACE   NAME                         AGE
+sigstore    sigstore-client-visibility   35h
+NAME     HOSTNAMES                  AGE
+fulcio   ["fulcio.demo-pak.test"]   35h
+rekor    ["rekor.demo-pak.test"]    35h
+trust    ["trust.demo-pak.test"]    35h
+NAMESPACE   NAME               CLASS   ADDRESS          PROGRAMMED   AGE
+sigstore    sigstore-gateway   eg      172.30.140.110   True         35h
+
+# end of snapshot part 2 — 2026-12-01T09:48:55Z

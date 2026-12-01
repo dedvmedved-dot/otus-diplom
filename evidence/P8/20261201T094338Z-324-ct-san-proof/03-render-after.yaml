@@ -1,0 +1,1438 @@
+# RENDER — Secret payloads redacted (chart generates random values); structure untouched.
+# raw render sha256 = aa82cadf9c08e1584e1a398d1ef2a1f97a93a406914c05728b1c50ad03c81375
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: sigstore-ctlog-createctconfig
+  namespace: sigstore
+  labels:
+    helm.sh/chart: ctlog-0.2.71
+    app.kubernetes.io/name: ctlog
+    app.kubernetes.io/instance: sigstore
+    app.kubernetes.io/version: 0.7.40
+    app.kubernetes.io/managed-by: Helm
+  annotations: {}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ctlog-createtree
+  namespace: sigstore
+  labels:
+    helm.sh/chart: ctlog-0.2.71
+    app.kubernetes.io/name: ctlog
+    app.kubernetes.io/instance: sigstore
+    app.kubernetes.io/version: 0.7.40
+    app.kubernetes.io/managed-by: Helm
+  annotations: {}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ctlog
+  namespace: sigstore
+  labels:
+    helm.sh/chart: ctlog-0.2.71
+    app.kubernetes.io/name: ctlog
+    app.kubernetes.io/instance: sigstore
+    app.kubernetes.io/version: 0.7.40
+    app.kubernetes.io/managed-by: Helm
+  annotations: {}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: fulcio
+  namespace: sigstore
+  labels:
+    helm.sh/chart: fulcio-2.11.7
+    app.kubernetes.io/name: fulcio
+    app.kubernetes.io/instance: sigstore
+    app.kubernetes.io/version: 1.10.2
+    app.kubernetes.io/managed-by: Helm
+  annotations: {}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  labels:
+    app.kubernetes.io/component: redis
+    app.kubernetes.io/name: rekor
+    app.kubernetes.io/instance: sigstore
+    helm.sh/chart: rekor-1.8.15
+    app.kubernetes.io/managed-by: Helm
+  name: rekor-redis
+  namespace: sigstore
+  annotations: {}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: sigstore-rekor-createtree
+  namespace: sigstore
+  labels:
+    app.kubernetes.io/component: server
+    app.kubernetes.io/name: rekor
+    app.kubernetes.io/instance: sigstore
+    helm.sh/chart: rekor-1.8.15
+    app.kubernetes.io/managed-by: Helm
+  annotations: {}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  labels:
+    app.kubernetes.io/component: server
+    app.kubernetes.io/name: rekor
+    app.kubernetes.io/instance: sigstore
+    helm.sh/chart: rekor-1.8.15
+    app.kubernetes.io/managed-by: Helm
+  name: rekor
+  namespace: sigstore
+  annotations: {}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  labels:
+    app.kubernetes.io/component: mysql
+    app.kubernetes.io/name: trillian
+    app.kubernetes.io/instance: sigstore
+    helm.sh/chart: trillian-0.5.0
+    app.kubernetes.io/managed-by: Helm
+  name: trillian-mysql
+  namespace: sigstore
+  annotations: {}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  labels:
+    app.kubernetes.io/component: mysql
+    app.kubernetes.io/name: trillian
+    app.kubernetes.io/instance: sigstore
+    helm.sh/chart: trillian-0.5.0
+    app.kubernetes.io/managed-by: Helm
+  name: trillian-logserver
+  namespace: sigstore
+  annotations: {}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  labels:
+    app.kubernetes.io/component: trillian-logsigner
+    app.kubernetes.io/name: trillian
+    app.kubernetes.io/instance: sigstore
+    helm.sh/chart: trillian-0.5.0
+    app.kubernetes.io/managed-by: Helm
+  name: trillian-logsigner
+  namespace: sigstore
+  annotations: {}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  labels:
+    app.kubernetes.io/component: mysql
+    app.kubernetes.io/name: trillian
+    app.kubernetes.io/instance: sigstore
+    helm.sh/chart: trillian-0.5.0
+    app.kubernetes.io/managed-by: Helm
+  name: trillian-mysql
+  namespace: sigstore
+type: Opaque
+data:
+  mysql-root-password: <redacted>
+  mysql-password: <redacted>
+  mysql-user: <redacted>
+  mysql-database: <redacted>
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ctlog-config
+  namespace: sigstore
+  labels:
+    helm.sh/chart: ctlog-0.2.71
+    app.kubernetes.io/name: ctlog
+    app.kubernetes.io/instance: sigstore
+    app.kubernetes.io/version: 0.7.40
+    app.kubernetes.io/managed-by: Helm
+data:
+  __placeholder: '###################################################################
+
+    # Just a placeholder so that reapplying this won''t overwrite treeID
+
+    # if it already exists. This caused grief, do not remove.
+
+    ###################################################################
+
+    '
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fulcio-config
+  namespace: sigstore
+  labels:
+    helm.sh/chart: fulcio-2.11.7
+    app.kubernetes.io/name: fulcio
+    app.kubernetes.io/instance: sigstore
+    app.kubernetes.io/version: 1.10.2
+    app.kubernetes.io/managed-by: Helm
+data:
+  config.json: "{\n  \"OIDCIssuers\": {\n    \"https://git.aiopslab.online/api/actions\": {\n      \"ClientID\": \"sigstore\",\n      \"IssuerURL\": \"https://git.aiopslab.online/api/actions\",\n      \"\
+    Subject\": \"repo:aiopslab/otus-diplom:ref:refs/heads/main\",\n      \"Type\": \"forgejo-subject\",\n      \"Workflow\": \"p8c-portal-forgejo-release.yml\",\n      \"WorkflowRef\": \"aiopslab/otus-diplom/.forgejo/workflows/p8c-portal-forgejo-release.yml@refs/heads/main\"\
+    \n    }\n  }\n}"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: rekor-sharding-config
+  namespace: sigstore
+  labels:
+    app.kubernetes.io/component: server
+    app.kubernetes.io/name: rekor
+    app.kubernetes.io/instance: sigstore
+    helm.sh/chart: rekor-1.8.15
+    app.kubernetes.io/managed-by: Helm
+data:
+  sharding-config.yaml: ''
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: rekor-config
+  namespace: sigstore
+  labels:
+    app.kubernetes.io/component: server
+    app.kubernetes.io/name: rekor
+    app.kubernetes.io/instance: sigstore
+    helm.sh/chart: rekor-1.8.15
+    app.kubernetes.io/managed-by: Helm
+data:
+  __placeholder: '###################################################################
+
+    # Just a placeholder so that reapplying this won''t overwrite treeID
+
+    # if it already exists. This caused grief, do not remove.
+
+    ###################################################################
+
+    '
+---
+kind: PersistentVolumeClaim
+apiVersion: v1
+metadata:
+  labels:
+    app.kubernetes.io/component: server
+    app.kubernetes.io/name: rekor
+    app.kubernetes.io/instance: sigstore
+    helm.sh/chart: rekor-1.8.15
+    app.kubernetes.io/managed-by: Helm
+  name: rekor
+  namespace: sigstore
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+---
+kind: PersistentVolumeClaim
+apiVersion: v1
+metadata:
+  labels:
+    app.kubernetes.io/component: mysql
+    app.kubernetes.io/name: trillian
+    app.kubernetes.io/instance: sigstore
+    helm.sh/chart: trillian-0.5.0
+    app.kubernetes.io/managed-by: Helm
+  name: trillian-mysql
+  namespace: sigstore
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: ctlog-cm-operator
+  namespace: sigstore
+  labels:
+    helm.sh/chart: ctlog-0.2.71
+    app.kubernetes.io/name: ctlog
+    app.kubernetes.io/instance: sigstore
+    app.kubernetes.io/version: 0.7.40
+    app.kubernetes.io/managed-by: Helm
+rules:
+- apiGroups:
+  - ''
+  resources:
+  - configmaps
+  resourceNames:
+  - ctlog-config
+  verbs:
+  - get
+  - update
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: ctlog-secret-operator
+  namespace: sigstore
+  labels:
+    helm.sh/chart: ctlog-0.2.71
+    app.kubernetes.io/name: ctlog
+    app.kubernetes.io/instance: sigstore
+    app.kubernetes.io/version: 0.7.40
+    app.kubernetes.io/managed-by: Helm
+rules:
+- apiGroups:
+  - ''
+  resources:
+  - configmaps
+  resourceNames:
+  - ctlog-config
+  verbs:
+  - get
+  - update
+- apiGroups:
+  - ''
+  resources:
+  - secrets
+  verbs:
+  - create
+  - get
+  - update
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: rekor-cm-operator
+  namespace: sigstore
+  labels:
+    helm.sh/chart: rekor-1.8.15
+    app.kubernetes.io/name: rekor
+    app.kubernetes.io/instance: sigstore
+    app.kubernetes.io/version: 1.6.5
+    app.kubernetes.io/managed-by: Helm
+rules:
+- apiGroups:
+  - ''
+  resources:
+  - configmaps
+  resourceNames:
+  - rekor-config
+  verbs:
+  - get
+  - update
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ctlog-cm-operator
+  namespace: sigstore
+  labels:
+    helm.sh/chart: ctlog-0.2.71
+    app.kubernetes.io/name: ctlog
+    app.kubernetes.io/instance: sigstore
+    app.kubernetes.io/version: 0.7.40
+    app.kubernetes.io/managed-by: Helm
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: ctlog-cm-operator
+subjects:
+- kind: ServiceAccount
+  name: ctlog-createtree
+  namespace: sigstore
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ctlog-secret-operator
+  namespace: sigstore
+  labels:
+    helm.sh/chart: ctlog-0.2.71
+    app.kubernetes.io/name: ctlog
+    app.kubernetes.io/instance: sigstore
+    app.kubernetes.io/version: 0.7.40
+    app.kubernetes.io/managed-by: Helm
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: ctlog-secret-operator
+subjects:
+- kind: ServiceAccount
+  name: sigstore-ctlog-createctconfig
+  namespace: sigstore
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: rekor-cm-operator
+  namespace: sigstore
+  labels:
+    helm.sh/chart: rekor-1.8.15
+    app.kubernetes.io/name: rekor
+    app.kubernetes.io/instance: sigstore
+    app.kubernetes.io/version: 1.6.5
+    app.kubernetes.io/managed-by: Helm
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: rekor-cm-operator
+subjects:
+- kind: ServiceAccount
+  name: sigstore-rekor-createtree
+  namespace: sigstore
+---
+apiVersion: v1
+kind: Service
+metadata:
+  annotations: null
+  labels:
+    helm.sh/chart: ctlog-0.2.71
+    app.kubernetes.io/name: ctlog
+    app.kubernetes.io/instance: sigstore
+    app.kubernetes.io/version: 0.7.40
+    app.kubernetes.io/managed-by: Helm
+  name: ctlog
+  namespace: sigstore
+spec:
+  ports:
+  - name: 6962-tcp
+    port: 80
+    protocol: TCP
+    targetPort: 6962
+  - name: 6963-tcp
+    port: 6963
+    protocol: TCP
+    targetPort: 6963
+  selector:
+    app.kubernetes.io/name: ctlog
+    app.kubernetes.io/instance: sigstore
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  annotations: null
+  labels:
+    helm.sh/chart: fulcio-2.11.7
+    app.kubernetes.io/name: fulcio
+    app.kubernetes.io/instance: sigstore
+    app.kubernetes.io/version: 1.10.2
+    app.kubernetes.io/managed-by: Helm
+  name: fulcio
+  namespace: sigstore
+spec:
+  ports:
+  - name: http
+    port: 80
+    protocol: TCP
+    targetPort: 5555
+  - name: grpc
+    port: 5554
+    protocol: TCP
+    targetPort: 5554
+  - name: 2112-tcp
+    port: 2112
+    protocol: TCP
+    targetPort: 2112
+  selector:
+    app.kubernetes.io/name: fulcio
+    app.kubernetes.io/instance: sigstore
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/component: redis
+    app.kubernetes.io/name: rekor
+    app.kubernetes.io/instance: sigstore
+    helm.sh/chart: rekor-1.8.15
+    app.kubernetes.io/managed-by: Helm
+  name: rekor-redis
+  namespace: sigstore
+spec:
+  ports:
+  - name: 6379-tcp
+    port: 6379
+    protocol: TCP
+    targetPort: 6379
+  selector:
+    app.kubernetes.io/component: redis
+    app.kubernetes.io/name: rekor
+    app.kubernetes.io/instance: sigstore
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  annotations: null
+  labels:
+    app.kubernetes.io/component: server
+    app.kubernetes.io/name: rekor
+    app.kubernetes.io/instance: sigstore
+    helm.sh/chart: rekor-1.8.15
+    app.kubernetes.io/managed-by: Helm
+  name: rekor
+  namespace: sigstore
+spec:
+  ports:
+  - name: 3000-tcp
+    port: 80
+    protocol: TCP
+    targetPort: 3000
+  - name: 2112-tcp
+    port: 2112
+    protocol: TCP
+    targetPort: 2112
+  selector:
+    app.kubernetes.io/component: server
+    app.kubernetes.io/name: rekor
+    app.kubernetes.io/instance: sigstore
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/component: mysql
+    app.kubernetes.io/name: trillian
+    app.kubernetes.io/instance: sigstore
+    helm.sh/chart: trillian-0.5.0
+    app.kubernetes.io/managed-by: Helm
+  name: trillian-mysql
+  namespace: sigstore
+spec:
+  ports:
+  - name: 3306-tcp
+    port: 3306
+    protocol: TCP
+    targetPort: 3306
+  selector:
+    app.kubernetes.io/component: mysql
+    app.kubernetes.io/name: trillian
+    app.kubernetes.io/instance: sigstore
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/component: trillian-logserver
+    app.kubernetes.io/name: trillian
+    app.kubernetes.io/instance: sigstore
+    helm.sh/chart: trillian-0.5.0
+    app.kubernetes.io/managed-by: Helm
+  name: trillian-logserver
+  namespace: sigstore
+spec:
+  ports:
+  - name: 8091-tcp
+    port: 8091
+    protocol: TCP
+    targetPort: 8091
+  - name: 8090-tcp
+    port: 8090
+    protocol: TCP
+    targetPort: 8090
+  selector:
+    app.kubernetes.io/component: trillian-logserver
+    app.kubernetes.io/name: trillian
+    app.kubernetes.io/instance: sigstore
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/component: trillian-logsigner
+    app.kubernetes.io/name: trillian
+    app.kubernetes.io/instance: sigstore
+    helm.sh/chart: trillian-0.5.0
+    app.kubernetes.io/managed-by: Helm
+  name: trillian-logsigner
+  namespace: sigstore
+spec:
+  ports:
+  - name: 8091-tcp
+    port: 8091
+    protocol: TCP
+    targetPort: 8091
+  selector:
+    app.kubernetes.io/component: trillian-logsigner
+    app.kubernetes.io/name: trillian
+    app.kubernetes.io/instance: sigstore
+  type: ClusterIP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ctlog
+  namespace: sigstore
+  labels:
+    helm.sh/chart: ctlog-0.2.71
+    app.kubernetes.io/name: ctlog
+    app.kubernetes.io/instance: sigstore
+    app.kubernetes.io/version: 0.7.40
+    app.kubernetes.io/managed-by: Helm
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ctlog
+      app.kubernetes.io/instance: sigstore
+  template:
+    metadata:
+      annotations:
+        checksum/config: 202f942e223a4b834c8bdfb78ae369ec972f5d6c1e7404ca8358204f97ce05fd
+        prometheus.io/path: /metrics
+        prometheus.io/port: '6963'
+        prometheus.io/scrape: 'true'
+      labels:
+        helm.sh/chart: ctlog-0.2.71
+        app.kubernetes.io/name: ctlog
+        app.kubernetes.io/instance: sigstore
+        app.kubernetes.io/version: 0.7.40
+        app.kubernetes.io/managed-by: Helm
+    spec:
+      serviceAccountName: ctlog
+      containers:
+      - name: ctlog
+        image: ghcr.io/sigstore/scaffolding/ct_server:v0.7.40@sha256:b3f5962d293621c9026b9e81e09a4e32c08cfb79ccce4e933c6d3cc11b415d1d
+        imagePullPolicy: IfNotPresent
+        args:
+        - --http_endpoint=0.0.0.0:6962
+        - --metrics_endpoint=0.0.0.0:6963
+        - --log_config=/ctfe-keys/config
+        - --alsologtostderr
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: 6962
+          initialDelaySeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /healthz
+            port: 6962
+          initialDelaySeconds: 10
+        volumeMounts:
+        - name: keys
+          mountPath: /ctfe-keys
+          readOnly: true
+        ports:
+        - containerPort: 6962
+          protocol: TCP
+        - containerPort: 6963
+          protocol: TCP
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65533
+      volumes:
+      - name: keys
+        secret:
+          secretName: ctlog-secret
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fulcio
+  namespace: sigstore
+  labels:
+    helm.sh/chart: fulcio-2.11.7
+    app.kubernetes.io/name: fulcio
+    app.kubernetes.io/instance: sigstore
+    app.kubernetes.io/version: 1.10.2
+    app.kubernetes.io/managed-by: Helm
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: fulcio
+      app.kubernetes.io/instance: sigstore
+  template:
+    metadata:
+      annotations:
+        checksum/config: ad40296e97bbd6624c6bfcc4757f79a9ae1f88cd9f714cf57ca61430f558a7e7
+      labels:
+        helm.sh/chart: fulcio-2.11.7
+        app.kubernetes.io/name: fulcio
+        app.kubernetes.io/instance: sigstore
+        app.kubernetes.io/version: 1.10.2
+        app.kubernetes.io/managed-by: Helm
+    spec:
+      serviceAccountName: fulcio
+      automountServiceAccountToken: true
+      initContainers:
+      - name: check-ctlog-health
+        image: docker.io/curlimages/curl@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40
+        imagePullPolicy: IfNotPresent
+        command:
+        - sh
+        - -c
+        - until curl --max-time 10 http://ctlog.sigstore.svc/sigstorescaffolding/ct/v1/get-roots ; do echo waiting for ctlog; sleep 5; done;
+        resources: {}
+      containers:
+      - name: fulcio
+        image: ghcr.io/sigstore/fulcio:v1.10.2@sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 5555
+          protocol: TCP
+        - containerPort: 5554
+          protocol: TCP
+        - containerPort: 2112
+          protocol: TCP
+        args:
+        - serve
+        - --port=5555
+        - --grpc-port=5554
+        - --ca=fileca
+        - --fileca-key
+        - /var/run/fulcio-secrets/key.pem
+        - --fileca-cert
+        - /var/run/fulcio-secrets/cert.pem
+        - --fileca-key-passwd
+        - $(PASSWORD)
+        - --ct-log-url=http://ctlog.sigstore.svc/sigstorescaffolding
+        - --config-path=/etc/fulcio-config/config.json
+        env:
+        - name: PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: fulcio-server-secret
+              key: password
+        livenessProbe:
+          failureThreshold: 3
+          httpGet:
+            path: /healthz
+            port: 5555
+            scheme: HTTP
+          periodSeconds: 10
+          successThreshold: 1
+          timeoutSeconds: 1
+        readinessProbe:
+          failureThreshold: 3
+          httpGet:
+            path: /healthz
+            port: 5555
+            scheme: HTTP
+          periodSeconds: 10
+          successThreshold: 1
+          timeoutSeconds: 1
+        volumeMounts:
+        - name: fulcio-config
+          mountPath: /etc/fulcio-config
+        - name: oidc-info
+          mountPath: /var/run/fulcio
+        - name: fulcio-cert
+          mountPath: /var/run/fulcio-secrets
+          readOnly: true
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65533
+      volumes:
+      - name: fulcio-config
+        configMap:
+          name: fulcio-config
+      - name: oidc-info
+        projected:
+          sources:
+          - configMap:
+              name: kube-root-ca.crt
+              items:
+              - key: ca.crt
+                path: ca.crt
+                mode: 438
+      - name: fulcio-cert
+        secret:
+          secretName: fulcio-server-secret
+          items:
+          - key: private
+            path: key.pem
+          - key: cert
+            path: cert.pem
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app.kubernetes.io/component: redis
+    app.kubernetes.io/name: rekor
+    app.kubernetes.io/instance: sigstore
+    helm.sh/chart: rekor-1.8.15
+    app.kubernetes.io/managed-by: Helm
+  name: rekor-redis
+  namespace: sigstore
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: redis
+      app.kubernetes.io/name: rekor
+      app.kubernetes.io/instance: sigstore
+  replicas: 1
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: redis
+        app.kubernetes.io/name: rekor
+        app.kubernetes.io/instance: sigstore
+        helm.sh/chart: rekor-1.8.15
+        app.kubernetes.io/managed-by: Helm
+    spec:
+      serviceAccountName: rekor-redis
+      containers:
+      - name: rekor-redis
+        image: docker.io/redis@sha256:148bb5411c184abd288d9aaed139c98123eeb8824c5d3fce03cf721db58066d8
+        imagePullPolicy: IfNotPresent
+        args:
+        - --bind
+        - 0.0.0.0
+        - --appendonly
+        - 'yes'
+        ports:
+        - containerPort: 6379
+          protocol: TCP
+        readinessProbe:
+          exec:
+            command:
+            - /bin/sh
+            - -i
+            - -c
+            - test "$(redis-cli -h 127.0.0.1 ping)" = "PONG"
+          failureThreshold: 3
+          initialDelaySeconds: 5
+          periodSeconds: 10
+          successThreshold: 1
+          timeoutSeconds: 1
+        livenessProbe:
+          exec:
+            command:
+            - /bin/sh
+            - -i
+            - -c
+            - test "$(redis-cli -h 127.0.0.1 ping)" = "PONG"
+          failureThreshold: 3
+          initialDelaySeconds: 5
+          periodSeconds: 10
+          successThreshold: 1
+          timeoutSeconds: 1
+        resources: {}
+        volumeMounts:
+        - name: storage
+          mountPath: /data
+      volumes:
+      - name: storage
+        emptyDir: {}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app.kubernetes.io/component: server
+    app.kubernetes.io/name: rekor
+    app.kubernetes.io/instance: sigstore
+    helm.sh/chart: rekor-1.8.15
+    app.kubernetes.io/managed-by: Helm
+  name: rekor
+  namespace: sigstore
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: server
+      app.kubernetes.io/name: rekor
+      app.kubernetes.io/instance: sigstore
+  replicas: 1
+  template:
+    metadata:
+      annotations:
+        checksum/config: e7b2a471fa6d392f0ec10026c1ed8d80f9449e82a4882073056e452c30829a9f
+        checksum/sharding_config: 56ef531143597724fabd8b58e69ecf7922bdfa104b1f091ea7d2506bc19f35b1
+        prometheus.io/path: /metrics
+        prometheus.io/port: '2112'
+        prometheus.io/scrape: 'true'
+      labels:
+        app.kubernetes.io/component: server
+        app.kubernetes.io/name: rekor
+        app.kubernetes.io/instance: sigstore
+        helm.sh/chart: rekor-1.8.15
+        app.kubernetes.io/managed-by: Helm
+    spec:
+      serviceAccountName: rekor
+      initContainers:
+      - name: wait-for-trillian-log-server
+        image: docker.io/curlimages/curl@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40
+        imagePullPolicy: IfNotPresent
+        command:
+        - sh
+        - -c
+        - until curl --max-time 10 http://trillian-logserver.sigstore:8090; do echo waiting for trillian-logserver; sleep 5; done;
+        resources: {}
+      containers:
+      - name: rekor-server
+        image: ghcr.io/sigstore/rekor/rekor-server:v1.6.5@sha256:29ee6c1e9393760a685c84edd8d931afd35ebfe0b99367ff5447ef3d4d335090
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: TREE_ID
+          valueFrom:
+            configMapKeyRef:
+              name: rekor-config
+              key: treeID
+        args:
+        - serve
+        - --trillian_log_server.address=trillian-logserver.sigstore
+        - --trillian_log_server.port=8091
+        - --trillian_log_server.sharding_config=/sharding/sharding-config.yaml
+        - --redis_server.address=rekor-redis
+        - --redis_server.port=6379
+        - --rekor_server.address=0.0.0.0
+        - --rekor_server.signer=/var/run/rekor-signer/rekor.key
+        - --enable_retrieve_api=true
+        - --trillian_log_server.tlog_id=$(TREE_ID)
+        - --enable_attestation_storage
+        - --attestation_storage_bucket=file:///var/run/attestations
+        ports:
+        - containerPort: 3000
+          protocol: TCP
+        - containerPort: 2112
+          protocol: TCP
+        volumeMounts:
+        - name: rekor-sharding-config
+          mountPath: /sharding
+        - name: storage
+          mountPath: /var/run/attestations
+        - name: rekor-signer-volume
+          mountPath: /var/run/rekor-signer
+          readOnly: true
+        livenessProbe:
+          failureThreshold: 3
+          httpGet:
+            path: /ping
+            port: 3000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          successThreshold: 1
+          timeoutSeconds: 1
+        readinessProbe:
+          failureThreshold: 3
+          httpGet:
+            path: /ping
+            port: 3000
+          initialDelaySeconds: 10
+          periodSeconds: 10
+          successThreshold: 1
+          timeoutSeconds: 1
+        resources: {}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65533
+      volumes:
+      - name: rekor-sharding-config
+        configMap:
+          name: rekor-sharding-config
+      - name: storage
+        persistentVolumeClaim:
+          claimName: rekor
+      - name: rekor-signer-volume
+        secret:
+          secretName: rekor-signer
+          items:
+          - key: rekor.key
+            path: rekor.key
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app.kubernetes.io/component: mysql
+    app.kubernetes.io/name: trillian
+    app.kubernetes.io/instance: sigstore
+    helm.sh/chart: trillian-0.5.0
+    app.kubernetes.io/managed-by: Helm
+  name: trillian-mysql
+  namespace: sigstore
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: mysql
+      app.kubernetes.io/name: trillian
+      app.kubernetes.io/instance: sigstore
+  replicas: 1
+  strategy:
+    type: Recreate
+    rollingUpdate: null
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: mysql
+        app.kubernetes.io/name: trillian
+        app.kubernetes.io/instance: sigstore
+        helm.sh/chart: trillian-0.5.0
+        app.kubernetes.io/managed-by: Helm
+    spec:
+      serviceAccountName: trillian-mysql
+      containers:
+      - name: trillian-mysql
+        image: gcr.io/trillian-opensource-ci/db_server@sha256:2a685a38dd0129cceb646c232d285383f614c7e6fa51ff8f512aef78e4298461
+        imagePullPolicy: IfNotPresent
+        args:
+        - --ignore-db-dir=lost+found
+        env:
+        - name: MYSQL_ROOT_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: trillian-mysql
+              key: mysql-root-password
+        - name: MYSQL_USER
+          value: mysql
+        - name: MYSQL_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: trillian-mysql
+              key: mysql-password
+        - name: MYSQL_DATABASE
+          value: trillian
+        ports:
+        - containerPort: 3306
+          protocol: TCP
+        livenessProbe:
+          exec:
+            command:
+            - /etc/init.d/mysql
+            - status
+          failureThreshold: 3
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          successThreshold: 1
+          timeoutSeconds: 1
+        readinessProbe:
+          exec:
+            command:
+            - /etc/init.d/mysql
+            - status
+          failureThreshold: 3
+          initialDelaySeconds: 10
+          periodSeconds: 10
+          successThreshold: 1
+          timeoutSeconds: 1
+        resources: {}
+        volumeMounts:
+        - name: storage
+          mountPath: /var/lib/mysql
+          subPath: null
+      volumes:
+      - name: storage
+        persistentVolumeClaim:
+          claimName: trillian-mysql
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app.kubernetes.io/component: trillian-logserver
+    app.kubernetes.io/name: trillian
+    app.kubernetes.io/instance: sigstore
+    helm.sh/chart: trillian-0.5.0
+    app.kubernetes.io/managed-by: Helm
+  name: trillian-logserver
+  namespace: sigstore
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: trillian-logserver
+      app.kubernetes.io/name: trillian
+      app.kubernetes.io/instance: sigstore
+  replicas: 1
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: trillian-logserver
+        app.kubernetes.io/name: trillian
+        app.kubernetes.io/instance: sigstore
+        helm.sh/chart: trillian-0.5.0
+        app.kubernetes.io/managed-by: Helm
+    spec:
+      serviceAccountName: trillian-logserver
+      initContainers:
+      - name: wait-for-trillian-db
+        image: docker.io/busybox@sha256:fd7dc98638c8e305f4dc34e979f1c0fdfdcaeb0fbf8fcff77ae834b6da3d7e6e
+        imagePullPolicy: IfNotPresent
+        command:
+        - sh
+        - -c
+        - until nc -z -w 10 trillian-mysql 3306; do echo waiting for trillian-mysql; sleep 5; done;
+      containers:
+      - name: trillian-trillian-logserver
+        image: ghcr.io/sigstore/scaffolding/trillian_log_server:v1.8.0@sha256:ec7c9ee7a48ebdd4ca53ed68e493f1cb389fb7c899f60b9648ff72ab91504f1f
+        imagePullPolicy: IfNotPresent
+        args:
+        - --storage_system=mysql
+        - --quota_system=mysql
+        - --mysql_uri=$(MYSQL_USER):$(MYSQL_PASSWORD)@tcp($(MYSQL_HOSTNAME):$(MYSQL_PORT))/$(MYSQL_DATABASE)?parseTime=true&interpolateParams=true
+        - --rpc_endpoint=0.0.0.0:8091
+        - --http_endpoint=0.0.0.0:8090
+        - --alsologtostderr
+        env:
+        - name: MYSQL_USER
+          valueFrom:
+            secretKeyRef:
+              name: trillian-mysql
+              key: mysql-user
+        - name: MYSQL_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: trillian-mysql
+              key: mysql-password
+        - name: MYSQL_DATABASE
+          valueFrom:
+            secretKeyRef:
+              name: trillian-mysql
+              key: mysql-database
+        - name: MYSQL_HOSTNAME
+          value: trillian-mysql
+        - name: MYSQL_PORT
+          value: '3306'
+        ports:
+        - containerPort: 8091
+          protocol: TCP
+        - containerPort: 8090
+          protocol: TCP
+        resources: {}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app.kubernetes.io/component: trillian-logsigner
+    app.kubernetes.io/name: trillian
+    app.kubernetes.io/instance: sigstore
+    helm.sh/chart: trillian-0.5.0
+    app.kubernetes.io/managed-by: Helm
+  name: trillian-logsigner
+  namespace: sigstore
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: trillian-logsigner
+      app.kubernetes.io/name: trillian
+      app.kubernetes.io/instance: sigstore
+  replicas: 1
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: trillian-logsigner
+        app.kubernetes.io/name: trillian
+        app.kubernetes.io/instance: sigstore
+        helm.sh/chart: trillian-0.5.0
+        app.kubernetes.io/managed-by: Helm
+    spec:
+      serviceAccountName: trillian-logsigner
+      initContainers:
+      - name: wait-for-trillian-db
+        image: docker.io/busybox@sha256:fd7dc98638c8e305f4dc34e979f1c0fdfdcaeb0fbf8fcff77ae834b6da3d7e6e
+        imagePullPolicy: IfNotPresent
+        command:
+        - sh
+        - -c
+        - until nc -z -w 10 trillian-mysql 3306; do echo waiting for trillian-mysql; sleep 5; done;
+      containers:
+      - name: trillian-trillian-logsigner
+        image: ghcr.io/sigstore/scaffolding/trillian_log_signer:v1.8.0@sha256:fdb1df30f2adb33f4986d3fe6e298c0b68739b6774bff7c21490a279e2c595d5
+        imagePullPolicy: IfNotPresent
+        args:
+        - --storage_system=mysql
+        - --quota_system=mysql
+        - --mysql_uri=$(MYSQL_USER):$(MYSQL_PASSWORD)@tcp($(MYSQL_HOSTNAME):$(MYSQL_PORT))/$(MYSQL_DATABASE)?parseTime=true&interpolateParams=true
+        - --rpc_endpoint=0.0.0.0:8091
+        - --http_endpoint=0.0.0.0:8090
+        - --force_master=true
+        - --alsologtostderr
+        env:
+        - name: MYSQL_USER
+          valueFrom:
+            secretKeyRef:
+              name: trillian-mysql
+              key: mysql-user
+        - name: MYSQL_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: trillian-mysql
+              key: mysql-password
+        - name: MYSQL_DATABASE
+          valueFrom:
+            secretKeyRef:
+              name: trillian-mysql
+              key: mysql-database
+        - name: MYSQL_HOSTNAME
+          value: trillian-mysql
+        - name: MYSQL_PORT
+          value: '3306'
+        ports:
+        - containerPort: 8091
+          protocol: TCP
+        resources: {}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: sigstore-ctlog-createctconfig
+  namespace: sigstore
+  labels:
+    helm.sh/chart: ctlog-0.2.71
+    app.kubernetes.io/name: ctlog
+    app.kubernetes.io/instance: sigstore
+    app.kubernetes.io/version: 0.7.40
+    app.kubernetes.io/managed-by: Helm
+spec:
+  ttlSecondsAfterFinished: 3600
+  backoffLimit: 6
+  template:
+    metadata:
+      labels:
+        helm.sh/chart: ctlog-0.2.71
+        app.kubernetes.io/name: ctlog
+        app.kubernetes.io/instance: sigstore
+        app.kubernetes.io/version: 0.7.40
+        app.kubernetes.io/managed-by: Helm
+    spec:
+      serviceAccountName: sigstore-ctlog-createctconfig
+      restartPolicy: Never
+      automountServiceAccountToken: true
+      initContainers:
+      - name: wait-for-createtree-configmap
+        image: docker.io/curlimages/curl:8.17.0@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40
+        imagePullPolicy: IfNotPresent
+        command:
+        - sh
+        - -c
+        - 'until curl --fail --header "Authorization: Bearer $(cat /var/run/secrets/kubernetes.io/serviceaccount/token)" --cacert /var/run/secrets/kubernetes.io/serviceaccount/ca.crt --max-time 10 https://kubernetes.default.svc/api/v1/namespaces/$(NAMESPACE)/configmaps/ctlog-config
+          | grep ''"treeID":''; do echo waiting for Configmap ctlog-config; sleep 5; done;'
+        env:
+        - name: NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+      containers:
+      - name: sigstore-ctlog-createctconfig
+        image: ghcr.io/sigstore/scaffolding/createctconfig:v0.7.33@sha256:e591f98e3899aa86772a2b033d4a0353ba99db2d17d684970731fb6f829456b6
+        imagePullPolicy: IfNotPresent
+        args:
+        - --configmap=ctlog-config
+        - --secret=ctlog-secret
+        - --pubkeysecret=ctlog-public-key
+        - --fulcio-url=http://fulcio.sigstore.svc
+        - --trillian-server=trillian-logserver.sigstore:8091
+        - --log-prefix=sigstorescaffolding
+        env:
+        - name: NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65533
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ctlog-createtree
+  namespace: sigstore
+  labels:
+    helm.sh/chart: ctlog-0.2.71
+    app.kubernetes.io/name: ctlog
+    app.kubernetes.io/instance: sigstore
+    app.kubernetes.io/version: 0.7.40
+    app.kubernetes.io/managed-by: Helm
+spec:
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        helm.sh/chart: ctlog-0.2.71
+        app.kubernetes.io/name: ctlog
+        app.kubernetes.io/instance: sigstore
+        app.kubernetes.io/version: 0.7.40
+        app.kubernetes.io/managed-by: Helm
+    spec:
+      serviceAccountName: ctlog-createtree
+      restartPolicy: Never
+      automountServiceAccountToken: true
+      containers:
+      - name: ctlog-createtree
+        image: ghcr.io/sigstore/scaffolding/createtree:v0.7.33@sha256:4c845ced03d86217e61652659d0b9718771eb15265d8251173c94c388f0d0aad
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+        args:
+        - --namespace=$(NAMESPACE)
+        - --configmap=ctlog-config
+        - --display_name=ctlog-tree
+        - --admin_server=trillian-logserver.sigstore:8091
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65533
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  labels:
+    app.kubernetes.io/component: server
+    app.kubernetes.io/name: rekor
+    app.kubernetes.io/instance: sigstore
+    helm.sh/chart: rekor-1.8.15
+    app.kubernetes.io/managed-by: Helm
+  name: sigstore-rekor-createtree
+  namespace: sigstore
+spec:
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        helm.sh/chart: rekor-1.8.15
+        app.kubernetes.io/name: rekor
+        app.kubernetes.io/instance: sigstore
+        app.kubernetes.io/version: 1.6.5
+        app.kubernetes.io/managed-by: Helm
+    spec:
+      serviceAccountName: sigstore-rekor-createtree
+      restartPolicy: Never
+      automountServiceAccountToken: true
+      containers:
+      - name: sigstore-rekor-createtree
+        image: ghcr.io/sigstore/scaffolding/createtree@sha256:4c845ced03d86217e61652659d0b9718771eb15265d8251173c94c388f0d0aad
+        args:
+        - --namespace=$(NAMESPACE)
+        - --configmap=rekor-config
+        - --display_name=rekortree
+        - --admin_server=trillian-logserver.sigstore:8091
+        - --force=false
+        env:
+        - name: NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+        resources: {}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65533
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: sigstore-trillian-createdb
+  namespace: sigstore
+  labels:
+    app.kubernetes.io/component: mysql
+    app.kubernetes.io/name: trillian
+    app.kubernetes.io/instance: sigstore
+    helm.sh/chart: trillian-0.5.0
+    app.kubernetes.io/managed-by: Helm
+spec:
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: mysql
+        app.kubernetes.io/name: trillian
+        app.kubernetes.io/instance: sigstore
+        helm.sh/chart: trillian-0.5.0
+        app.kubernetes.io/managed-by: Helm
+    spec:
+      serviceAccountName: trillian-logserver
+      restartPolicy: Never
+      automountServiceAccountToken: null
+      containers:
+      - name: sigstore-trillian-createdb
+        image: ghcr.io/sigstore/scaffolding/createdb@sha256:16673c1099a5a0d3c2f2addc5cd57708681f03c650a39b08d62260655f304637
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+        - name: MYSQL_USER
+          valueFrom:
+            secretKeyRef:
+              name: trillian-mysql
+              key: mysql-user
+        - name: MYSQL_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: trillian-mysql
+              key: mysql-password
+        - name: MYSQL_DATABASE
+          valueFrom:
+            secretKeyRef:
+              name: trillian-mysql
+              key: mysql-database
+        - name: MYSQL_HOSTNAME
+          value: trillian-mysql
+        - name: MYSQL_PORT
+          value: '3306'
+        args:
+        - --db_name=$(MYSQL_DATABASE)
+        - --mysql_uri=$(MYSQL_USER):$(MYSQL_PASSWORD)@tcp($(MYSQL_HOSTNAME):$(MYSQL_PORT))/
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  labels:
+    helm.sh/chart: fulcio-2.11.7
+    app.kubernetes.io/name: fulcio
+    app.kubernetes.io/instance: sigstore
+    app.kubernetes.io/version: 1.10.2
+    app.kubernetes.io/managed-by: Helm
+  name: fulcio-http
+  namespace: sigstore
+  annotations: {}
+spec:
+  ingressClassName: envoy
+  rules:
+  - host: fulcio.<contour>
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: fulcio
+            port:
+              number: 80
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  labels:
+    app.kubernetes.io/component: server
+    app.kubernetes.io/name: rekor
+    app.kubernetes.io/instance: sigstore
+    helm.sh/chart: rekor-1.8.15
+    app.kubernetes.io/managed-by: Helm
+  name: rekor
+  namespace: sigstore
+  annotations: {}
+spec:
+  ingressClassName: envoy
+  rules:
+  - host: rekor.<contour>
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: rekor
+            port:
+              number: 80

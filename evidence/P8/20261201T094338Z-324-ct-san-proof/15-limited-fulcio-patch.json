@@ -1,0 +1,37 @@
+[
+  {
+    "op": "replace",
+    "path": "/spec/template/spec/containers/0/args",
+    "value": [
+      "serve",
+      "--port=5555",
+      "--grpc-port=5554",
+      "--ca=fileca",
+      "--fileca-key",
+      "/var/run/fulcio-secrets/key.pem",
+      "--fileca-cert",
+      "/var/run/fulcio-secrets/cert.pem",
+      "--fileca-key-passwd",
+      "$(PASSWORD)",
+      "--ct-log-url=http://ctlog.sigstore.svc/sigstorescaffolding",
+      "--config-path=/etc/fulcio-config/config.json"
+    ]
+  },
+  {
+    "op": "add",
+    "path": "/spec/template/spec/initContainers",
+    "value": [
+      {
+        "name": "check-ctlog-health",
+        "image": "docker.io/curlimages/curl@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40",
+        "imagePullPolicy": "IfNotPresent",
+        "command": [
+          "sh",
+          "-c",
+          "until curl --max-time 10 http://ctlog.sigstore.svc/sigstorescaffolding/ct/v1/get-roots ; do echo waiting for ctlog; sleep 5; done;"
+        ],
+        "resources": {}
+      }
+    ]
+  }
+]
