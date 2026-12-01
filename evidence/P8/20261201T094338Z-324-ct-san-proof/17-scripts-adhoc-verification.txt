@@ -1,8 +1,8 @@
 # 17 — ad-hoc verification of the committed #324 scripts (not a project test suite: the repo has none)
 # $ bash evidence/.../scripts/verify_scripts.sh engineer/324-ct-san-evidence
-# date: 2026-12-01T10:15:17Z
+# date: 2026-12-01T10:15:58Z
 
-# HEAD f519b7cf0a8c2e9e2b523ef38f79aa7acf6587ca
+# HEAD e88ab8f546313d0679563deb5dc0cd29b2ff0252
 
 == 1. syntax ==
 PASS  8 shell scripts parse
@@ -25,9 +25,8 @@ PASS  rehearsal rejects missing kit (exit 2)
 PASS  assert_render rejects the unpatched render (exit 1)
 
 == 4. evidence integrity: every INDEX.md artifact exists AND is tracked by git ==
-   checked 37 artifacts, 2 problems
-   [('17-scripts-adhoc-verification.txt', 'sha/size mismatch'), ('scripts/verify_scripts.sh', 'sha/size mismatch')]
-FAIL  INDEX.md lists untracked/missing artifacts
+   checked 35 artifacts, 0 problems
+PASS  all INDEX.md artifacts present and tracked
 
-AD-HOC VERIFY RESULT=FAIL
-exit=1
+AD-HOC VERIFY RESULT=PASS
+exit=0
