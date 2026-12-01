@@ -1,0 +1,3 @@
+За владельца: принять публикацию git.aiopslab.online/aiopslab/fulcio:v1.10.2 по [допуску #288](https://git.aiopslab.online/aiopslab/otus-diplom/issues/288#issuecomment-15559). Прод не менять.
+
+Manifest `sha256:f268bfac475259d2fcfc120eca9b0c775522c139e39a623ba8eda1856bd45168`. SHA-256 исходного OCI tar `c43b543d7a7eb26ee02a60fda214f1c88a255f4a94c0bec7877dc3933da722c6`. До записи GET тега под издателем: 404 MANIFEST_UNKNOWN. После записи отдельным pull-токеном с хоста архитектора: GET по тегу и digest — 200, Docker-Content-Digest и SHA-256 тела совпали; config и все 14 слоёв скачаны, digest и размер каждого совпали. Это не pull из кластера. Workload, CT, Portal и lock не менялись; dispatch и выдачи не было.
