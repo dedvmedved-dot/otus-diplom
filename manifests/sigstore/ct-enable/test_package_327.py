@@ -319,6 +319,16 @@ def scan_fault_tests(routes, work, shells, pinned_rootfs, port):
     it fails, fetches /ok, and requires the gate's own refusal with its own
     diagnostic. The passthrough twin of the same wrapper must still ACCEPT: that is
     what proves the refusal above is the fault and not the wrapper's presence.
+
+    Two shapes of failure are used on purpose. "Always fails" is the crude case: it
+    also breaks the later uses of the tool inside the gate, so even a fail-open gate
+    may end up refusing downstream for an unrelated reason - the control then shows
+    that the refusal is scoped to the scan diagnostic, not that the body was read.
+    "One-shot" is the sharp case: the tool fails on its FIRST call (the scan) and
+    works afterwards, i.e. exactly the incident the #332 remark describes. A gate
+    that keeps the scan's status in the last command of a pipeline accepts there
+    with rc=0 and a full ACCEPT line; the transcript 06 shows that on the pre-fix
+    gate, and this round's gate refuses.
     """
     print("\n== A4. the control-byte scan cannot fail open: a broken tr/wc must REFUSE (#332 review)")
     base_path = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
@@ -351,18 +361,42 @@ def scan_fault_tests(routes, work, shells, pinned_rootfs, port):
             check(f"[{label}] the real {tool} the passthrough twin will wrap is resolvable",
                   bool(real[tool]), real[tool] or "command -v said nothing")
         cases = [
-            ("tr-exit-1", "tr", "#!/bin/sh\nexit 1\n",
+            ("tr-exit-1", "tr", "always",
              "control-byte scan failed: tr exited 1",
              "tr exits 1 and writes nothing (read/filter error)"),
-            ("wc-exit-1", "wc", "#!/bin/sh\nexit 1\n",
+            ("wc-exit-1", "wc", "always",
              "control-byte scan failed: wc exited 1",
              "wc exits 1 and writes nothing (count error)"),
-            ("wc-garbage", "wc", "#!/bin/sh\nprintf 'not-a-count\\n'\nexit 0\n",
+            ("wc-garbage", "wc", "garbage",
              "instead of a byte count",
              "wc exits 0 but reports a non-number"),
+            # The sharp case: the tool fails ONLY on its first call, i.e. on the scan
+            # itself, and works for every later use inside the gate. A gate whose scan
+            # keeps its status in the last command of a pipeline then accepts a body
+            # it never examined, with no other step noticing - the #332 remark.
+            ("tr-oneshot", "tr", "oneshot",
+             "control-byte scan failed: tr exited 1",
+             "tr fails on the scan call only, later calls succeed"),
+            ("wc-oneshot", "wc", "oneshot",
+             "control-byte scan failed: wc exited 1",
+             "wc fails on the scan call only, later calls succeed"),
         ]
-        for tag, tool, body, needle, why in cases:
+        for tag, tool, kind, needle, why in cases:
             d, pathd = _shim_dir(label, pinned_rootfs, work, tag)
+            mark = os.path.join(d, ".fired")
+            if os.path.exists(mark):
+                os.unlink(mark)
+            if kind == "always":
+                body = "#!/bin/sh\nexit 1\n"
+            elif kind == "garbage":
+                body = "#!/bin/sh\nprintf 'not-a-count\\n'\nexit 0\n"
+            else:
+                # pathd is the directory as the gate's userspace sees it: the host
+                # path for a host shell, /tmp/... inside the chroot.
+                body = ("#!/bin/sh\n"
+                        f"f='{pathd}/.fired'\n"
+                        "if [ ! -e \"$f\" ]; then : > \"$f\"; exit 1; fi\n"
+                        f"exec {real[tool]} \"$@\"\n")
             _write_shim(d, tool, body)
             env = dict(os.environ, CT_ROOTS_URL=url, CT_GATE_TIMEOUT="5",
                        PATH=pathd + ":" + base_path)
@@ -373,6 +407,12 @@ def scan_fault_tests(routes, work, shells, pinned_rootfs, port):
             first = (out.strip().splitlines() or [""])[0][:90]
             check(f"[{label}] valid body + {why} -> REFUSE, never ACCEPT", ok,
                   f"rc={r.returncode} {first}")
+            if kind == "oneshot":
+                # the wrapper must really have fired once and then behaved: otherwise
+                # the control would be the "always fails" case in disguise
+                check(f"[{label}] the one-shot {tool} wrapper fired exactly once and "
+                      f"served the later calls", os.path.exists(mark),
+                      "marker present")
         for tag, tool in (("tr-pass", "tr"), ("wc-pass", "wc")):
             d, pathd = _shim_dir(label, pinned_rootfs, work, tag)
             _write_shim(d, tool, f'#!/bin/sh\nexec {real[tool]} "$@"\n')
