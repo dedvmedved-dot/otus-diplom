@@ -1,0 +1,31 @@
+P8C #355 — ревизия, на которой получены транскрипты 01 и 02
+===========================================================
+UTC=2026-12-02T10:21:41Z
+
+Прогоны выполнены НЕ в рабочем дереве, а в отдельном чистом клоне:
+
+  $ git clone /root/otus-352 /tmp/p355-clean
+  $ cd /tmp/p355-clean && git checkout engineer/352-forward-ttl-lock
+  $ git rev-parse HEAD
+  52bc725eb4737d09a491ceb0fc846f8b3447919c
+  $ git log --oneline -2
+  52bc725 fix(P8 #355): владение замком по capability, тестовые часы удалены с боевого пути
+  b86f3e4 evidence(P8 #352): офлайн-прогон в чистом клоне 6af735c — 405/405 и 505/505, r2 не тронут
+
+Рабочее дерево клона чистое (кроме этого evidence-каталога, добавленного после прогонов):
+  $ git status --porcelain | grep -v '^?? evidence/P8/20261202T102021Z-355-lock-ownership'
+(пусто)
+
+sha256 проверенных файлов пакета (== scripts/ копии ниже):
+  61698fc153a9a3b3648301e1a5d07d2508643ade4e4f7f498ec4acd39b31fff3  window_lock.py
+  a0537c9575036be2a8e4d34c51a7e51fc367eed72944bd6262479defb91efd91  rollback_fulcio_ct.py
+  327c398afca65d7fa2a737d0dce07dcb50d1adde31488405ca9fe29750337e2e  preflight_prestate.py
+  98c9bcc3507cbbb89ae8f7671de3381b354c2f75dfbaa8b2aa0c4236e1b369d0  test_package_327.py
+  0ee62ac8343317b91b8a8480dee17388bd49d53d736c3915431be7065b3f2460  verify_327_package.py
+
+PREFIX kit для контроля непустоты (03) собран из ревизии b86f3e4 (до правки #355):
+  git show b86f3e4:manifests/sigstore/ct-enable/<file> для window_lock.py,
+  rollback_fulcio_ct.py, preflight_prestate.py, ctlog-get-roots-gate.sh, fake_kubectl.py,
+  pinned-image-applets.txt, values-baseline.*, fulcio-config.forgejo-subject.json,
+  verify_ct_enable.py/.sh; плюс fixtures/; test_package_327.py — новая версия матрицы,
+  чтобы прогнать НОВЫЕ проверки против СТАРОГО кода.

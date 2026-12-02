@@ -1,0 +1,39 @@
+P8C #355 — доводка #353 по решению #354: scope, inputs and commands
+====================================================================
+UTC=2026-12-02T10:20:44Z
+ISSUE=https://git.aiopslab.online/aiopslab/otus-diplom/issues/355
+REVIEW=docs/p8/354-architect-review.md @ dd9e837b55ea4468a06326f532d867b0e393c377
+PR=https://git.aiopslab.online/aiopslab/otus-diplom/pulls/353
+BRANCH=engineer/352-forward-ttl-lock
+BASE=architect/338-window @ 7a7d768e3fdbdc5916ab8f7a00c2580403120dfc
+PREFIX_REVISION=b86f3e4064980e10d86650b9cd55f276fbc59b33 (до правки, только для контроля непустоты)
+CODE_REVISION=52bc725eb4737d09a491ceb0fc846f8b3447919c (правка #355; этот каталог добавлен следующим коммитом)
+
+INPUTS (read-only):
+  evidence/P8/20261201T203305Z-332-r2-ct-gate-scan-fault/  (пакет r2, не изменён)
+  manifests/sigstore/ct-enable/fixtures/fulcio-deployment.forward-window-339.json
+
+WHAT THIS EVIDENCE IS / IS NOT
+  IS: офлайн-проверки двух исправлений #355 — capability-владение замком и удаление
+      тестовых часов с боевого пути; плюс контроль непустоты на ревизии до правки.
+  IS NOT: окно, чтение кластера, мутация контура, выпуск сертификата, подпись,
+          повторный прогон r2 или ретроактивный PASS для DRIFT окна 02.12.2026.
+  Кластер не читался: kubectl в тестах — только fake_kubectl.py; Secret не читался;
+  допуска на окно нет; слияние PR не выполнялось.
+
+COMMANDS (в чистом клоне на CODE_REVISION, каталог /tmp/p355-clean):
+  1) test_package_327.py --kit manifests/sigstore/ct-enable \
+       --package-dir <r2> --pre-dir <r2> --pinned-rootfs <curl rootfs>
+     -> RESULT=PASS checks=434 failed=0                    (01-test-run.txt)
+  2) verify_327_package.py --evidence <r2> --chart <scaffold-0.6.125> \
+       --pinned-rootfs <curl rootfs>
+     -> PACKAGE=PASS checks=543 failed_steps=0             (02-package-verify.txt)
+  3) scripts/prefix-negative-control.py <b86f3e4-kit> manifests/sigstore/ct-enable <r2>
+     -> RESULT=PASS checks=6 failed=0                      (03-prefix-negative-control.txt)
+  4) git diff --quiet -- <r2> <окно 339>; git status       (04-r2-untouched.txt)
+
+ENVIRONMENT
+Linux 6.8.0-142-generic x86_64
+python 3.12.3 PyYAML 6.0.1
+pinned gate image: docker.io/curlimages/curl@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40
+chart: scaffold 0.6.125 (внешний каталог, не коммитится)

@@ -1,0 +1,35 @@
+P8C #355 — контроль непустоты: новые проверки FAIL на ревизии до правки
+=======================================================================
+UTC=2026-12-02T10:22:04Z
+OLD kit = файлы b86f3e4 (window_lock.py, rollback_fulcio_ct.py, preflight_prestate.py,
+          ctlog-get-roots-gate.sh, fake_kubectl.py, fixtures/) + НОВАЯ матрица проверок
+NEW kit = ревизия под ревью (manifests/sigstore/ct-enable)
+
+Смысл: доказать, что новые проверки не «зеленеют» на старом коде, то есть что они
+действительно фиксируют оба замечания архитектора #354:
+
+  A. run ID без capability:  старый verify принимает (0), новый отказывает (32)
+  B. release подменённого instance: старый удаляет замок, новый отказывает (32), файл цел
+  C. rollback --now 10:01 --apply на post-TTL контуре с evidence:
+     старый ВЫПОЛНЯЕТ мутацию (deleted=10, rc 0) — ровно то, что запретил архитектор;
+     новый rc 2 (argparse), ноль вызовов kubectl, store байт-в-байт
+  D. preflight --now: старый принимает и даёт FORWARD 10, новый rc 2
+
+Команда:
+  $ python3 scripts/prefix-negative-control.py <b86f3e4-kit> manifests/sigstore/ct-enable \
+        evidence/P8/20261201T203305Z-332-r2-ct-gate-scan-fault
+
+Транскрипт:
+-----------------------------------------------------------------------
+PASS  A. OLD verify(run_id) without a capability ACCEPTS (the finding)  [ACCEPT rc=0]
+PASS  A. NEW verify(run_id) without a capability REFUSES with 32  [REFUSE rc=32]
+PASS  B. OLD release deletes a lock whose instance changed (the finding)  [DELETED]
+PASS  B. NEW release REFUSES a changed instance (32) and keeps the file  [REFUSE rc=32]
+     store before C: deleted=0 objects=18
+PASS  C. OLD rollback --now --apply MUTATES the contour (the finding)  [rc=0 deleted=10 objects=8]
+PASS  C. NEW rollback --now is rejected (rc 2), no kubectl, store byte-identical  [rc=2 deleted=0 objects=18]
+PASS  D. OLD preflight accepts --now and reports FORWARD (10)  [rc=10]
+PASS  D. NEW preflight rejects --now (rc 2)  [rc=2 preflight_prestate.py: error: unrecognized arguments: --now 2026-12-02]
+
+RESULT=PASS checks=6 failed=0
+-----------------------------------------------------------------------
