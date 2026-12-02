@@ -4,7 +4,9 @@
 от [#338](338-window-order.md) (`a6b44498f8ba0bb65cab1faed7c69a5401067116`), исполнительный GO —
 [#349](349-window-go.md) (`863fea7d8eac4bc0798b111e5d3575cc7d2e45cc`), порядок прогона —
 [`339-window-run.md`](https://git.aiopslab.online/aiopslab/otus-diplom/src/commit/45e19cd13256f4dae85d8e9e7a8d316d83f73cf7/docs/p8/339-window-run.md).
-Рабочая ветка `engineer/339-ct-window`, база `architect/338-window`.
+Рабочая ветка `engineer/339-ct-window` (HEAD `80a31337e377b629585ba37c8029e243d52e228b`),
+база `architect/338-window`, PR [#350](https://git.aiopslab.online/aiopslab/otus-diplom/pulls/350)
+(слияние — только архитектором).
 
 Входы — **только** пакет r2 `evidence/P8/20261201T203305Z-332-r2-ct-gate-scan-fault` @
 `4320ff6ec1b4cb63b10cc6155d7af07cd6d16598` (старый патч #327 не использовался).
