@@ -1,0 +1,20 @@
+--- 06-netpol-hpa-pdb.txt ---
+--- captured 2026-12-01T23:58:30Z host=node-01 ns=portal ---
+## netpol in ns:
+No resources found in portal namespace.
+
+## netpol cluster-wide (names only):
+sigstore   sigstore-https-ingress   app.kubernetes.io/name=trust-anchors   2d1h
+
+## hpa cluster-wide:
+No resources found
+
+## pdb ns:
+NAME                MIN AVAILABLE   MAX UNAVAILABLE   ALLOWED DISRUPTIONS   AGE
+portal-db           1               N/A               1                     43d
+portal-db-primary   1               N/A               0                     43d
+
+## pdb uids:
+poddisruptionbudget.policy/portal-db uid=8b9a3b19-4baa-4ad3-ad37-c12a61d30bb2
+poddisruptionbudget.policy/portal-db-primary uid=30c03b11-9638-46c7-a970-d0a5cbc31776
+rc=0

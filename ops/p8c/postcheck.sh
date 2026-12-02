@@ -62,21 +62,21 @@ esac
 lock_ref=$(awk '/^image:/{f=1} f&&/^  registry:/{gsub(/[" ]/,"",$2); print $2; exit}' "$REPO_ROOT/portal/versions.lock")
 lock_dig=$(awk '/^image:/{f=1} f&&/^  digest:/{sub(/#.*/,""); gsub(/[" ]/,"",$2); print $2; exit}' "$REPO_ROOT/portal/versions.lock")
 split_registry_ref "${lock_ref:-}"; ref_path="$REG_REF_PATH"
+expected_ref=$(full_image_ref_from_lock "${lock_ref:-}" "${lock_dig:-}")
 echo "   versions.lock: ref=${lock_ref:-<none>} path=${ref_path:-<none>} digest=${lock_dig:-<none>}"
+echo "   expected full reference: ${expected_ref}"
 pods_ok=0; pods_bad=0; ready_seen=0
+pods_raw=$(ready_pod_imageids) || { echo "   cannot enumerate pods by the deployment selector"; pods_raw=""; }
 while IFS=$'\t' read -r pod ready cstats; do
   [ -n "${pod:-}" ] || continue
   [ "${ready:-}" = True ] || continue
   ready_seen=$((ready_seen + 1))
   iid=$(printf '%s' "$cstats" | tr ' ' '\n' | awk -F= '$1=="portal"{sub(/^portal=/,""); print}' | tail -1)
   echo "   ready-pod $pod imageID=${iid:-<none>}"
-  case "${iid:-}" in
-    *"${ref_path}@${lock_dig}"*) pods_ok=$((pods_ok + 1)) ;;
-    *) pods_bad=$((pods_bad + 1)) ;;
-  esac
-done <<<"$(ready_pod_imageids)"
+  if image_ref_eq "${iid:-}" "$expected_ref"; then pods_ok=$((pods_ok + 1)); else pods_bad=$((pods_bad + 1)); fi
+done <<<"$pods_raw"
 [ "$ready_seen" -ge 1 ] && [ "$pods_bad" = 0 ] \
-  && verdict 0 "all $pods_ok ready pod(s) run ${ref_path}@${lock_dig}" \
+  && verdict 0 "all $pods_ok ready pod(s) run ${expected_ref}" \
   || verdict 1 "ready pod imageID matches the locked digest (ok=$pods_ok bad=$pods_bad seen=$ready_seen)"
 
 section "3 portal health (mgmt 8081)"
@@ -100,10 +100,12 @@ if k_exists networkpolicy p8c-portal-tunnel-ingress; then
   echo "   present: p8c-portal-tunnel-ingress (temporary addendum; remove when S4/Gateway lands)"
 fi
 
-section "6 DNS egress (structural)"
-dns_egress_assert "$POLICY_FILE" baseline-allow-dns-egress; d1=$?
-dns_egress_assert "$POLICY_FILE" p8c-portal-flows;           d2=$?
-verdict $((d1 + d2)) "kube-dns:53 UDP+TCP allowed for portal and namespace baseline"
+section "6 DNS egress (LIVE objects, not the files in Git)"
+# The manifest in Git being correct proves nothing about the object in the
+# cluster; a read failure is a FAIL, never "no data, therefore fine".
+dns_live_assert baseline-allow-dns-egress; d1=$?
+dns_live_assert p8c-portal-flows;           d2=$?
+verdict $((d1 + d2)) "LIVE kube-dns:53 UDP+TCP allowed for portal and namespace baseline"
 
 section "7 portal -> PostgreSQL (server-side)"
 if [ -n "$SINCE" ]; then db_connection_proof "$SINCE"; else db_connection_proof; fi
@@ -139,18 +141,10 @@ if k_exists pdb portal; then
 else
   echo "   PDB portal absent"; verdict 1 "PDB portal present"
 fi
-# No foreign namespace is touched: none of the DEP-01 objects may exist outside
-# ns portal (pre-existing policies in other namespaces, e.g. sigstore, are not ours).
-alien=0
-for n in p8c-cnpg-existing-flows baseline-default-deny-all baseline-allow-dns-egress \
-         p8c-portal-flows p8c-migrator-flows p8c-portal-tunnel-ingress portal; do
-  rows=$(k get netpol -A --no-headers 2>/dev/null | awk -v n="$n" '$2==n && $1!="portal"' | grep -c . || true)
-  alien=$((alien + ${rows:-0}))
-done
-alien_hpa=$(k get hpa -A --no-headers 2>/dev/null | awk '$2=="portal" && $1!="portal"' | grep -c . || true)
-alien=$((alien + ${alien_hpa:-0}))
-[ "$alien" = 0 ] && verdict 0 "no DEP-01 object outside ns portal" \
-  || verdict 1 "no DEP-01 object outside ns portal (found ${alien})"
+# No foreign namespace is touched: none of our NetworkPolicy/HPA/PDB objects may
+# exist outside ns portal. PDB is included (it was skipped), and a refused
+# cluster-wide LIST is a FAIL instead of being read as an empty result.
+foreign_objects; verdict $? "no DEP-01/SCL object outside ns portal (netpol+hpa+pdb, LIST errors fail)"
 
 echo; [ "$rc" = 0 ] && echo "POSTCHECK=PASS" || echo "POSTCHECK=FAIL"
 exit $rc

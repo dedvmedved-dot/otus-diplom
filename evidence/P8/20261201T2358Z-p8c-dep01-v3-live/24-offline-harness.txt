@@ -1,0 +1,5 @@
+### 7 offline harness on the node
+
+== summary PASS=36 FAIL=0
+== RESULT=ALL_PASS
+

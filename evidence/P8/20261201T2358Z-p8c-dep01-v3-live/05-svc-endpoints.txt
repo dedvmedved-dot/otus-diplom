@@ -1,0 +1,24 @@
+--- 05-svc-endpoints.txt ---
+--- captured 2026-12-01T23:58:30Z host=node-01 ns=portal ---
+Warning: v1 Endpoints is deprecated in v1.33+; use discovery.k8s.io/v1 EndpointSlice
+NAME                        TYPE        CLUSTER-IP       EXTERNAL-IP   PORT(S)    AGE   SELECTOR
+service/portal              ClusterIP   10.111.251.179   <none>        80/TCP     78m   app.kubernetes.io/name=pak-portal
+service/portal-db-metrics   ClusterIP   10.108.36.129    <none>        9187/TCP   78m   cnpg.io/cluster=portal-db
+service/portal-db-r         ClusterIP   10.108.123.23    <none>        5432/TCP   43d   cnpg.io/cluster=portal-db,cnpg.io/podRole=instance
+service/portal-db-ro        ClusterIP   10.96.132.53     <none>        5432/TCP   43d   cnpg.io/cluster=portal-db,cnpg.io/instanceRole=replica
+service/portal-db-rw        ClusterIP   10.97.204.143    <none>        5432/TCP   43d   cnpg.io/cluster=portal-db,cnpg.io/instanceRole=primary
+
+NAME                          ENDPOINTS                                                   AGE
+endpoints/portal              10.244.190.41:8080                                          78m
+endpoints/portal-db-metrics   10.244.184.22:9187,10.244.190.50:9187,10.244.254.108:9187   78m
+endpoints/portal-db-r         10.244.184.22:5432,10.244.190.50:5432,10.244.254.108:5432   43d
+endpoints/portal-db-ro        10.244.184.22:5432,10.244.254.108:5432                      43d
+endpoints/portal-db-rw        10.244.190.50:5432                                          43d
+
+NAME                                                     ADDRESSTYPE   PORTS   ENDPOINTS                                    AGE
+endpointslice.discovery.k8s.io/portal-db-metrics-zp9jc   IPv4          9187    10.244.254.108,10.244.184.22,10.244.190.50   78m
+endpointslice.discovery.k8s.io/portal-db-r-j4pg7         IPv4          5432    10.244.184.22,10.244.254.108,10.244.190.50   43d
+endpointslice.discovery.k8s.io/portal-db-ro-bkgvc        IPv4          5432    10.244.184.22,10.244.254.108                 43d
+endpointslice.discovery.k8s.io/portal-db-rw-hvzch        IPv4          5432    10.244.190.50                                43d
+endpointslice.discovery.k8s.io/portal-zptk7              IPv4          8080    10.244.190.41                                78m
+rc=0

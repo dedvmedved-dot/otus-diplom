@@ -1,0 +1,12 @@
+--- captured 2026-12-01T23:59:43Z host=node-01 ---
+live pod imageID : docker.io/library/import-2026-12-02@sha256:114e0e7057e04e1edc7b8e6172647ab8ad417af2707ad436c4d661cb3c945147
+live deploy image: docker.io/local/otus-diplom-portal:r1
+live pod imageID vs its own identity (positive)                          actual=docker.io/library/import-2026-12-02@sha256:114e0e7057e04e1ed expected=docker.io/library/import-2026-12-02@sha256:114e0e7057e04e1ed eq_rc=0 want=0 OK
+live pod imageID vs FOREIGN host, same path+digest                       actual=docker.io/library/import-2026-12-02@sha256:114e0e7057e04e1ed expected=git.aiopslab.online/aiopslab/otus-diplom-portal@sha256:114e0 eq_rc=1 want=1 OK
+live deploy image vs FOREIGN host, same path+tag                         actual=docker.io/local/otus-diplom-portal:r1 expected=git.aiopslab.online/local/otus-diplom-portal:r1 eq_rc=1 want=1 OK
+live deploy image vs its own runtime form (positive)                     actual=docker.io/local/otus-diplom-portal:r1 expected=docker.io/local/otus-diplom-portal:r1 eq_rc=0 want=0 OK
+OLD-substring = no match
+
+--- appended 2026-12-01T23:59:58Z host=node-01: the false positive the old code allowed (SYNTHETIC foreign ref, digest taken from the live pod) ---
+OLD substring check vs foreign host: MATCH (false positive)
+NEW exact check: NO MATCH (correct)

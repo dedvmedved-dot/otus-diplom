@@ -1,0 +1,5 @@
+### 1 gate: release-precondition.sh (real locks from this tree + real registry + live cluster)
+versions.lock: registry=ghcr.io/dedvmedved-dot/otus-diplom-portal digest=NOT_VERIFIED
+GATE=CLOSED reason=versions.lock-image.digest=NOT_VERIFIED (release not consumed)
+GATE_RC=1
+

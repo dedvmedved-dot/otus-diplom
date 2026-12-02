@@ -13,6 +13,13 @@
 #   T15 unauthorized publication probe                  -> postcheck rc=1
 #   T16 API answers 200 without credentials             -> postcheck rc=1
 #   T05 pod runs an image other than the lock            -> GATE=CLOSED
+#   T24/T25 path@digest on a FOREIGN registry host       -> GATE=CLOSED
+#   T28 registry token must not appear in curl argv      -> stdin only
+#   T29 stale journal from an earlier run                -> untouched on gate refusal
+#   T30 second Ready pod on another image                -> GATE=CLOSED
+#   T32/T33 LIVE policy differs from Git / unreadable    -> postcheck rc=1
+#   T34/T35 our PDB in a foreign ns / LIST refused       -> postcheck rc=1
+#   T36 journal unwritable after create                  -> object removed by uid
 #
 # usage: run-tests.sh [-v]
 set -uo pipefail
@@ -127,6 +134,44 @@ t06_gate_ref_path() {
   local ok=1
   has 'path=aiopslab/otus-diplom-portal' && ! has 'path=otus-diplom-portal ' && ok=0
   check T06 "registry path keeps the owner segment (aiopslab/...) — no double strip" $ok
+}
+
+t24_gate_foreign_registry_host_pod() {
+  fresh_mock; local d; d=$(gate_fixture "$(mktemp -d)" "$REF" "$DIGEST" true)
+  # same owner/path/digest, DIFFERENT registry host: the old substring check
+  # (`*aiopslab/otus-diplom-portal@sha256:*`) would have opened the gate.
+  MOCK_POD_IMAGEID="evil.example/aiopslab/otus-diplom-portal@$DIGEST" REPO_ROOT="$d" \
+    run bash "$P8C/release-precondition.sh"
+  local ok=1; [ "$RC" = 1 ] && has 'ready-pod-runs-other-image' && ok=0
+  check T24 "gate closed when a pod imageID matches path@digest on ANOTHER registry host" $ok
+}
+
+t25_gate_foreign_registry_host_deploy() {
+  fresh_mock; local d; d=$(gate_fixture "$(mktemp -d)" "$REF" "$DIGEST" true)
+  export MOCK_DEP_IMAGE="evil.example/aiopslab/otus-diplom-portal@$DIGEST" \
+         MOCK_POD_IMAGEID="evil.example/aiopslab/otus-diplom-portal@$DIGEST"
+  REPO_ROOT="$d" run bash "$P8C/release-precondition.sh"
+  local ok=1; [ "$RC" = 1 ] && has 'deployment-not-on-locked-digest' && ok=0
+  check T25 "gate closed when the Deployment image carries a foreign registry host" $ok
+}
+
+t26_image_ref_canon() {
+  OUT=$(bash -c "set -uo pipefail; P8C_TEST_LIB=''; . '$P8C/lib.sh'
+p=0; f=0
+chk(){ if image_ref_eq \"\$1\" \"\$2\"; then p=\$((p+1)); else f=\$((f+1)); echo \"NOT-EQUAL: \$1 vs \$2\"; fi; }
+chk 'docker.io/library/postgres@sha256:aa' 'postgres@sha256:aa'
+chk 'index.docker.io/library/postgres@sha256:aa' 'docker.io/postgres@sha256:aa'
+chk 'local/otus-diplom-portal@sha256:aa' 'docker.io/local/otus-diplom-portal@sha256:aa'
+chk '$REF@$DIGEST' '$REF@$DIGEST'
+if image_ref_eq 'evil.example/aiopslab/otus-diplom-portal@$DIGEST' '$REF@$DIGEST'; then
+  echo 'FALSE-POSITIVE: foreign host matched'; f=\$((f+1))
+else p=\$((p+1)); fi
+if image_ref_eq 'evil.example/$REF@$DIGEST' '$REF@$DIGEST'; then
+  echo 'FALSE-POSITIVE: host-prefix matched'; f=\$((f+1))
+else p=\$((p+1)); fi
+echo \"EQ=PASS=\$p FAIL=\$f\"" 2>&1); RC=$?
+  local ok=1; [ "$RC" = 0 ] && has 'EQ=PASS=6 FAIL=0' && ok=0
+  check T26 "exact-ref comparison: runtime prefixes normalised, foreign host rejected" $ok
 }
 
 # ───────────────────────────── rollback ────────────────────────────────────
@@ -277,6 +322,119 @@ EOF
   check T19 "DNS assertion rejects a policy that opens only UDP/53" $ok
 }
 
+# ─────────────────── review items 1/2/3/4 (#340, 2nd pass) ────────────────
+t28_registry_token_not_in_argv() {
+  fresh_mock; local d stub; d=$(gate_fixture "$(mktemp -d)" "$REF" "$DIGEST" true)
+  stub=$(mktemp -d)
+  cat >"$stub/curl" <<'CURL'
+#!/usr/bin/env bash
+printf '%s\n' "$@" >"$MOCK_DIR/curl-argv.txt"
+cat >"$MOCK_DIR/curl-stdin.txt"
+printf '000'   # non-200 -> the gate stops at the registry step, which is all we need
+CURL
+  chmod +x "$stub/curl"
+  # the REAL registry probe (the mock transport replaces it inside the gate, so
+  # the credential path is exercised directly), with a FAKE token only
+  export MOCK_DIR
+  OUT=$(PATH="$stub:$PATH" FORGEJO_TOKEN="fake-token-not-a-real-credential" bash -c \
+        "set -uo pipefail; P8C_TEST_LIB=''; . '$P8C/lib.sh'; registry_manifest_probe '$REF' '$DIGEST'; echo probe_rc=\$?" 2>&1); RC=$?
+  local ok=1
+  [ "$RC" = 0 ] && has 'probe_rc=1' \
+    && ! grep -q 'fake-token-not-a-real-credential' "$MOCK_DIR/curl-argv.txt" \
+    && grep -q 'fake-token-not-a-real-credential' "$MOCK_DIR/curl-stdin.txt" \
+    && grep -q 'user = "oauth2' "$MOCK_DIR/curl-stdin.txt" && ok=0
+  check T28 "registry credential goes through curl stdin, never argv (-u/-H removed)" $ok
+}
+
+t29_stale_journal_untouched_on_gate_refusal() {
+  fresh_mock
+  # a journal left behind by an EARLIER run, whose object is still in the cluster
+  mkdir -p "$STATE_DIR"
+  printf 'S3\tnetworkpolicy\tp8c-portal-flows\tuid-prev-run\t2026-12-01T20:00:00Z\n' >"$JOURNAL"
+  printf 'networkpolicy\tp8c-portal-flows\tuid-prev-run\n' >>"$MOCK_DIR/objects.tsv"
+  run bash "$P8C/dep01-apply.sh" --keep-tunnel --scl
+  local ok=1
+  [ "$RC" = 1 ] && has 'GATE=CLOSED' \
+    && ! grep -q 'delete_uid' "$MOCK_DIR/calls.log" \
+    && grep -q 'uid-prev-run' "$MOCK_DIR/objects.tsv" \
+    && has 'created nothing' && ok=0
+  check T29 "gate refusal never unwinds objects from an earlier run's journal" $ok
+}
+
+t30_second_ready_pod_wrong_image() {
+  fresh_mock; local d; d=$(gate_fixture "$(mktemp -d)" "$REF" "$DIGEST" true)
+  MOCK_POD_IMAGEID2="docker.io/library/import@sha256:deadbeef" REPO_ROOT="$d" \
+    run bash "$P8C/release-precondition.sh"
+  local ok=1; [ "$RC" = 1 ] && has 'bad=1' && ok=0
+  check T30 "gate checks EVERY Ready pod, not just the first" $ok
+}
+
+t31_selector_from_deployment_is_used() {
+  fresh_mock; local d; d=$(gate_fixture "$(mktemp -d)" "$REF" "$DIGEST" true)
+  local sel="app.kubernetes.io/name=pak-portal,release=r1"
+  MOCK_SELECTOR="$sel" REPO_ROOT="$d" run bash "$P8C/release-precondition.sh"
+  local ok=1
+  [ "$RC" = 0 ] && has 'GATE=OPEN' && grep -q -- "get pods -l $sel" "$MOCK_DIR/calls.log" && ok=0
+  check T31 "the pod query uses the Deployment's own selector (not a hardcoded label)" $ok
+}
+
+t32_postcheck_uses_live_policy_not_git() {
+  fresh_mock; gate_open_env; seed_healthy
+  # Git manifest for p8c-portal-flows is correct; the LIVE object opens only UDP.
+  export MOCK_NETPOL_YAML_P8C_PORTAL_FLOWS='apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: p8c-portal-flows
+spec:
+  egress:
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+      podSelector:
+        matchLabels:
+          k8s-app: kube-dns
+    ports:
+    - port: 53
+      protocol: UDP'
+  run bash "$P8C/postcheck.sh"
+  local ok=1; [ "$RC" = 1 ] && has 'dns_assert: live/p8c-portal-flows opens 53 without both UDP and TCP' && ok=0
+  check T32 "postcheck judges the LIVE policy, not the (correct) file in Git" $ok
+}
+
+t33_postcheck_live_read_error_is_fail() {
+  fresh_mock; gate_open_env; seed_healthy
+  MOCK_NETPOL_READ_FAIL=1 run bash "$P8C/postcheck.sh"
+  local ok=1; [ "$RC" = 1 ] && has 'cannot read live policy' && ok=0
+  check T33 "an unreadable live policy is a FAIL, not a silent skip" $ok
+}
+
+t34_foreign_pdb_detected() {
+  fresh_mock; gate_open_env; seed_healthy
+  MOCK_PDB_ALL=$'otherns   portal   1   N/A   1   1d' run bash "$P8C/postcheck.sh"
+  local ok=1; [ "$RC" = 1 ] && has 'foreign_objects=1' && ok=0
+  check T34 "our PDB living in a foreign namespace is reported (PDB was not checked before)" $ok
+}
+
+t35_foreign_list_refused_is_fail() {
+  fresh_mock; gate_open_env; seed_healthy
+  MOCK_LIST_FAIL=1 run bash "$P8C/postcheck.sh"
+  local ok=1; [ "$RC" = 1 ] && has 'cannot LIST netpol cluster-wide' && ok=0
+  check T35 "a refused cluster-wide LIST fails the no-foreign-object criterion" $ok
+}
+
+t36_journal_write_failure_removes_created_object() {
+  fresh_mock; gate_open_env; : >"$MOCK_DIR/calls.log"
+  : >"$MOCK_DIR/objects.tsv"   # nothing pre-exists: the first create must be unwound
+  MOCK_JOURNAL_UNWRITABLE=1 run bash "$P8C/dep01-apply.sh" --keep-tunnel
+  local ok=1
+  [ "$RC" = 1 ] && has 'journal write failed after creating' \
+    && grep -q 'create networkpolicy/p8c-cnpg-existing-flows' "$MOCK_DIR/calls.log" \
+    && grep -q 'delete_uid networkpolicy/p8c-cnpg-existing-flows' "$MOCK_DIR/calls.log" \
+    && ! grep -q 'networkpolicy' "$MOCK_DIR/objects.tsv" && ok=0
+  check T36 "journal write failure after create removes the object by uid and stops" $ok
+}
+
 # ──────────────────────────── image switch ─────────────────────────────────
 t22_switch_refuses_when_gate_closed() {
   fresh_mock
@@ -294,6 +452,13 @@ t23_switch_applies_pinned_digest() {
     && grep -q 'set image' "$MOCK_DIR/calls.log" && grep -q 'patch' "$MOCK_DIR/calls.log" \
     && grep -q 'delete_uid pod/portal-abc123' "$MOCK_DIR/calls.log" && ok=0
   check T23 "switch pins the locked digest, drops the node pin and recreates the pod" $ok
+}
+
+t27_postcheck_foreign_registry_host() {
+  fresh_mock; gate_open_env; seed_healthy
+  MOCK_POD_IMAGEID="evil.example/aiopslab/otus-diplom-portal@$DIGEST" run bash "$P8C/postcheck.sh"
+  local ok=1; [ "$RC" = 1 ] && has 'FAIL  ready pod imageID matches' && ok=0
+  check T27 "postcheck fails when the pod's host differs from the locked registry" $ok
 }
 
 # ─────────────────────────── required files ────────────────────────────────
@@ -325,12 +490,19 @@ t21_migrator_reachable_field() {
 echo "== offline harness: real scripts, mocked transport"
 t01_gate_closed_repo_state; t02_gate_open; t03_gate_registry_404; t04_gate_registry_bytes
 t05_gate_wrong_pod_image; t06_gate_ref_path
+t24_gate_foreign_registry_host_pod; t25_gate_foreign_registry_host_deploy; t26_image_ref_canon
 t07_rollback_uid_mismatch; t08_rollback_order; t09_rollback_dry_run_no_delete
 t10_apply_refuses_when_gate_closed; t11_apply_unwind_on_create_error; t12_apply_happy_path
 t13_postcheck_pass; t14_postcheck_missing_policy; t15_postcheck_unauthorized_publication
 t16_postcheck_open_api; t17_postcheck_wrong_imageid; t18_postcheck_no_credentials
 t19_dns_assert_negative; t20_manifests_parse; t21_migrator_reachable_field
 t22_switch_refuses_when_gate_closed; t23_switch_applies_pinned_digest
+t27_postcheck_foreign_registry_host
+t28_registry_token_not_in_argv; t29_stale_journal_untouched_on_gate_refusal
+t30_second_ready_pod_wrong_image; t31_selector_from_deployment_is_used
+t32_postcheck_uses_live_policy_not_git; t33_postcheck_live_read_error_is_fail
+t34_foreign_pdb_detected; t35_foreign_list_refused_is_fail
+t36_journal_write_failure_removes_created_object
 
 echo
 echo "== summary PASS=$PASS FAIL=$FAIL"

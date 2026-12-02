@@ -1,0 +1,8 @@
+--- 10-probes.txt ---
+--- captured 2026-12-01T23:58:33Z host=node-01 ns=portal ---
+/startupz=200
+/readyz=200
+/livez=200
+/healthz=404
+## Service API without credentials
+/api/v1/health (no creds)=401

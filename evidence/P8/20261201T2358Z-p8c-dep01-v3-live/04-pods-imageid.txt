@@ -1,0 +1,11 @@
+--- 04-pods-imageid.txt ---
+--- captured 2026-12-01T23:58:29Z host=node-01 ns=portal ---
+portal-845fdc9949-6wrr4	True	10.244.190.41	portal=docker.io/library/import-2026-12-02@sha256:114e0e7057e04e1edc7b8e6172647ab8ad417af2707ad436c4d661cb3c945147 
+
+NAME                        READY   STATUS      RESTARTS   AGE   IP               NODE      NOMINATED NODE   READINESS GATES
+portal-845fdc9949-6wrr4     1/1     Running     0          78m   10.244.190.41    node-01   <none>           <none>
+portal-db-1                 2/2     Running     0          42d   10.244.254.108   node-03   <none>           <none>
+portal-db-2                 2/2     Running     0          42d   10.244.190.50    node-01   <none>           <none>
+portal-db-3                 2/2     Running     0          42d   10.244.184.22    node-02   <none>           <none>
+portal-migrate-0001-jzm8p   0/1     Completed   0          79m   10.244.190.37    node-01   <none>           <none>
+rc=0

@@ -32,6 +32,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ -n "$JOURNAL_OVERRIDE" ] && JOURNAL="$JOURNAL_OVERRIDE"
+[ -n "${JOURNAL:-}" ] || die "no journal given — use --from-journal <file> (apply prints its per-run journal path)"
 [ -f "$JOURNAL" ] || die "journal not found: $JOURNAL"
 
 echo "== dep01-rollback journal=$JOURNAL dry_run=$DRY"

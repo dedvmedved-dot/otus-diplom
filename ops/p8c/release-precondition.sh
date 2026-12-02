@@ -74,7 +74,11 @@ case $? in
   *) fail "registry-manifest-not-verified (${lock_ref}@${lock_digest})" ;;
 esac
 split_registry_ref "$lock_ref"
-ref_path="$REG_REF_PATH"
+# EXACT expected reference (host + path + digest) — compared by equality below,
+# never by substring: `*/aiopslab/otus-diplom-portal@sha256:…` used to match an
+# image pulled from any other registry host (#340 review).
+expected_ref=$(full_image_ref_from_lock "$lock_ref" "$lock_digest")
+echo "expected: ${expected_ref}"
 
 # ── 4. cluster reference ───────────────────────────────────────────────────
 dep_image=$(k_field deploy portal '{.spec.template.spec.containers[?(@.name=="portal")].image}')
@@ -82,9 +86,10 @@ echo "cluster: deployment-image=${dep_image:-<none>}"
 if [ "$ALLOW_UNSWITCHED" = 1 ]; then
   ok "cluster reference not required (--allow-unswitched; pre-switch check only)"
 else
-  case "${dep_image:-}" in *"${ref_path}@${lock_digest}"*) : ;;
-    *) fail "deployment-not-on-locked-digest (${dep_image:-<none>} != ${ref_path}@${lock_digest})" ;; esac
+  image_ref_eq "${dep_image:-}" "$expected_ref" \
+    || fail "deployment-not-on-locked-digest (${dep_image:-<none>} != ${expected_ref})"
   pods_ok=0; pods_bad=0; ready_seen=0
+  pods_raw=$(ready_pod_imageids) || fail "cannot enumerate pods by the deployment selector"
   while IFS=$'\t' read -r pod ready cstats; do
     [ -n "${pod:-}" ] || continue
     [ "${ready:-}" = "True" ] || continue
@@ -92,13 +97,10 @@ else
     # only the portal container counts; the migrator sidecar (if any) is not the release artifact
     iid=$(printf '%s' "$cstats" | tr ' ' '\n' | awk -F= '$1=="portal"{sub(/^portal=/,""); print}' | tail -1)
     echo "cluster: ready-pod $pod imageID=${iid:-<none>}"
-    case "${iid:-}" in
-      *"${ref_path}@${lock_digest}"*) pods_ok=$((pods_ok + 1)) ;;
-      *) pods_bad=$((pods_bad + 1)) ;;
-    esac
-  done <<<"$(ready_pod_imageids)"
+    if image_ref_eq "${iid:-}" "$expected_ref"; then pods_ok=$((pods_ok + 1)); else pods_bad=$((pods_bad + 1)); fi
+  done <<<"$pods_raw"
   [ "$ready_seen" -ge 1 ] || fail "no-ready-portal-pod (cannot verify imageID)"
-  [ "$pods_bad" = 0 ] || fail "ready-pod-runs-other-image (ok=$pods_ok bad=$pods_bad; expected ${ref_path}@${lock_digest})"
+  [ "$pods_bad" = 0 ] || fail "ready-pod-runs-other-image (ok=$pods_ok bad=$pods_bad; expected ${expected_ref})"
   ok "deployment and all $pods_ok ready pod(s) reference the locked digest"
 fi
 

@@ -33,13 +33,29 @@ Rollback of a live run (UID-preconditioned, reverse order):
 `bash ops/p8c/dep01-rollback.sh --from-journal /var/tmp/p8c-dep01-state/journal.tsv`
 Plan only, sends no request: add `--dry-run`.
 
-## Current gate state (2026-12-01T23:41Z)
+## Current gate state (2026-12-02T00:00Z)
 
 `GATE=CLOSED reason=versions.lock-image.digest=NOT_VERIFIED (release not consumed)`
 — `portal/versions.lock` on `main` still points at `ghcr.io/...` with
 `digest: NOT_VERIFIED`, `images.lock` has no portal entry, the Forgejo registry only
 serves `aiopslab/fulcio`, and release PR #342 is unmerged. Nothing in this directory
 may be applied before that changes.
+
+Live evidence of exactly that (read-only, no mutation): `evidence/P8/20261201T2358Z-p8c-dep01-v3-live/`
+— `20-live-gate.txt`, `21-live-dep01-dryrun.txt` (9 objects accepted by the API
+server with `--dry-run=server`, journal 0 rows, pre/post state identical),
+`22-live-postcheck-baseline.txt` (FAIL only on release-dependent criteria),
+`23-live-uid-precondition-proof.txt` (DELETE with a foreign uid → 409, object and
+uid unchanged).
+
+## Review-pass guarantees (2nd architectural review, #340)
+
+| review point | what the code does now | regression test |
+|---|---|---|
+| 1. registry token in `curl -u` argv | `registry_manifest_probe` reads the credential from stdin (`curl -K -`), so it never appears in `argv` / `ps` | T28 (stub `curl` proves argv has no token, stdin has it) |
+| 2. shared journal, unwind of a previous run, ignored journal-write error | journal is per run (`journal-<RUN_ID>.tsv`); a gate refusal happens before `journal_init` and `CREATED=0`, so no rollback is even attempted; a failed `journal_add` deletes the just-created object **by uid** and aborts | T29 (stale journal + closed gate → object survives, no DELETE), T36 (unwritable journal → object removed by uid, rc=1) |
+| 3. `path@digest` substring ignored the registry host / selector read but unused | `image_ref_eq` compares the FULL reference (host+path+digest) after canonicalising only the runtime prefixes (`docker.io/library/x`, `index.docker.io/`), in gate **and** postcheck **and** switch; the pod query uses the Deployment's own `spec.selector.matchLabels`; every Ready pod is checked | T24/T25 (foreign host → closed), T26 (canon unit), T30 (second Ready pod on another image), T31 (query carries the Deployment selector) |
+| 4. DNS checked against the Git file, PDB skipped, refused LIST read as empty | `dns_live_assert` reads the LIVE NetworkPolicy and fails if it cannot be read; `foreign_objects` checks netpol+hpa+**pdb** and treats a refused cluster-wide LIST as a failure | T32 (live object differs from a correct file → FAIL), T33 (unreadable → FAIL), T34 (our PDB in a foreign ns), T35 (LIST refused → FAIL) |
 
 ## What each script guarantees
 
@@ -63,7 +79,7 @@ fail-closed, never a silent pass.
 ## Tests
 
 ```bash
-bash ops/p8c/tests/run-tests.sh        # 23 checks, offline, no cluster
+bash ops/p8c/tests/run-tests.sh        # 36 checks, offline, no cluster
 bash ops/p8c/tests/run-tests.sh -v     # with each script's full output
 ```
 
@@ -72,4 +88,9 @@ real journal, trap, ordering and rc logic run. Covered negatives: object replace
 under us (uid mismatch), `--dry-run` sends no DELETE, create error after `default-deny`
 unwinds everything, missing policy fails postcheck, unauthorized publication fails,
 API answering 200 without credentials fails, wrong pod `imageID` closes the gate,
-absent credentials fail closed, switch refuses while the gate is closed.
+absent credentials fail closed, switch refuses while the gate is closed, a foreign
+registry host with the same `path@digest` closes the gate, the registry token never
+enters `argv`, a stale journal is never unwound on gate refusal, an unwritable
+journal removes the created object by uid, the LIVE policy (not the file in Git)
+must open DNS 53/UDP+TCP, an unreadable live policy fails, our PDB in a foreign
+namespace is reported, and a refused cluster-wide LIST fails the criterion.

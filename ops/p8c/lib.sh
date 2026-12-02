@@ -18,7 +18,10 @@ NS="${NS:-portal}"
 REPO_ROOT="${REPO_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 MANIFEST_DIR="${MANIFEST_DIR:-$REPO_ROOT/portal/manifests}"
 STATE_DIR="${STATE_DIR:-/var/tmp/p8c-dep01-state}"
-JOURNAL="${JOURNAL:-$STATE_DIR/journal.tsv}"
+# JOURNAL is per-run (see journal_new_run) — a shared file would let an unwind
+# delete objects created by an EARLIER run (#340 review, item 2). An explicit
+# JOURNAL in the environment always wins (tests and manual rollbacks).
+JOURNAL="${JOURNAL:-}"
 POLICY_FILE="${POLICY_FILE:-$MANIFEST_DIR/networkpolicy.yaml}"
 TUNNEL_POLICY_FILE="${TUNNEL_POLICY_FILE:-$MANIFEST_DIR/networkpolicy-tunnel-ingress.yaml}"
 HPA_FILE="${HPA_FILE:-$MANIFEST_DIR/hpa.yaml}"
@@ -76,8 +79,29 @@ k_delete_uid() {
 
 # ──────────────────────────────── journal ───────────────────────────────────
 # journal row: label <TAB> kind <TAB> name <TAB> uid <TAB> ts — creation order.
-journal_init() { mkdir -p "$STATE_DIR" || die "cannot create $STATE_DIR"; [ -f "$JOURNAL" ] || : >"$JOURNAL"; }
-journal_add()  { printf '%s\t%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "$4" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >>"$JOURNAL"; }
+# Each run gets its OWN journal file (journal-<RUN_ID>.tsv): the unwind of one
+# run must never be able to see, let alone delete, an object recorded by another
+# (#340 review item 2). An explicit JOURNAL overrides that.
+journal_new_run() { # journal_new_run <run-id>
+  if [ -z "${JOURNAL:-}" ]; then
+    mkdir -p "$STATE_DIR" || die "cannot create $STATE_DIR"
+    JOURNAL="$STATE_DIR/journal-$1.tsv"
+  fi
+  export JOURNAL
+  printf '%s' "$JOURNAL"
+}
+journal_init() {
+  [ -n "${JOURNAL:-}" ] || die "journal path is not set (call journal_new_run first)"
+  mkdir -p "$(dirname "$JOURNAL")" || die "cannot create $(dirname "$JOURNAL")"
+  : >>"$JOURNAL" || die "cannot write journal $JOURNAL"
+}
+# journal_add returns non-zero if the row could not be written: the caller must
+# then remove the just-created object BY UID, otherwise a live object would stay
+# in the cluster with no journal entry (impossible to unwind later).
+journal_add() {
+  printf '%s\t%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "$4" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >>"$JOURNAL" || return 1
+  return 0
+}
 journal_rows() { [ -s "$JOURNAL" ] && awk -F'\t' 'NF>=4' "$JOURNAL" | wc -l || echo 0; }
 journal_last_ts() { [ -s "$JOURNAL" ] && awk -F'\t' -v l="$1" '$1==l{ts=$5} END{if(ts!="")print ts}' "$JOURNAL" || true; }
 journal_drop() { # journal_drop <label> <kind> <name> — forget an object removed on purpose
@@ -107,19 +131,76 @@ extract_doc() {
     END { flush() }' "$file"
 }
 
-# dns_egress_assert <file> <doc-name> — structural assertion that the policy
-# selects kube-dns and opens BOTH UDP and TCP 53 (the only DNS shape that works
-# with the Go resolver under default-deny).
-dns_egress_assert() {
-  local file="$1" name="$2" doc udp tcp
-  doc=$(extract_doc "$file" networkpolicy "$name")
-  [ -n "$doc" ] || { echo "dns_assert: policy $name missing"; return 1; }
+# dns_shape_assert <text> <label> — structural assertion ON THE GIVEN TEXT that a
+# NetworkPolicy selects kube-dns and opens BOTH UDP and TCP 53 (the only DNS
+# shape that works with the Go resolver under default-deny).
+dns_shape_assert() {
+  local doc="$1" name="$2" udp tcp
+  [ -n "$doc" ] || { echo "dns_assert: $name missing (empty document)"; return 1; }
   udp=$(printf '%s\n' "$doc" | grep -c 'protocol: UDP' || true)
   tcp=$(printf '%s\n' "$doc" | grep -c 'protocol: TCP' || true)
-  printf '%s\n' "$doc" | grep -q 'k8s-app: kube-dns' || { echo "dns_assert: no kube-dns selector"; return 1; }
-  printf '%s\n' "$doc" | grep -q 'port: 53'          || { echo "dns_assert: no port 53"; return 1; }
-  [ "$udp" -ge 1 ] && [ "$tcp" -ge 1 ] || { echo "dns_assert: 53 not open on both UDP and TCP"; return 1; }
+  printf '%s\n' "$doc" | grep -q 'k8s-app: kube-dns' || { echo "dns_assert: $name has no kube-dns selector"; return 1; }
+  printf '%s\n' "$doc" | grep -q 'port: 53'          || { echo "dns_assert: $name has no port 53"; return 1; }
+  [ "$udp" -ge 1 ] && [ "$tcp" -ge 1 ] || { echo "dns_assert: $name opens 53 without both UDP and TCP"; return 1; }
   echo "dns_assert: $name selects kube-dns:53 UDP+TCP"
+}
+
+# dns_egress_assert <file> <doc-name> — the same assertion against the manifest in
+# Git. Used by the apply step to validate what it is about to create; postcheck
+# uses dns_live_assert instead, because a correct file proves nothing about the
+# object actually in the cluster (#340 review item 4).
+dns_egress_assert() {
+  local file="$1" name="$2" doc
+  doc=$(extract_doc "$file" networkpolicy "$name")
+  dns_shape_assert "$doc" "$name"
+}
+
+# netpol_yaml <name> — the LIVE object as YAML (read error is a hard failure).
+netpol_yaml() { k -n "$NS" get networkpolicy "$1" -o yaml; }
+
+# dns_live_assert <name> — assert the DNS shape of the LIVE policy, not the file.
+# rc=1 when the object cannot be read or does not have the required shape.
+dns_live_assert() {
+  local name="$1" doc rc
+  doc=$(netpol_yaml "$name" 2>&1); rc=$?
+  if [ "$rc" != 0 ]; then echo "dns_live_assert: cannot read live policy $name (rc=$rc): $doc"; return 1; fi
+  case "$doc" in *'Error from server'*|*'NotFound'*) echo "dns_live_assert: live policy $name unreadable: $doc"; return 1 ;; esac
+  dns_shape_assert "$doc" "live/$name"
+}
+
+# deploy_selector — the Deployment's own label selector as "k=v,k2=v2"; an empty
+# or unreadable selector is an error (it would silently select nothing).
+deploy_selector() {
+  k -n "$NS" get deploy portal -o jsonpath='{range $k,$v := .spec.selector.matchLabels}{$k}={$v},{end}' 2>/dev/null | sed 's/,$//'
+}
+
+# foreign_objects — names of THIS package's objects that exist outside ns $NS.
+# A cluster-wide LIST that fails is a FAILURE (it used to be read as "no rows",
+# and PDB was not checked at all) — #340 review item 4.
+# rc: 0 none found · 1 found some, or a LIST could not be performed
+foreign_objects() {
+  local kind out rc names n rows cnt=0
+  for kind in netpol pdb hpa; do
+    case "$kind" in
+      netpol) names="p8c-cnpg-existing-flows baseline-default-deny-all baseline-allow-dns-egress p8c-portal-flows p8c-migrator-flows p8c-portal-tunnel-ingress" ;;
+      pdb|hpa) names="portal" ;;
+    esac
+    out=$(k get "$kind" -A --no-headers 2>&1); rc=$?
+    if [ "$rc" != 0 ]; then
+      echo "foreign: cannot LIST $kind cluster-wide (rc=$rc): $out"; return 1
+    fi
+    case "$out" in *'Error from server'*|*'Forbidden'*) echo "foreign: LIST $kind refused: $out"; return 1 ;; esac
+    [ -n "${out:-}" ] || continue
+    for n in $names; do
+      rows=$(printf '%s\n' "$out" | awk -v n="$n" -v ns="$NS" '$2==n && $1!=ns' | grep -c . || true)
+      [ "${rows:-0}" = 0 ] && continue
+      printf '%s\n' "$out" | awk -v n="$n" -v ns="$NS" '$2==n && $1!=ns{print "   foreign " $1 "/" $2 " (" "'"$kind"'" ")"}'
+      cnt=$((cnt + rows))
+    done
+  done
+  [ "$cnt" = 0 ] || { echo "foreign_objects=$cnt"; return 1; }
+  echo "foreign_objects=0"
+  return 0
 }
 
 # ─────────────────────────────── probes ─────────────────────────────────────
@@ -273,6 +354,49 @@ split_registry_ref() {
   esac
 }
 
+# image_ref_canon <ref> — canonical form used ONLY for exact comparison.
+# Rewrites exactly the runtime prefixes that are provably the same image
+# (kubelet/containerd reports `docker.io/library/x` for the bare name `x`, and
+# `index.docker.io/` is an alias of `docker.io/`). Nothing else is stripped, so
+# `evil.example/aiopslab/otus-diplom-portal@sha256:…` can never match the locked
+# `git.aiopslab.online/aiopslab/otus-diplom-portal@sha256:…` (#340 review: the
+# previous substring match ignored the registry host).
+image_ref_canon() {
+  local ref="${1:-}" first rest
+  ref="${ref#http://}"; ref="${ref#https://}"
+  case "$ref" in index.docker.io/*) ref="docker.io/${ref#index.docker.io/}" ;; esac
+  case "$ref" in
+    */*) first="${ref%%/*}"; rest="${ref#*/}" ;;
+    *)   first=""; rest="" ;;
+  esac
+  [ -n "${first:-}" ] || { printf 'docker.io/library/%s' "$ref"; return 0; }
+  case "$first" in
+    docker.io)
+      case "$rest" in */*) : ;; *) ref="docker.io/library/${rest}" ;; esac ;;
+    *.*|*:*|localhost) : ;;
+    *) ref="docker.io/${ref}" ;;   # owner/name == Docker Hub namespace
+  esac
+  printf '%s' "$ref"
+}
+
+# image_ref_eq <actual> <expected> — EXACT identity of the whole reference
+# (registry host + path + digest) after canonicalisation. No substring match.
+image_ref_eq() { [ "$(image_ref_canon "${1:-}")" = "$(image_ref_canon "${2:-}")" ]; }
+
+# full_image_ref_from_lock <lock-ref> <digest> — the one full reference the
+# cluster must run. A lock that names only owner/name gets the Forgejo registry
+# host prepended, so the Deployment/imageID carry an explicit host that can be
+# compared by equality.
+full_image_ref_from_lock() {
+  local ref="$1" dig="$2" first
+  first="${ref%%/*}"
+  if [ "$first" = "$ref" ]; then printf '%s/%s@%s' "$REG_HOST" "$ref" "$dig"; return 0; fi
+  case "$first" in
+    *.*|*:*|localhost) printf '%s@%s' "$ref" "$dig" ;;
+    *)                 printf '%s/%s@%s' "$REG_HOST" "$ref" "$dig" ;;
+  esac
+}
+
 # registry_manifest_probe <ref> <digest> — GET the manifest and verify that the
 # served bytes hash to <digest> (and that Docker-Content-Digest agrees).
 # rc: 0 verified · 2 not found · 1 other/mismatch. Sets REG_MANIFEST_COMPUTED.
@@ -284,10 +408,17 @@ registry_manifest_probe() {
     echo "registry: host mismatch ref=$REG_REF_HOST expected=$REG_HOST"; return 1
   fi
   hdr=$(mktemp); body=$(mktemp)
+  # The token NEVER appears in argv (readable via ps / /proc/<pid>/cmdline on a
+  # shared host): curl reads the credential from a config file on stdin — the
+  # same rule the publication probes already follow (#340 review item 1).
+  # user = "oauth2:<token>" with quotes/backslashes escaped for curl's config syntax.
+  tok_esc=$(printf '%s' "$FORGEJO_TOKEN" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g')
   code=$(curl -sS -o "$body" -D "$hdr" -w '%{http_code}' --max-time 30 \
-          -u "oauth2:${FORGEJO_TOKEN}" \
+          -K - \
           -H 'Accept: application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json' \
-          "https://${REG_HOST}/v2/${REG_REF_PATH}/manifests/${digest}")
+          "https://${REG_HOST}/v2/${REG_REF_PATH}/manifests/${digest}" \
+          <<<"user = \"oauth2:${tok_esc}\"")
+  unset tok_esc
   if [ "$code" != 200 ]; then
     rm -f "$hdr" "$body"; echo "registry: ${REG_HOST}/v2/${REG_REF_PATH} digest=${digest} http=${code}"
     [ "$code" = 404 ] && return 2
@@ -303,14 +434,20 @@ registry_manifest_probe() {
   return 0
 }
 
-# ready_pod_imageids — "pod<TAB>imageID" for every Ready pod of the Deployment
-# selector, taken from status.containerStatuses (what is actually running), not
-# from spec.image (#341 review finding 3).
+# ready_pod_imageids — "pod<TAB>ready<TAB>name=imageID ..." for every pod of the
+# Deployment's OWN selector, taken from status.containerStatuses (what is actually
+# running), not from spec.image. The selector that was read used to be dropped
+# from the query (a hardcoded label was sent instead), so a Deployment whose
+# labels changed was checked against the wrong pods — #340 review item 3.
+# rc=1 if the selector cannot be read (never "no pods, therefore fine").
 ready_pod_imageids() {
-  local sel
-  sel=$(k_field deploy portal '{.spec.selector.matchLabels}' | tr -d '\n')
-  [ -n "${sel:-}" ] || { echo "imageid: cannot read deployment selector"; return 1; }
-  k -n "$NS" get pods -l "app.kubernetes.io/name=pak-portal" -o \
+  local sel rc
+  sel=$(deploy_selector); rc=$?
+  if [ "$rc" != 0 ] || [ -z "${sel:-}" ]; then
+    echo "imageid: cannot read the Deployment selector (rc=$rc, selector='${sel:-}')"; return 1
+  fi
+  echo "imageid: using deployment selector '$sel'" >&2
+  k -n "$NS" get pods -l "$sel" -o \
     jsonpath='{range .items[*]}{.metadata.name}{"\t"}{.status.conditions[?(@.type=="Ready")].status}{"\t"}{range .status.containerStatuses[*]}{.name}{"="}{.imageID}{" "}{end}{"\n"}{end}'
 }
 

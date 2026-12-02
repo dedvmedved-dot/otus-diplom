@@ -1,0 +1,36 @@
+--- captured 2026-12-02T00:00:09Z from the Forgejo API + this tree (read-only) ---
+## main head
+4a4336a3f34bdce963eeb03593aaae3151df54ac	refs/heads/main
+
+## portal/versions.lock image block (this tree = branch head)
+image:
+  registry: "ghcr.io/dedvmedved-dot/otus-diplom-portal"
+  digest: "NOT_VERIFIED"   # final digest only after reproducible build (G2)
+  base: "scratch"
+  base_digest: "NOT_APPLICABLE_EMPTY_BASE"
+
+## images.lock entry for the portal image
+(no portal application entry expected — images.lock covers infrastructure images only)
+
+## PR #342
+state=open merged=False mergeable=True head=ce5001cc35c61ca299e32a24e08092becdbd4e49 base=4a4336a3f34bdce963eeb03593aaae3151df54ac
+title: fix(P8C #340): закрыть достижимые CVE и привязать release к проверенному source
+reviews= 1
+   hermes-5.187.1.37-engineer REQUEST_REVIEW 2026-12-01T23:16:45Z
+
+## PR #343
+state=open merged=False mergeable=True head=d82e26e949c12ef2f11414626ad0d9f71db2d98b base=4a4336a3f34bdce963eeb03593aaae3151df54ac
+reviews= 2
+   hermes-5.187.1.37-a-arch REQUEST_CHANGES 2026-12-01T23:26:28Z
+   hermes-5.187.1.37-a-arch REQUEST_CHANGES 2026-12-01T23:53:22Z
+
+## registry (Forgejo, authenticated GET)
+{"repositories":["aiopslab/fulcio"]}
+
+portal tags http=404
+
+## workflow file present on the branch?
+total 36
+drwxr-xr-x 2 root root  4096 Dec  1 23:54 .
+drwxr-xr-x 3 root root  4096 Dec  1 23:54 ..
+-rw-r--r-- 1 root root 28019 Dec  1 23:54 p8c-portal-forgejo-release.yml

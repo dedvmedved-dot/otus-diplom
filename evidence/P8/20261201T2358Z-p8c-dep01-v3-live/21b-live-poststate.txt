@@ -1,0 +1,7 @@
+### 4 post-state: must be byte-identical to the pre-state
+No resources found in portal namespace.
+No resources found
+portal-db           1     N/A   1     43d
+portal-db-primary   1     N/A   0     43d
+docker.io/local/otus-diplom-portal:r1 pullPolicy=Never nodeSelector={"kubernetes.io/hostname":"node-01"}
+

@@ -47,7 +47,9 @@ for a in "$@"; do
 done
 
 RUN_ID="$(date -u +%Y%m%dT%H%M%SZ)"
-FAILED=0; UNWOUND=0; STEP="init"
+FAILED=0; UNWOUND=0; STEP="init"; CREATED=0
+# Every run records into its OWN journal file; an explicit JOURNAL (env) wins.
+journal_new_run "$RUN_ID" >/dev/null
 echo "== dep01-apply run=$RUN_ID dry_run=$DRY keep_tunnel=$KEEP_TUNNEL migrator_probe=$MIG_PROBE scl=$DO_SCL recreate=$RECREATE state=$STATE_DIR"
 
 # ─────────────────────── the single unwind path ────────────────────────────
@@ -56,15 +58,19 @@ unwind() {
   if [ "$rc" != 0 ] && [ "$FAILED" = 1 ]; then
     if [ "$DRY" = 0 ] && [ "$AUTO_RB" = 1 ] && [ "$UNWOUND" = 0 ]; then
       UNWOUND=1
-      if [ "$(journal_rows)" -gt 0 ]; then
-        echo "== UNWIND (step=$STEP): removing every object created by run $RUN_ID"
+      # Only objects created BY THIS RUN are eligible: a refusal at the gate
+      # happens before journal_init, so CREATED stays 0 and no rollback runs at
+      # all (a stale journal from an earlier run can never be unwound here —
+      # #340 review item 2).
+      if [ "$CREATED" -gt 0 ] && [ "$(journal_rows)" -gt 0 ]; then
+        echo "== UNWIND (step=$STEP): removing the $CREATED object(s) created by run $RUN_ID"
         if bash "$HERE/dep01-rollback.sh" --from-journal "$JOURNAL"; then
           echo "== UNWIND=COMPLETE"
         else
           echo "!! UNWIND reported errors — inspect journal $JOURNAL manually"
         fi
       else
-        echo "== UNWIND: journal empty, nothing was created"
+        echo "== UNWIND: this run created nothing (journal $JOURNAL empty) — no rollback attempted"
       fi
     elif [ "$DRY" = 1 ]; then
       echo "== UNWIND: dry run, nothing was persisted"
@@ -113,7 +119,17 @@ create_obj() { # create_obj <label> <file> <kind> <name>
   fi
   uid=$(printf '%s' "$doc" | k_create) || abort "create failed: $kind/$name"
   [ -n "${uid:-}" ] || abort "create returned no uid for $kind/$name"
-  journal_add "$label" "$kind" "$name" "$uid"
+  # A create without a journal row is an object nobody can unwind: if the row
+  # cannot be written, delete the object right away BY ITS UID and stop.
+  if ! journal_add "$label" "$kind" "$name" "$uid"; then
+    echo "!! journal write failed after creating $kind/$name uid=$uid — removing it" >&2
+    if k_delete_uid "$kind" "$name" "$uid"; then
+      echo "   removed $kind/$name uid=$uid (journal unwritable)" >&2
+      abort "journal write failed for $kind/$name (object removed by uid)"
+    fi
+    abort "journal write failed AND cleanup failed for $kind/$name uid=$uid — MANUAL REMOVAL REQUIRED"
+  fi
+  CREATED=$((CREATED + 1))
   echo "   created $kind/$name uid=$uid"
 }
 
@@ -221,7 +237,13 @@ if [ "$MIG_PROBE" = 1 ]; then
   else
     uid=$(printf '%s' "$doc" | k_create) || abort "create failed: job/$job"
     [ -n "${uid:-}" ] || abort "create returned no uid for job/$job"
-    journal_add S3b job "$job" "$uid"
+    if ! journal_add S3b job "$job" "$uid"; then
+      echo "!! journal write failed after creating job/$job uid=$uid — removing it" >&2
+      k_delete_uid job "$job" "$uid" \
+        || abort "journal write failed AND job/$job uid=$uid could not be removed — MANUAL REMOVAL REQUIRED"
+      abort "journal write failed for job/$job (removed by uid)"
+    fi
+    CREATED=$((CREATED + 1))
     echo "   created job/$job uid=$uid (image=$img)"
     k -n "$NS" wait --for=condition=complete --timeout=180s "job/$job" || \
       { k -n "$NS" logs "job/$job" --tail=40 2>&1 | sed 's/^/   /'; abort "migrator probe did not complete"; }
@@ -234,6 +256,7 @@ if [ "$MIG_PROBE" = 1 ]; then
     if k_delete_uid job "$job" "$uid"; then
       echo "   removed probe job/$job (uid precondition)"
       journal_drop S3b job "$job"
+      CREATED=$((CREATED - 1))
     else
       abort "cannot remove probe job/$job (left in the journal for the unwind path)"
     fi
@@ -259,7 +282,7 @@ fi
 if [ "$RECREATE" = 1 ]; then
   STEP=recreate
   echo "== recreate: delete the portal pod by UID precondition and require health again"
-  pod=$(k -n "$NS" get pods -l app.kubernetes.io/name=pak-portal \
+  pod=$(k -n "$NS" get pods -l "$(deploy_selector)" \
         -o jsonpath='{.items[?(@.status.phase=="Running")].metadata.name}' | awk '{print $1}')
   [ -n "${pod:-}" ] || abort "no running portal pod found"
   pod_uid=$(k_uid pod "$pod")

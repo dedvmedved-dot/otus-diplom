@@ -1,0 +1,6 @@
+--- 08-db-activity.txt ---
+--- captured 2026-12-01T23:58:31Z host=node-01 ns=portal ---
+primary=portal-db-2
+2
+10.244.190.41|idle|2026-12-01 23:52:02.677633+00
+rc=0

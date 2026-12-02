@@ -1,0 +1,7 @@
+### 6 UID-precondition proof: DELETE svc/portal with a deliberately wrong uid
+live uid=a2c7ed63-4d84-4402-bda9-5913d1784278
+Error from server (Conflict): Operation cannot be fulfilled on Service "portal": the UID in the precondition (00000000-0000-0000-0000-000000000000) does not match the UID in record (a2c7ed63-4d84-4402-bda9-5913d1784278). The object might have been deleted and then recreated
+DELETE_RC=1
+Warning: v1 Endpoints is deprecated in v1.33+; use discovery.k8s.io/v1 EndpointSlice
+after: uid=a2c7ed63-4d84-4402-bda9-5913d1784278 endpoints=10.244.190.41
+

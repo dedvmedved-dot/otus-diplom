@@ -14,6 +14,13 @@
 #   MOCK_PULL_POLICY   imagePullPolicy
 #   MOCK_NODESELECTOR  nodeSelector ("" = none)
 #   MOCK_POD_IMAGEID   imageID reported for the ready portal pod
+#   MOCK_POD_IMAGEID2  imageID of a SECOND ready pod ("" = single pod)
+#   MOCK_SELECTOR      Deployment selector returned by deploy_selector
+#   MOCK_SELECTOR_FAIL 1 = deploy_selector fails (unreadable)
+#   MOCK_NETPOL_READ_FAIL 1 = reading a live NetworkPolicy fails
+#   MOCK_NETPOL_YAML_<NAME>  live YAML for that policy (default: valid UDP+TCP)
+#   MOCK_PDB_ALL / MOCK_HPA_ALL / MOCK_LIST_FAIL  cluster-wide LIST results
+#   MOCK_JOURNAL_UNWRITABLE 1 = journal_add fails (append to /dev/full)
 #   MOCK_MGMT_RC       0/1 for mgmt_probe
 #   MOCK_API_CODE      code for the unauthenticated Service probe
 #   MOCK_PUB_AUTH      code for the authorized publication probe
@@ -37,10 +44,26 @@ k() {
     echo "networkpolicy/${name:-mock}"; return 0
   fi
   case "$*" in
-    *"get netpol -A --no-headers"*) echo "${MOCK_NETPOL_ALL:-}" ;;
-    *"get hpa -A --no-headers"*)    echo "${MOCK_HPA_ALL:-}" ;;
-    *"get pods -l app.kubernetes.io/name=pak-portal"*"status.phase"*) echo "${MOCK_RUNNING_POD:-portal-abc123}" ;;
-    *"get pods -l app.kubernetes.io/name=pak-portal"*"podIP"*) echo "${MOCK_POD_IPS:-10.244.190.41}" ;;
+    *"get netpol -A"*"no-headers"*)
+      if [ "${MOCK_LIST_FAIL:-}" = 1 ]; then echo "Error from server (Forbidden): networkpolicies is forbidden"; return 1; fi
+      echo "${MOCK_NETPOL_ALL:-}" ;;
+    *"get pdb -A"*"no-headers"*)
+      if [ "${MOCK_LIST_FAIL:-}" = 1 ]; then echo "Error from server (Forbidden): poddisruptionbudgets is forbidden"; return 1; fi
+      echo "${MOCK_PDB_ALL:-}" ;;
+    *"get hpa -A"*"no-headers"*)
+      if [ "${MOCK_LIST_FAIL:-}" = 1 ]; then echo "Error from server (Forbidden): horizontalpodautoscalers is forbidden"; return 1; fi
+      echo "${MOCK_HPA_ALL:-}" ;;
+    *"get pods -l "*"status.phase"*) echo "${MOCK_RUNNING_POD:-portal-abc123}" ;;
+    *"get pods -l "*"podIP"*) echo "${MOCK_POD_IPS:-10.244.190.41}" ;;
+    *"get pods -l "*"containerStatuses"*)
+      printf '%s\t%s\tportal=%s \n' "${MOCK_POD_NAME:-portal-abc123}" "${MOCK_POD_READY:-True}" "${MOCK_POD_IMAGEID:-}"
+      [ -n "${MOCK_POD_IMAGEID2:-}" ] && printf 'portal-def456\tTrue\tportal=%s \n' "$MOCK_POD_IMAGEID2"
+      return 0 ;;
+    *"get networkpolicy "*"-o yaml"*)
+      local all="$*" pname
+      pname="${all#*get networkpolicy }"; pname="${pname%% *}"
+      if [ "${MOCK_NETPOL_READ_FAIL:-}" = 1 ]; then echo "Error from server (Forbidden): networkpolicies \"$pname\" is forbidden"; return 1; fi
+      mock_netpol_yaml "$pname" ;;
     *"get job portal-migrate-0001"*) echo "${MOCK_JOB_SUCCEEDED:-1}" ;;
     *"logs"*)                       echo "${MOCK_JOB_LOG:-2026/12/01 00:00:00 migration version 1 applied (checksum 53e37c762d9e)}" ;;
     *"wait --for"*|*"rollout status"*) return 0 ;;
@@ -85,6 +108,45 @@ k_create() {
   printf '%s\t%s\tuid-%s-%s\n' "$kind" "$name" "$name" "$seq" >>"$MOCK_DIR/objects.tsv"
   printf 'uid-%s-%s' "$name" "$seq"
 }
+
+# Deployment selector, as the real deploy_selector would return it.
+deploy_selector() {
+  [ "${MOCK_SELECTOR_FAIL:-}" = 1 ] && return 1
+  echo "${MOCK_SELECTOR:-app.kubernetes.io/name=pak-portal}"
+}
+
+# Live NetworkPolicy document; per-name override MOCK_NETPOL_YAML_<UPPER_NAME>.
+mock_netpol_yaml() {
+  local name="$1" var
+  var="MOCK_NETPOL_YAML_$(printf '%s' "$name" | tr 'a-z-' 'A-Z_')"
+  if [ -n "${!var:-}" ]; then printf '%s\n' "${!var}"; return 0; fi
+  cat <<'YAML'
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+spec:
+  egress:
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+      podSelector:
+        matchLabels:
+          k8s-app: kube-dns
+    ports:
+    - port: 53
+      protocol: UDP
+    - port: 53
+      protocol: TCP
+YAML
+}
+
+# Journal write seam: MOCK_JOURNAL_UNWRITABLE=1 makes the append fail, which is
+# what a full disk / read-only state dir looks like to dep01-apply.sh.
+journal_add() {
+  if [ "${MOCK_JOURNAL_UNWRITABLE:-}" = 1 ]; then return 1; fi
+  printf '%s\t%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "$4" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >>"$JOURNAL"
+}
+
 k_delete_uid() {
   local kind="$1" name="$2" uid="$3" cur
   mock_objects
@@ -135,6 +197,6 @@ psql_primary() {
     *pg_stat_replication*) echo "${MOCK_CNPG_STREAM:-2}" ;;
   esac
 }
-ready_pod_imageids() {
-  printf 'portal-abc123\tTrue\tportal=%s \n' "${MOCK_POD_IMAGEID:-docker.io/local/otus-diplom-portal:r1 imageID=docker.io/library/import@sha256:114e0e70}"
-}
+# ready_pod_imageids is NOT mocked: the real function runs against the mocked
+# `kubectl get pods -l <deployment selector>`, so the selector plumbing and the
+# multi-pod loop are covered by the tests (#340 review item 3).

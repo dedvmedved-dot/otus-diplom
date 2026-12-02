@@ -1,0 +1,9 @@
+--- 09-migrator.txt ---
+--- captured 2026-12-01T23:58:32Z host=node-01 ns=portal ---
+NAME                  STATUS     COMPLETIONS   DURATION   AGE
+portal-migrate-0001   Complete   1/1           4s         79m
+
+2026/12/01 22:38:49 migration version 1 applied (checksum 53e37c762d9e)
+
+1|53e37c762d9efd4f8985ad848d33a6a3604c4554e65accb39429d14d62dfdbe7|4c09d6b4a85e2d021516244988f48b92eade7acf
+rc=0

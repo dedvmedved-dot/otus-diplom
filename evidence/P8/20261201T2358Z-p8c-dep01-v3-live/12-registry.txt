@@ -1,0 +1,9 @@
+--- 12-registry.txt ---
+--- captured 2026-12-01T23:58:35Z host=node-01 ns=portal ---
+## /v2/_catalog
+{"repositories":["aiopslab/fulcio"]}
+
+## tags for the portal repository
+http=404
+{"errors":[{"code":"NAME_UNKNOWN","message":""}]}
+

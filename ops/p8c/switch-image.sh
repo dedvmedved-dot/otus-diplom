@@ -57,8 +57,9 @@ bash "$HERE/release-precondition.sh" --allow-unswitched || die "gate closed — 
 
 lock_ref=$(awk '/^image:/{f=1} f&&/^  registry:/{gsub(/[" ]/,"",$2); print $2; exit}' "$REPO_ROOT/portal/versions.lock")
 lock_digest=$(awk '/^image:/{f=1} f&&/^  digest:/{sub(/#.*/,""); gsub(/[" ]/,"",$2); print $2; exit}' "$REPO_ROOT/portal/versions.lock")
-split_registry_ref "$lock_ref"
-target="${REG_REF_PATH}@${lock_digest}"
+# full reference INCLUDING the registry host — the Deployment and the pod imageID
+# are compared to exactly this string (no substring match, #340 review).
+target=$(full_image_ref_from_lock "$lock_ref" "$lock_digest")
 echo "== target image: ${target}"
 
 if [ -n "$PULL_SECRET" ] && ! k -n "$NS" get secret "$PULL_SECRET" >/dev/null 2>&1; then
@@ -95,7 +96,7 @@ k -n "$NS" get pods -l app.kubernetes.io/name=pak-portal -o wide | sed 's/^/   /
 
 if [ "$RECREATE" = 1 ]; then
   echo "== recreate: delete the pod by uid precondition, require a healthy replacement"
-  pod=$(k -n "$NS" get pods -l app.kubernetes.io/name=pak-portal \
+  pod=$(k -n "$NS" get pods -l "$(deploy_selector)" \
         -o jsonpath='{.items[?(@.status.phase=="Running")].metadata.name}' | awk '{print $1}')
   [ -n "${pod:-}" ] || die "no running portal pod"
   pod_uid=$(k_uid pod "$pod")
@@ -105,12 +106,13 @@ fi
 
 echo "== evidence: imageID of every ready pod"
 bad=0
+pods_raw=$(ready_pod_imageids) || die "cannot enumerate pods by the deployment selector"
 while IFS=$'\t' read -r p ready cstats; do
   [ "${ready:-}" = True ] || continue
   iid=$(printf '%s' "$cstats" | tr ' ' '\n' | awk -F= '$1=="portal"{sub(/^portal=/,""); print}' | tail -1)
   echo "   $p imageID=${iid:-<none>}"
-  case "${iid:-}" in *"${target}"*) : ;; *) bad=$((bad + 1)) ;; esac
-done <<<"$(ready_pod_imageids)"
+  if image_ref_eq "${iid:-}" "$target"; then :; else bad=$((bad + 1)); fi
+done <<<"$pods_raw"
 [ "$bad" = 0 ] || die "ready pod(s) run an imageID different from ${target}"
 
 echo "== health"
