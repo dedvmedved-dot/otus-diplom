@@ -1,0 +1,7 @@
+2026-12-02T09:09:18Z
+RC_FINAL_AUTO=20
+live.revision              : 3
+DIFF[vs_forward] pod_template_sha256
+PREFLIGHT=DRIFT
+1/1 revision=3
+2026-12-02T09:09:21Z

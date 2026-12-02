@@ -1,0 +1,10 @@
+2026-12-02T09:04:28Z
+POD=fulcio-758ddf96b5-p9hf6
+=== init container: check-ctlog-health
+  % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+                                 Dload  Upload   Total   Spent    Left  Speed
+{"certificates":["MIIB+DCCAZ2gAwIBAgIUPHg60sAfNZDvZfmYr+i58a03AHswCgYIKoZIzj0EAwIwSTERMA8GA1UECgwIYWlvcHNsYWIxNDAyBgNVBAMMK290dXMtZGlwbG9tIHByaXZhdGUgU2lnc3RvcmUgRnVsY2lvIFJvb3QgQ0EwHhcNMjYxMTI5MjE1NjUzWhcNMzYxMTI2MjE1NjUzWjBJMREwDwYDVQQKDAhhaW9wc2xhYjE0MDIGA1UEAwwrb3R1cy1kaXBsb20gcHJpdmF0ZSBTaWdzdG9yZSBGdWxjaW8gUm9vdCBDQTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABINTO/YhuUAPg6utyYkWWAoITcjR+g3mkineF8zLkE+RhK0tKxONW05RIKSnwWZD/iK8yfGGrm/zC8xzmc/cyp6jYzBhMB0GA1UdDgQWBBS43KnwlWteVYshDzQu5QTRBFbDeDAfBgNVHSMEGDAWgBS43KnwlWteVYshDzQu5QTRBFbDeDAPBgNVHRMBAf8EBTADAQH/MA4GA1UdDwEB/wQEAwIBBjAKBggqhkjOPQQDAgNJADBGAiEA0LsLCN9aaXY2BpBbb2acNShb0/fO11SdKtpqjdL6LCsCIQDXFGGgUOmXakKtOy8BjyTzO1IT62XBvQFW9qzFOTaikw=="]}
+  0     0   0     0   0     0     0     0  --:--:-- --:--:-- --:--:--     0100   702 100   702   0     0 159763     0  --:--:-- --:--:-- --:--:-- 175500
+=== init container: verify-ctlog-get-roots
+CT-GATE: OK http=200 certificates=1 first_cert_der_bytes=508 url=http://ctlog.sigstore.svc/sigstorescaffolding/ct/v1/get-roots
+2026-12-02T09:04:29Z

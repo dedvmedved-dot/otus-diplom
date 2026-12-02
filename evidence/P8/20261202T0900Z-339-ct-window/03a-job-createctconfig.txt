@@ -1,0 +1,4 @@
+2026-12-02T09:00:38Z
+job.batch/sigstore-ctlog-createctconfig condition met
+RC_JOB1=0
+2026-12-02T09:00:56Z

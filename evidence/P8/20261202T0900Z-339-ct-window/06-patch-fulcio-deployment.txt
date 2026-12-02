@@ -1,0 +1,5 @@
+2026-12-02T09:02:41Z
+deployment.apps/fulcio patched
+RC_PATCH=0
+3
+2026-12-02T09:02:42Z
