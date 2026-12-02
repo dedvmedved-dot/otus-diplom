@@ -1,0 +1,36 @@
+## snapshot (object state; the wall-clock time is recorded in 61/65)
+
+### objects in ns portal
+NAME                                           MIN AVAILABLE   MAX UNAVAILABLE   ALLOWED DISRUPTIONS   AGE
+poddisruptionbudget.policy/portal-db           1               N/A               1                     43d
+poddisruptionbudget.policy/portal-db-primary   1               N/A               0                     43d
+
+NAME                            READY   STATUS      RESTARTS   AGE    IP               NODE      NOMINATED NODE   READINESS GATES
+pod/portal-845fdc9949-6wrr4     1/1     Running     0          112m   10.244.190.41    node-01   <none>           <none>
+pod/portal-db-1                 2/2     Running     0          42d    10.244.254.108   node-03   <none>           <none>
+pod/portal-db-2                 2/2     Running     0          42d    10.244.190.50    node-01   <none>           <none>
+pod/portal-db-3                 2/2     Running     0          42d    10.244.184.22    node-02   <none>           <none>
+pod/portal-migrate-0001-jzm8p   0/1     Completed   0          113m   10.244.190.37    node-01   <none>           <none>
+
+NAME                     READY   UP-TO-DATE   AVAILABLE   AGE    CONTAINERS   IMAGES                                  SELECTOR
+deployment.apps/portal   1/1     1            1           112m   portal       docker.io/local/otus-diplom-portal:r1   app.kubernetes.io/name=pak-portal
+
+### our object names anywhere in the cluster
+<none>
+poddisruptionbudget.policy/portal-db
+poddisruptionbudget.policy/portal-db-primary
+
+### resourceVersions / uids of the objects this package would touch
+error: error parsing jsonpath {range .metadata}{deploy/portal uid={.uid} rv={.resourceVersion} gen={.generation}{"\n"}{end}, unrecognized character in action: U+007B '{'
+pod/portal-845fdc9949-6wrr4 uid=d2724126-3b75-4d71-bc8a-475c337602bc rv=59360799
+pod/portal-db-1 uid=111affe8-63e5-4536-92cd-3c6136188073 rv=29201201
+pod/portal-db-2 uid=ec54a01c-9e2d-4655-8bf0-5dae59fab4c9 rv=29201714
+pod/portal-db-3 uid=dabe1b80-84d1-4d06-9e7f-d7ce69bf9b49 rv=29200858
+pod/portal-migrate-0001-jzm8p uid=1998e28a-f337-431b-a513-8a50fe284782 rv=59360402
+poddisruptionbudget.policy/portal-db uid=8b9a3b19-4baa-4ad3-ad37-c12a61d30bb2 rv=29201205
+poddisruptionbudget.policy/portal-db-primary uid=30c03b11-9638-46c7-a970-d0a5cbc31776 rv=29201717
+
+### counts
+netpol=0
+hpa=0
+pdb=2

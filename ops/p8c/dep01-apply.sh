@@ -46,9 +46,11 @@ for a in "$@"; do
   esac
 done
 
-RUN_ID="$(date -u +%Y%m%dT%H%M%SZ)"
+RUN_ID="$(date -u +%Y%m%dT%H%M%SZ)-$$"
 FAILED=0; UNWOUND=0; STEP="init"; CREATED=0
-# Every run records into its OWN journal file; an explicit JOURNAL (env) wins.
+# Every run reserves its OWN empty journal file with an atomic O_EXCL create; a
+# JOURNAL inherited from the environment is reported and ignored, so neither a
+# same-second name collision nor a leftover file can mix two runs' rows.
 journal_new_run "$RUN_ID" >/dev/null
 echo "== dep01-apply run=$RUN_ID dry_run=$DRY keep_tunnel=$KEEP_TUNNEL migrator_probe=$MIG_PROBE scl=$DO_SCL recreate=$RECREATE state=$STATE_DIR"
 
@@ -282,9 +284,16 @@ fi
 if [ "$RECREATE" = 1 ]; then
   STEP=recreate
   echo "== recreate: delete the portal pod by UID precondition and require health again"
-  pod=$(k -n "$NS" get pods -l "$(deploy_selector)" \
-        -o jsonpath='{.items[?(@.status.phase=="Running")].metadata.name}' | awk '{print $1}')
-  [ -n "${pod:-}" ] || abort "no running portal pod found"
+  # The selector is a precondition of this step: without it the pod query below
+  # would silently match nothing (or everything) and the delete would target the
+  # wrong object. Fail BEFORE any request that depends on it.
+  sel=$(deploy_selector) || abort "recreate: cannot read the Deployment selector — no pod is touched"
+  [ -n "${sel:-}" ] || abort "recreate: the Deployment selector is empty — no pod is touched"
+  pod=$(k -n "$NS" get pods -l "$sel" \
+        -o jsonpath='{.items[?(@.status.phase=="Running")].metadata.name}') \
+        || abort "recreate: cannot list pods by selector '$sel' — no pod is touched"
+  pod=$(printf '%s\n' "$pod" | awk '{print $1}')
+  [ -n "${pod:-}" ] || abort "no running portal pod found for selector '$sel'"
   pod_uid=$(k_uid pod "$pod")
   [ -n "${pod_uid:-}" ] || abort "cannot read uid of pod/$pod"
   if [ "$DRY" = 1 ]; then

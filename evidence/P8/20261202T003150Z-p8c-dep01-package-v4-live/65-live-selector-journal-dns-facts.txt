@@ -1,0 +1,18 @@
+### journal files reserved under /tmp/p8c-state-verify
+journal-20261202T003155Z-2000290.tsv rows=0
+итого 24
+drwxr-xr-x   2 root root  4096 дек  2 03:31 .
+drwxrwxrwt 196 root root 20480 дек  2 03:32 ..
+-rw-r--r--   1 root root     0 дек  2 03:31 journal-20261202T003155Z-2000290.tsv
+
+### deploy_selector on the live Deployment (go-template, no jsonpath)
+deploy_selector_rc=0 selector=app.kubernetes.io/name=pak-portal
+
+### the pod query that recreate/switch now perform after the rc check
+portal-845fdc9949-6wrr4	Running	docker.io/library/import-2026-12-02@sha256:114e0e7057e04e1edc7b8e6172647ab8ad417af2707ad436c4d661cb3c945147
+
+### DNS structural assertion on the LIVE baseline (no policy exists yet)
+dns_assert: baseline-allow-dns-egress selects kube-dns:53 UDP+TCP
+file_assert_rc=0
+dns_live_assert: cannot read live policy baseline-allow-dns-egress (rc=1): Error from server (NotFound): networkpolicies.networking.k8s.io "baseline-allow-dns-egress" not found
+live_assert_rc=1 (1 expected: policy not applied yet)

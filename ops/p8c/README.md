@@ -30,8 +30,14 @@ Dry run (no mutation; validates parsing + API acceptance of every object):
 `bash ops/p8c/dep01-apply.sh --dry-run --keep-tunnel --migrator-probe --scl`
 
 Rollback of a live run (UID-preconditioned, reverse order):
-`bash ops/p8c/dep01-rollback.sh --from-journal /var/tmp/p8c-dep01-state/journal.tsv`
+`bash ops/p8c/dep01-rollback.sh --from-journal /var/tmp/p8c-dep01-state/journal-<run-id>.tsv`
 Plan only, sends no request: add `--dry-run`.
+
+Every `dep01-apply.sh` run reserves its **own** journal file with an atomic
+`O_EXCL` create (`journal-<run-id>-N.tsv`) and prints it at the end; a `JOURNAL`
+value inherited from the environment is reported and ignored. A file that already
+exists is never appended to, so an earlier run's rows can never be unwound by a
+later one, and two runs started in the same second get different files.
 
 ## Current gate state (2026-12-02T00:00Z)
 
@@ -57,6 +63,14 @@ uid unchanged).
 | 3. `path@digest` substring ignored the registry host / selector read but unused | `image_ref_eq` compares the FULL reference (host+path+digest) after canonicalising only the runtime prefixes (`docker.io/library/x`, `index.docker.io/`), in gate **and** postcheck **and** switch; the pod query uses the Deployment's own `spec.selector.matchLabels`; every Ready pod is checked | T24/T25 (foreign host → closed), T26 (canon unit), T30 (second Ready pod on another image), T31 (query carries the Deployment selector) |
 | 4. DNS checked against the Git file, PDB skipped, refused LIST read as empty | `dns_live_assert` reads the LIVE NetworkPolicy and fails if it cannot be read; `foreign_objects` checks netpol+hpa+**pdb** and treats a refused cluster-wide LIST as a failure | T32 (live object differs from a correct file → FAIL), T33 (unreadable → FAIL), T34 (our PDB in a foreign ns), T35 (LIST refused → FAIL) |
 
+## Review-pass guarantees (3rd architectural review, #341 @ b30ed7d)
+
+| review point | what the code does now | regression test |
+|---|---|---|
+| 1. journal id to the second, inherited `JOURNAL` wins, append to an existing file | `journal_new_run` reserves a NEW file with `set -o noclobber` (`>`), retries `-1..-99` on collision, ignores an inherited `JOURNAL` (and says so), refuses to run in a subshell (the export would be lost) and `journal_init` refuses a non-empty file | T37 (same-second collision + old non-empty file + subshell call), T38 (apply with an inherited `JOURNAL`: stale file intact, fresh empty journal, no DELETE) |
+| 2. `deploy_selector` used `jsonpath={range $k,$v := …}` — kubectl rejects it, so the selector was always empty and both recreate branches used it unchecked | Go template `{{range $k,$v := .spec.selector.matchLabels}}…`, rc propagated, empty/space/brace output rejected; both recreate branches (`dep01-apply.sh`, `switch-image.sh`) read the selector, check rc and non-emptiness, and only then query pods; postcheck has its own hard verdict for the selector | T39 (stub kubectl: ok / error / empty), T42 (postcheck FAILs on an unreadable selector), T43 (no inline `-l "$(deploy_selector)"` left), T31 (query carries the selector) |
+| 3. DNS grep did not bind peer, port and protocol (5353/UDP+5353/TCP passed) | `dns_shape_assert` parses `spec.egress` structurally: splits rules, binds each rule's `to:`/`from:` peer to THAT rule's `ports:` entries, compares port numbers exactly (53, not a substring of 5353) and treats an unparseable document as a failure | T40 (5353/UDP+5353/TCP rejected), T41 (peer in one rule, ports in another rejected), T19 (UDP-only rejected), T32/T33 (LIVE object / unreadable) |
+
 ## What each script guarantees
 
 | script | guarantee |
@@ -79,7 +93,7 @@ fail-closed, never a silent pass.
 ## Tests
 
 ```bash
-bash ops/p8c/tests/run-tests.sh        # 36 checks, offline, no cluster
+bash ops/p8c/tests/run-tests.sh        # 43 checks, offline, no cluster
 bash ops/p8c/tests/run-tests.sh -v     # with each script's full output
 ```
 

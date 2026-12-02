@@ -20,6 +20,11 @@
 #   T32/T33 LIVE policy differs from Git / unreadable    -> postcheck rc=1
 #   T34/T35 our PDB in a foreign ns / LIST refused       -> postcheck rc=1
 #   T36 journal unwritable after create                  -> object removed by uid
+#   T37 journal id collision / old file / subshell call   -> each run reserves a new file
+#   T38 inherited JOURNAL                                -> ignored, stale file intact
+#   T39 deploy_selector (go-template, error, empty)      -> rc=1, never an empty selector
+#   T40/T41 DNS 5353 or split peer/ports                 -> rejected structurally
+#   T42/T43 selector unreadable / inline substitution    -> postcheck FAIL, no inline use
 #
 # usage: run-tests.sh [-v]
 set -uo pipefail
@@ -487,6 +492,142 @@ t21_migrator_reachable_field() {
   check T21 "migrator probe keeps image/job placeholders the apply step substitutes" $ok
 }
 
+# ─────────────── review items 1/2/3 (#341, 3rd pass, live evidence) ────────
+t37_journal_is_reserved_per_run() {
+  fresh_mock
+  local s; s=$(mktemp)
+  cat >"$s" <<'EOS'
+set -uo pipefail
+. "$LIB"
+mkdir -p "$STATE_DIR"
+# an EARLIER run's file with the same base name, still non-empty
+old="$STATE_DIR/journal-20261202T000000Z.tsv"
+printf 'S3\tnetworkpolicy\tleft-over\tuid-old\t2026-12-01T00:00:00Z\n' >"$old"
+journal_new_run 20261202T000000Z >/dev/null; j1=$JOURNAL; n1=$(journal_rows)
+journal_add S1 networkpolicy a uid-a
+journal_new_run 20261202T000000Z >/dev/null; j2=$JOURNAL; n2=$(journal_rows)
+echo "same_base j1=$(basename "$j1") j2=$(basename "$j2") rows_first=$n1 rows_second=$n2 rows_j1_after=$(awk 'END{print NR}' "$j1") old_rows=$(awk 'END{print NR}' "$old")"
+# a subshell call would silently lose the export -> must be refused
+sub=$(journal_new_run 20261202T000001Z 2>&1); src=$?
+echo "subshell_rc=$src subshell_msg=$sub reserved_after_subshell=$(ls "$STATE_DIR"/journal-20261202T000001Z*.tsv 2>/dev/null | wc -l)"
+EOS
+  OUT=$(STATE_DIR="$MOCK_DIR/state" JOURNAL="$MOCK_DIR/state/journal.tsv" LIB="$P8C/lib.sh" P8C_TEST_LIB='' bash "$s" 2>&1); RC=$?
+  local ok=1
+  [ "$RC" = 0 ] \
+    && has 'same_base j1=journal-20261202T000000Z-1.tsv' \
+    && has 'j2=journal-20261202T000000Z-2.tsv' \
+    && has 'rows_first=0' && has 'rows_second=0' \
+    && has 'rows_j1_after=1' && has 'old_rows=1' \
+    && has 'subshell_rc=1' && has 'must not be called in a subshell' \
+    && has 'reserved_after_subshell=0' && ok=0
+  check T37 "a new run reserves a fresh journal; same-second collision, old non-empty file and subshell call are refused" $ok
+}
+
+t38_apply_ignores_inherited_journal() {
+  fresh_mock
+  mkdir -p "$STATE_DIR"
+  printf 'S3\tnetworkpolicy\tp8c-portal-flows\tuid-prev-run\t2026-12-01T20:00:00Z\n' >"$JOURNAL"
+  printf 'networkpolicy\tp8c-portal-flows\tuid-prev-run\n' >>"$MOCK_DIR/objects.tsv"
+  run bash "$P8C/dep01-apply.sh" --keep-tunnel --scl
+  local newfiles ok=1
+  newfiles=$(ls "$STATE_DIR"/journal-*.tsv 2>/dev/null | wc -l)
+  [ "$RC" = 1 ] && has 'GATE=CLOSED' \
+    && has 'ignoring inherited JOURNAL' \
+    && ! grep -q 'delete_uid' "$MOCK_DIR/calls.log" \
+    && grep -q 'uid-prev-run' "$MOCK_DIR/objects.tsv" \
+    && [ "$newfiles" -ge 1 ] && ok=0
+  check T38 "apply never adopts an inherited JOURNAL: the stale file stays intact, a new empty journal is reserved" $ok
+}
+
+t39_deploy_selector_parses_and_fails_closed() {
+  local stub; stub=$(mktemp -d)
+  cat >"$stub/kubectl" <<'K'
+#!/usr/bin/env bash
+case "${STUB_MODE:-ok}" in
+  broken) echo "error: error parsing jsonpath {range \$k,\$v := .spec.selector.matchLabels}, unrecognized character in action: U+002C ','" >&2; exit 1 ;;
+  empty)  exit 0 ;;
+  *)      printf 'app.kubernetes.io/name=pak-portal,release=r1,' ;;
+esac
+K
+  chmod +x "$stub/kubectl"
+  OUT=$(cd "$P8C" && { STUB_MODE=ok KUBECTL_BIN="$stub/kubectl" bash -c "set -uo pipefail; P8C_TEST_LIB=''; . ./lib.sh; out=\$(deploy_selector); echo rc=\$? out=\$out"
+    STUB_MODE=broken KUBECTL_BIN="$stub/kubectl" bash -c "set -uo pipefail; P8C_TEST_LIB=''; . ./lib.sh; out=\$(deploy_selector); echo broken_rc=\$? broken_out=\$out"
+    STUB_MODE=empty KUBECTL_BIN="$stub/kubectl" bash -c "set -uo pipefail; P8C_TEST_LIB=''; . ./lib.sh; out=\$(deploy_selector); echo empty_rc=\$? empty_out=\$out"; } 2>&1); RC=$?
+  local ok=1
+  [ "$RC" = 0 ] \
+    && has 'rc=0 out=app.kubernetes.io/name=pak-portal,release=r1' \
+    && has 'broken_rc=1' && has 'empty_rc=1' && ok=0
+  check T39 "deploy_selector returns k=v,k2=v2 via go-template and fails (rc=1) on error or empty output" $ok
+}
+
+t40_dns_rejects_other_ports() {
+  local f; f=$(mktemp)
+  cat >"$f" <<'EOF'
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: p8c-portal-flows
+spec:
+  egress:
+  - to:
+    - podSelector:
+        matchLabels:
+          k8s-app: kube-dns
+    ports:
+    - port: 5353
+      protocol: UDP
+    - port: 5353
+      protocol: TCP
+EOF
+  OUT=$(bash -c "set -uo pipefail; P8C_TEST_LIB=''; . '$P8C/lib.sh'; dns_egress_assert '$f' p8c-portal-flows" 2>&1); RC=$?
+  local ok=1
+  [ "$RC" = 1 ] && has 'does not allow kube-dns port 53' && ok=0
+  check T40 "DNS assertion rejects 5353/UDP+5353/TCP (port numbers compared exactly, not by substring)" $ok
+}
+
+t41_dns_rejects_split_peer_and_ports() {
+  local f; f=$(mktemp)
+  cat >"$f" <<'EOF'
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: p8c-portal-flows
+spec:
+  egress:
+  - to:
+    - podSelector:
+        matchLabels:
+          k8s-app: kube-dns
+  - ports:
+    - port: 53
+      protocol: UDP
+    - port: 53
+      protocol: TCP
+EOF
+  OUT=$(bash -c "set -uo pipefail; P8C_TEST_LIB=''; . '$P8C/lib.sh'; dns_egress_assert '$f' p8c-portal-flows" 2>&1); RC=$?
+  local ok=1
+  [ "$RC" = 1 ] && has 'does not allow kube-dns port 53' && ok=0
+  check T41 "DNS assertion binds peer to its OWN rule (peer in one rule, ports in another is rejected)" $ok
+}
+
+t42_postcheck_selector_failure_is_fail() {
+  fresh_mock; gate_open_env; seed_healthy
+  MOCK_SELECTOR_FAIL=1 run bash "$P8C/postcheck.sh"
+  local ok=1
+  [ "$RC" = 1 ] && has 'FAIL  Deployment selector read from the live Deployment' && ok=0
+  check T42 "an unreadable Deployment selector fails postcheck instead of enumerating zero pods" $ok
+}
+
+t43_no_inline_selector_substitution() {
+  local hits ok=1
+  # only executable lines count: the comments explain the old broken form
+  hits=$(grep -rn --include='*.sh' -- '-l "$(deploy_selector)"' "$P8C" 2>/dev/null \
+          | grep -v '/tests/' | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' | wc -l)
+  OUT="inline_selector_uses=$hits"; RC=0
+  [ "$hits" = 0 ] && ok=0
+  check T43 "recreate branches never substitute deploy_selector inline (it is read, checked, then used)" $ok
+}
+
 echo "== offline harness: real scripts, mocked transport"
 t01_gate_closed_repo_state; t02_gate_open; t03_gate_registry_404; t04_gate_registry_bytes
 t05_gate_wrong_pod_image; t06_gate_ref_path
@@ -503,6 +644,10 @@ t30_second_ready_pod_wrong_image; t31_selector_from_deployment_is_used
 t32_postcheck_uses_live_policy_not_git; t33_postcheck_live_read_error_is_fail
 t34_foreign_pdb_detected; t35_foreign_list_refused_is_fail
 t36_journal_write_failure_removes_created_object
+t37_journal_is_reserved_per_run; t38_apply_ignores_inherited_journal
+t39_deploy_selector_parses_and_fails_closed; t40_dns_rejects_other_ports
+t41_dns_rejects_split_peer_and_ports; t42_postcheck_selector_failure_is_fail
+t43_no_inline_selector_substitution
 
 echo
 echo "== summary PASS=$PASS FAIL=$FAIL"

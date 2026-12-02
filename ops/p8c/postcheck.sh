@@ -66,7 +66,11 @@ expected_ref=$(full_image_ref_from_lock "${lock_ref:-}" "${lock_dig:-}")
 echo "   versions.lock: ref=${lock_ref:-<none>} path=${ref_path:-<none>} digest=${lock_dig:-<none>}"
 echo "   expected full reference: ${expected_ref}"
 pods_ok=0; pods_bad=0; ready_seen=0
-pods_raw=$(ready_pod_imageids) || { echo "   cannot enumerate pods by the deployment selector"; pods_raw=""; }
+# A selector that cannot be read is its own FAIL: enumerating nothing because the
+# selector was empty is not "no pods to check" (#341 review 3).
+pods_raw=$(ready_pod_imageids); sel_rc=$?
+[ "$sel_rc" = 0 ] || echo "   cannot enumerate pods by the deployment selector (rc=$sel_rc)"
+verdict "$sel_rc" "Deployment selector read from the live Deployment"
 while IFS=$'\t' read -r pod ready cstats; do
   [ -n "${pod:-}" ] || continue
   [ "${ready:-}" = True ] || continue

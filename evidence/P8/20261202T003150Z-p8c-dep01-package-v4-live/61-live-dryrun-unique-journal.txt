@@ -1,0 +1,83 @@
+### dry run with a per-run journal
+== dep01-apply run=20261202T003155Z-2000290 dry_run=1 keep_tunnel=1 migrator_probe=1 scl=1 recreate=0 state=/tmp/p8c-state-verify
+-- dry-run: gate skipped (no mutation); a separate PASS of release-precondition.sh is still required for a live run
+== S1 p8c-cnpg-existing-flows
+networkpolicy.networking.k8s.io/p8c-cnpg-existing-flows
+   [dry-run] networkpolicy/p8c-cnpg-existing-flows accepted by the API server (nothing persisted)
+-- hard check: S1: CNPG 3/3 with 2 streaming standbys
+cnpg instances=3 readyInstances=3 primary=portal-db-2
+cnpg streamingStandbys=2
+-- hard check: S1: portal mgmt probes 200 (portal not yet selected by a policy)
+S1 mgmt /startupz=200
+S1 mgmt /readyz=200
+S1 mgmt /livez=200
+== S2a baseline-default-deny-all (transient degradation expected until S3)
+networkpolicy.networking.k8s.io/baseline-default-deny-all
+   [dry-run] networkpolicy/baseline-default-deny-all accepted by the API server (nothing persisted)
+-- hard check: S2a: default-deny present
+   [dry-run] existence of networkpolicy/baseline-default-deny-all not required (nothing persisted)
+-- recorded check: S2a probe (portal readiness is expected to drop until S3)
+S2a mgmt /startupz=200
+S2a mgmt /readyz=200
+S2a mgmt /livez=200
+== S2b baseline-allow-dns-egress
+networkpolicy.networking.k8s.io/baseline-allow-dns-egress
+   [dry-run] networkpolicy/baseline-allow-dns-egress accepted by the API server (nothing persisted)
+-- hard check: S2b: default-deny + allow-dns present
+   [dry-run] existence of networkpolicy/baseline-default-deny-all baseline-allow-dns-egress not required (nothing persisted)
+-- hard check: S2b: allow-dns opens kube-dns 53/UDP+TCP
+dns_assert: baseline-allow-dns-egress selects kube-dns:53 UDP+TCP
+-- recorded check: S2b probe
+S2b mgmt /startupz=200
+S2b mgmt /readyz=200
+S2b mgmt /livez=200
+== S3 p8c-portal-flows + p8c-migrator-flows
+networkpolicy.networking.k8s.io/p8c-portal-flows
+   [dry-run] networkpolicy/p8c-portal-flows accepted by the API server (nothing persisted)
+networkpolicy.networking.k8s.io/p8c-migrator-flows
+   [dry-run] networkpolicy/p8c-migrator-flows accepted by the API server (nothing persisted)
+== S3 addendum p8c-portal-tunnel-ingress (temporary Edge publication path)
+networkpolicy.networking.k8s.io/p8c-portal-tunnel-ingress
+   [dry-run] networkpolicy/p8c-portal-tunnel-ingress accepted by the API server (nothing persisted)
+-- hard check: S3: all DEP-01 policies present
+   [dry-run] existence of networkpolicy/baseline-default-deny-all baseline-allow-dns-egress p8c-portal-flows p8c-migrator-flows not required (nothing persisted)
+-- hard check: S3: portal flows open kube-dns 53/UDP+TCP
+dns_assert: p8c-portal-flows selects kube-dns:53 UDP+TCP
+-- hard check: S3: CNPG still 3/3 streaming
+cnpg instances=3 readyInstances=3 primary=portal-db-2
+cnpg streamingStandbys=2
+-- hard check: S3: portal /startupz /readyz /livez = 200
+S3 mgmt /startupz=200
+S3 mgmt /readyz=200
+S3 mgmt /livez=200
+-- hard check: S3: portal has a live PostgreSQL backend (portal->5432 proven)
+db_proof: portal pod IPs=10.244.190.41 
+db_proof: backend client=10.244.190.41 state=idle backend_start=2026-12-01T23:52:02Z
+db_proof: portal backends=1
+-- recorded check: S3: a new backend was opened after S2a (n/a) — fresh DNS+5432
+db_proof: portal pod IPs=10.244.190.41 
+db_proof: backend client=10.244.190.41 state=idle backend_start=2026-12-01T23:52:02Z
+db_proof: portal backends=1
+-- hard check: S3: unauthenticated Service API stays closed (401/403)
+api unauth /api/v1/health=401
+-- hard check: S3: authorized 200 through the real publication path
+publication: NO CREDENTIALS (PORTAL_BASIC_USER/PORTAL_BASIC_PASS or PORTAL_BASIC_AUTH_FILE) — criterion cannot be evaluated
+   [dry-run] NOTE: 'S3: authorized 200 through the real publication path' reported non-zero (not gating a dry run)
+-- recorded check: S3: anonymous publication stays closed (401/403)
+publication anonymous GET https://chaos.jms-learnops.ru/api/v1/health=401
+== S3b migrator probe under the final policies
+job.batch/portal-migrate-probe-20261202t003155z-2000290
+   [dry-run] job/portal-migrate-probe-20261202t003155z-2000290 accepted by the API server (nothing persisted)
+== SCL-01 HPA + SCL-02 PDB (portal only; CNPG operator PDBs untouched)
+horizontalpodautoscaler.autoscaling/portal
+   [dry-run] horizontalpodautoscaler/portal accepted by the API server (nothing persisted)
+poddisruptionbudget.policy/portal
+   [dry-run] poddisruptionbudget/portal accepted by the API server (nothing persisted)
+-- hard check: SCL: HPA portal present
+   [dry-run] existence of hpa/portal not required (nothing persisted)
+-- hard check: SCL: PDB portal present
+   [dry-run] existence of pdb/portal not required (nothing persisted)
+-- hard check: SCL: operator PDBs untouched (portal-db, portal-db-primary)
+   [dry-run] existence of pdb/portal-db portal-db-primary not required (nothing persisted)
+== DONE run=20261202T003155Z-2000290 journal=/tmp/p8c-state-verify/journal-20261202T003155Z-2000290.tsv
+dry_run_rc=0

@@ -79,20 +79,39 @@ k_delete_uid() {
 
 # ──────────────────────────────── journal ───────────────────────────────────
 # journal row: label <TAB> kind <TAB> name <TAB> uid <TAB> ts — creation order.
-# Each run gets its OWN journal file (journal-<RUN_ID>.tsv): the unwind of one
-# run must never be able to see, let alone delete, an object recorded by another
-# (#340 review item 2). An explicit JOURNAL overrides that.
-journal_new_run() { # journal_new_run <run-id>
-  if [ -z "${JOURNAL:-}" ]; then
-    mkdir -p "$STATE_DIR" || die "cannot create $STATE_DIR"
-    JOURNAL="$STATE_DIR/journal-$1.tsv"
+# EVERY run reserves a NEW, empty journal (journal-<run-id>.tsv) with an atomic
+# O_EXCL create, so two runs can never share a file — not even when they start in
+# the same second, and not when a file with that name is already on disk (an
+# earlier run's rows would otherwise be unwound by this run's EXIT trap).
+# A JOURNAL value inherited from the environment is NOT used for a new run: it
+# is reported and ignored, so a stale path can never resurrect old rows.
+journal_new_run() { # journal_new_run <run-id> — prints the reserved path
+  local base="$1" cand i=0
+  [ -n "${base:-}" ] || die "journal_new_run needs a run id"
+  # In `$(journal_new_run ...)` the export below would be lost and the caller
+  # would keep writing to the OLD journal — the isolation would silently vanish.
+  [ "${BASH_SUBSHELL:-0}" = 0 ] || die "journal_new_run must not be called in a subshell (its JOURNAL export would be lost)"
+  mkdir -p "$STATE_DIR" || die "cannot create $STATE_DIR"
+  if [ -n "${JOURNAL:-}" ]; then
+    echo "note: ignoring inherited JOURNAL=$JOURNAL — this run reserves its own file" >&2
   fi
-  export JOURNAL
-  printf '%s' "$JOURNAL"
+  while [ "$i" -lt 100 ]; do
+    if [ "$i" = 0 ]; then cand="$STATE_DIR/journal-$base.tsv"
+    else                  cand="$STATE_DIR/journal-$base-$i.tsv"; fi
+    # O_EXCL: the create FAILS if the file exists — no append, no reuse.
+    if ( set -o noclobber; : >"$cand" ) 2>/dev/null; then
+      JOURNAL="$cand"; export JOURNAL
+      printf '%s' "$JOURNAL"; return 0
+    fi
+    i=$((i + 1))
+  done
+  die "cannot reserve a fresh journal in $STATE_DIR for run $base (100 names exist)"
 }
 journal_init() {
   [ -n "${JOURNAL:-}" ] || die "journal path is not set (call journal_new_run first)"
-  mkdir -p "$(dirname "$JOURNAL")" || die "cannot create $(dirname "$JOURNAL")"
+  [ -f "$JOURNAL" ]     || die "journal $JOURNAL was not reserved"
+  # A non-empty file here would mean another run's rows are in play: refuse.
+  [ ! -s "$JOURNAL" ]   || die "journal $JOURNAL is not empty — refusing to reuse another run's records"
   : >>"$JOURNAL" || die "cannot write journal $JOURNAL"
 }
 # journal_add returns non-zero if the row could not be written: the caller must
@@ -131,18 +150,106 @@ extract_doc() {
     END { flush() }' "$file"
 }
 
-# dns_shape_assert <text> <label> — structural assertion ON THE GIVEN TEXT that a
-# NetworkPolicy selects kube-dns and opens BOTH UDP and TCP 53 (the only DNS
+# dns_shape_assert <text> <label> — STRUCTURAL assertion on the given text that a
+# single egress rule selects kube-dns and opens port 53 BOTH UDP and TCP (the only
 # shape that works with the Go resolver under default-deny).
+# The previous version grepped `k8s-app: kube-dns`, `port: 53` and counted
+# `protocol:` lines anywhere in the document: a policy with 5353/UDP + 5353/TCP,
+# or one rule with the peer and another with the ports, passed (#340 review 3).
+# This parser walks spec.egress, splits it into rules, binds each rule's peer
+# (to:/from: labels) to that rule's own ports list, and compares port numbers
+# exactly (53, not a substring of 5353). Anything it cannot parse fails closed.
 dns_shape_assert() {
-  local doc="$1" name="$2" udp tcp
+  local doc="$1" name="$2" out rc
   [ -n "$doc" ] || { echo "dns_assert: $name missing (empty document)"; return 1; }
-  udp=$(printf '%s\n' "$doc" | grep -c 'protocol: UDP' || true)
-  tcp=$(printf '%s\n' "$doc" | grep -c 'protocol: TCP' || true)
-  printf '%s\n' "$doc" | grep -q 'k8s-app: kube-dns' || { echo "dns_assert: $name has no kube-dns selector"; return 1; }
-  printf '%s\n' "$doc" | grep -q 'port: 53'          || { echo "dns_assert: $name has no port 53"; return 1; }
-  [ "$udp" -ge 1 ] && [ "$tcp" -ge 1 ] || { echo "dns_assert: $name opens 53 without both UDP and TCP"; return 1; }
-  echo "dns_assert: $name selects kube-dns:53 UDP+TCP"
+  out=$(printf '%s\n' "$doc" | awk '
+function indent(s,   m) { m = match(s, /^[ \t]*/); return m ? RLENGTH : 0 }
+function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
+function unquote(s,   q) { q = sprintf("%c", 39); gsub(q, "", s); gsub("\"", "", s); gsub(/[ \t]/, "", s); return s }
+function hit(proto) {
+  if (proto == "" || proto == "TCP") r_tcp = 1
+  else if (proto == "UDP") r_udp = 1
+}
+function flush_port() {
+  if (!p_active) return
+  if (p_port ~ /^[0-9]+$/) {
+    if (p_end ~ /^[0-9]+$/) { if (53 >= p_port + 0 && 53 <= p_end + 0) hit(p_proto) }
+    else if (p_port + 0 == 53) hit(p_proto)
+  }
+  p_active = 0; p_port = ""; p_proto = ""; p_end = ""
+}
+function port_line(t,   v) {
+  if (t ~ /^port:/)     { v = t; sub(/^port:[ \t]*/, "", v);     p_port = unquote(v) + 0; return 1 }
+  if (t ~ /^endPort:/)  { v = t; sub(/^endPort:[ \t]*/, "", v);  p_end  = unquote(v) + 0; return 1 }
+  if (t ~ /^protocol:/) { v = t; sub(/^protocol:[ \t]*/, "", v); p_proto = toupper(unquote(v)); return 1 }
+  return 0
+}
+function flush_rule() {
+  flush_port()
+  if (inrule && r_dns) {
+    dns_rule = 1
+    if (r_udp && r_tcp) ok = 1
+    else if (r_udp || r_tcp) one_proto = 1
+  }
+  inrule = 0; r_dns = 0; r_udp = 0; r_tcp = 0
+  sect = ""; sect_ind = -1; entry_ind = -1
+}
+function walk(   i, t, ti, v, tail, ei, e_in) {
+  ei = 0
+  for (i = 1; i <= NR; i++) {
+    t = trim(line[i])
+    if (t ~ /^egress:/) { ei = i; e_in = indent(line[i]); break }
+  }
+  if (!ei) { print "has no egress section"; return 1 }
+  tail = trim(line[ei]); sub(/^egress:/, "", tail); gsub(/[ \t]/, "", tail)
+  if (tail == "[]") { print "has an empty egress list"; return 1 }
+  for (i = ei + 1; i <= NR; i++) {
+    t = trim(line[i]); ti = indent(line[i])
+    if (t == "" || t ~ /^#/) continue
+    if (ti <= e_in && t !~ /^-/) break
+    if (t ~ /^-/) {
+      v = t; sub(/^-[ \t]*/, "", v)
+      if (item_ind < 0) item_ind = ti
+      if (ti == item_ind) {
+        flush_rule(); inrule = 1; rule_ind = ti
+        if (v ~ /^to:/)    { sect = "to";    sect_ind = ti }
+        if (v ~ /^from:/)  { sect = "from";  sect_ind = ti }
+        if (v ~ /^ports:/) { sect = "ports"; sect_ind = ti; p_active = 1; port_line(v) }
+        continue
+      }
+      if (sect != "" && ti >= sect_ind && (entry_ind < 0 || ti == entry_ind)) {
+        entry_ind = ti
+        if (sect == "ports") { flush_port(); p_active = 1; port_line(v) }
+        continue
+      }
+      continue
+    }
+    if (!inrule) continue
+    if (ti == rule_ind + 2) {
+      flush_port(); sect = ""; sect_ind = -1; entry_ind = -1
+      if (t ~ /^ports:/) { sect = "ports"; sect_ind = ti }
+      if (t ~ /^to:/)    { sect = "to";    sect_ind = ti }
+      if (t ~ /^from:/)  { sect = "from";  sect_ind = ti }
+      continue
+    }
+    if (sect == "to" || sect == "from") {
+      if (t ~ /^k8s-app:/) { v = t; sub(/^k8s-app:[ \t]*/, "", v); if (unquote(v) == "kube-dns") r_dns = 1 }
+      continue
+    }
+    if (sect == "ports" && p_active) { port_line(t); continue }
+  }
+  flush_rule()
+  if (ok) return 0
+  if (one_proto) { print "opens 53 without both UDP and TCP"; return 1 }
+  if (!dns_rule) { print "has no kube-dns egress peer"; return 1 }
+  print "does not allow kube-dns port 53 UDP+TCP inside one egress rule"; return 1
+}
+BEGIN { inrule = 0; ok = 0; dns_rule = 0; one_proto = 0; sect = ""; sect_ind = -1; item_ind = -1; rule_ind = -1; entry_ind = -1; p_active = 0; p_port = ""; p_proto = ""; p_end = "" }
+{ line[NR] = $0 }
+END { exit walk() }'); rc=$?
+  if [ "$rc" = 0 ]; then echo "dns_assert: $name selects kube-dns:53 UDP+TCP"; return 0; fi
+  echo "dns_assert: $name ${out:-structural check failed}"
+  return 1
 }
 
 # dns_egress_assert <file> <doc-name> — the same assertion against the manifest in
@@ -168,10 +275,23 @@ dns_live_assert() {
   dns_shape_assert "$doc" "live/$name"
 }
 
-# deploy_selector — the Deployment's own label selector as "k=v,k2=v2"; an empty
-# or unreadable selector is an error (it would silently select nothing).
+# deploy_selector — the Deployment's own label selector as "k=v,k2=v2".
+# rc=1 when the Deployment cannot be read or carries no matchLabels: an empty
+# selector would silently enumerate NOTHING (and `kubectl get pods -l ""` is not
+# an error, it is a lie), so callers must fail before they touch pods.
+# The previous implementation used `jsonpath={range $k,$v := ...}` — kubectl's
+# jsonpath parser rejects it ("unrecognized character in action: U+002C ','"),
+# so the selector was ALWAYS empty while the function still returned 0
+# (#341 review 3). A Go template is used instead, and rc is propagated.
 deploy_selector() {
-  k -n "$NS" get deploy portal -o jsonpath='{range $k,$v := .spec.selector.matchLabels}{$k}={$v},{end}' 2>/dev/null | sed 's/,$//'
+  local out
+  out=$(k -n "$NS" get deploy portal \
+        -o go-template='{{range $k,$v := .spec.selector.matchLabels}}{{$k}}={{$v}},{{end}}' 2>/dev/null) || return 1
+  out="${out%,}"
+  case "$out" in
+    ""|*" "*|*"{"*|*"}"*|*"<"*) echo "deploy_selector: unusable selector '${out}'" >&2; return 1 ;;
+  esac
+  printf '%s' "$out"
 }
 
 # foreign_objects — names of THIS package's objects that exist outside ns $NS.

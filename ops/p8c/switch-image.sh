@@ -96,9 +96,15 @@ k -n "$NS" get pods -l app.kubernetes.io/name=pak-portal -o wide | sed 's/^/   /
 
 if [ "$RECREATE" = 1 ]; then
   echo "== recreate: delete the pod by uid precondition, require a healthy replacement"
-  pod=$(k -n "$NS" get pods -l "$(deploy_selector)" \
-        -o jsonpath='{.items[?(@.status.phase=="Running")].metadata.name}' | awk '{print $1}')
-  [ -n "${pod:-}" ] || die "no running portal pod"
+  # An unreadable/empty selector is refused here, before the pod query — the old
+  # inline `-l "$(deploy_selector)"` swallowed the failure (#341 review 3).
+  sel=$(deploy_selector) || die "cannot read the Deployment selector — no pod is touched"
+  [ -n "${sel:-}" ] || die "the Deployment selector is empty — no pod is touched"
+  pod=$(k -n "$NS" get pods -l "$sel" \
+        -o jsonpath='{.items[?(@.status.phase=="Running")].metadata.name}') \
+        || die "cannot list pods by selector '$sel' — no pod is touched"
+  pod=$(printf '%s\n' "$pod" | awk '{print $1}')
+  [ -n "${pod:-}" ] || die "no running portal pod for selector '$sel'"
   pod_uid=$(k_uid pod "$pod")
   k_delete_uid pod "$pod" "$pod_uid" || die "pod delete by uid precondition failed"
   k -n "$NS" rollout status deploy/portal --timeout=300s || die "replacement pod did not become ready"
