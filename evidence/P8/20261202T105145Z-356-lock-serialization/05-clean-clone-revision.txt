@@ -1,0 +1,65 @@
+P8C #356 — clean clone revision actually executed
+================================================
+UTC=2026-12-02T10:54:12Z
+CLONE=/tmp/p357-clean  (git clone --branch engineer/352-forward-ttl-lock)
+
+$ git log -1 --format="%H %ci %s"
+9dbdb3a918c73f49285d2f3245afc57d1ac9c006 2026-12-02 10:46:37 +0000 fix(P8 #356): сериализация публикации и удаления замка окна, отказ acquire без канала выдачи токена
+
+$ git status --porcelain   (пусто = рабочее дерево не менялось прогонами)
+rc=0
+
+$ git rev-parse HEAD:manifests/sigstore/ct-enable/window_lock.py  (blob)
+ce7dbede095446692eb30cb3d4de026b86ce7d76
+
+$ sha256sum проверенных файлов клона
+89e866fdb73d904a9a64cdb3287d79ab265eeac44bf66d88fec869afcd060d59  manifests/sigstore/ct-enable/window_lock.py
+38064b77e84cd2120595bddcb2cc7c45c9d151952ae8b3cbe7560b7cee21435a  manifests/sigstore/ct-enable/test_package_327.py
+a4d684e68707332bef97f6500d41f45ba014e28aca26c7cd41480876b243635e  manifests/sigstore/ct-enable/verify_327_package.py
+
+$ git diff --stat 7a7d768..HEAD  (весь диff по отношению к базе architect/338-window)
+ docs/p8/352-forward-ttl-lock.md                    |  350 +++++
+ .../00-scope-and-inputs.txt                        |   29 +
+ .../01-test-run.txt                                |  423 ++++++
+ .../02-package-verify.txt                          |   71 +
+ .../03-window-fixture-provenance.txt               |   15 +
+ .../04-r2-untouched.txt                            |   20 +
+ .../05-clean-clone-revision.txt                    |   11 +
+ .../20261202T094324Z-352-forward-ttl-lock/INDEX.md |   34 +
+ .../fulcio-deployment.forward-window-339.json      |  265 ++++
+ .../scripts/preflight_prestate.py                  |  761 +++++++++++
+ .../scripts/rollback_fulcio_ct.py                  |  303 +++++
+ .../scripts/test_package_327.py                    | 1254 +++++++++++++++++
+ .../scripts/verify_327_package.py                  |  294 ++++
+ .../scripts/window_lock.py                         |  275 ++++
+ .../00-scope-and-inputs.txt                        |   39 +
+ .../01-test-run.txt                                |  455 +++++++
+ .../02-package-verify.txt                          |   80 ++
+ .../03-prefix-negative-control.txt                 |   35 +
+ .../04-r2-untouched.txt                            |   24 +
+ .../05-clean-clone-revision.txt                    |   31 +
+ .../20261202T102021Z-355-lock-ownership/INDEX.md   |   44 +
+ .../fulcio-deployment.forward-window-339.json      |  265 ++++
+ .../scripts/prefix-negative-control.py             |  174 +++
+ .../scripts/preflight_prestate.py                  |  779 +++++++++++
+ .../scripts/rollback_fulcio_ct.py                  |  328 +++++
+ .../scripts/test_package_327.py                    | 1418 ++++++++++++++++++++
+ .../scripts/verify_327_package.py                  |  323 +++++
+ .../scripts/window_lock.py                         |  408 ++++++
+ manifests/sigstore/ct-enable/README.md             |   46 +-
+ manifests/sigstore/ct-enable/fixtures/README.md    |   28 +
+ .../fulcio-deployment.forward-window-339.json      |  265 ++++
+ manifests/sigstore/ct-enable/preflight_prestate.py |  516 ++++++-
+ manifests/sigstore/ct-enable/rollback_fulcio_ct.py |   75 +-
+ manifests/sigstore/ct-enable/test_package_327.py   |  917 ++++++++++++-
+ manifests/sigstore/ct-enable/verify_327_package.py |   88 ++
+ manifests/sigstore/ct-enable/window_lock.py        |  512 +++++++
+ 36 files changed, 10827 insertions(+), 128 deletions(-)
+
+$ git diff --stat d613e74..HEAD  (только правка #356)
+ docs/p8/352-forward-ttl-lock.md                    |  75 ++++++++
+ manifests/sigstore/ct-enable/README.md             |   7 +-
+ manifests/sigstore/ct-enable/test_package_327.py   | 181 +++++++++++++++++-
+ manifests/sigstore/ct-enable/verify_327_package.py |  31 ++-
+ manifests/sigstore/ct-enable/window_lock.py        | 212 +++++++++++++++------
+ 5 files changed, 449 insertions(+), 57 deletions(-)

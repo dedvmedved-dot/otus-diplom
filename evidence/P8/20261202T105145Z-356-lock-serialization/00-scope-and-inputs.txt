@@ -1,0 +1,43 @@
+P8C #356 — сериализация смены владельца замка окна и канал выдачи capability
+=============================================================================
+UTC=2026-12-02T10:51:45Z
+ISSUE=https://git.aiopslab.online/aiopslab/otus-diplom/issues/357
+REVIEW=docs/p8/356-architect-review.md @ 276466a7c88a3d147ce990915045a746d4961870
+PR=https://git.aiopslab.online/aiopslab/otus-diplom/pulls/353
+BRANCH=engineer/352-forward-ttl-lock
+BASE=architect/338-window @ 7a7d768e3fdbdc5916ab8f7a00c2580403120dfc
+CODE_REVISION=9dbdb3a918c73f49285d2f3245afc57d1ac9c006 (чистый клон /tmp/p357-clean)
+PREFIX_REVISION=52bc725eb4737d09a491ceb0fc846f8b3447919c (window_lock.py до правки, только контроль)
+
+INPUTS (read-only):
+  evidence/P8/20261201T203305Z-332-r2-ct-gate-scan-fault/  (пакет r2, не изменён)
+  manifests/sigstore/ct-enable/fixtures/fulcio-deployment.forward-window-339.json
+  /tmp/scaffold-chart/scaffold (scaffold 0.6.125, внешний каталог, не коммитится)
+  /root/pinned-curlimages-curl-935d9100/rootfs (rootfs закреплённого образа гейта)
+
+WHAT THIS EVIDENCE IS / IS NOT
+  IS: офлайн-регрессия двух исправлений #356 — (1) проверка владельца и удаление замка
+      выполняются в одной критической секции (flock на постоянном inode .window-gate),
+      (2) прямой acquire без канала выдачи capability отвергается до создания чего-либо —
+      плюс контроль непустоты на коде до правки.
+  IS NOT: окно, чтение кластера, мутация контура, выпуск сертификата, подпись,
+          повторный прогон r2 или ретроактивный PASS для DRIFT окна 02.12.2026.
+  Кластер не читался: kubectl в тестах — только fake_kubectl.py; Secret не читался;
+  допуска на окно нет; PR не слит.
+
+COMMANDS (в чистом клоне на CODE_REVISION):
+  1) test_package_327.py --kit manifests/sigstore/ct-enable \
+       --package-dir evidence/P8/20261201T203305Z-332-r2-ct-gate-scan-fault \
+       --pre-dir evidence/P8/20261201T203305Z-332-r2-ct-gate-scan-fault \
+       --pinned-rootfs /root/pinned-curlimages-curl-935d9100/rootfs
+     -> RESULT=PASS checks=443 failed=0                      (01-test-run.txt)
+  2) verify_327_package.py --evidence evidence/P8/20261201T203305Z-332-r2-ct-gate-scan-fault \
+       --chart /tmp/scaffold-chart/scaffold \
+       --pinned-rootfs /root/pinned-curlimages-curl-935d9100/rootfs
+     -> PACKAGE=PASS checks=558 failed_steps=0               (02-package-verify.txt)
+  3) scripts/prefix-negative-control.sh  (тот же test_package_327.py, window_lock.py @ 52bc725)
+     -> RESULT=FAIL checks=443 failed=7, из них 7 в секции H (#356)  (03-prefix-negative-control.txt)
+
+ENVIRONMENT
+Linux 337424.fornex.cloud 6.8.0-142-generic #142-Ubuntu SMP PREEMPT_DYNAMIC Wed Sep  2 14:24:27 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+python 3.12.3 PyYAML 6.0.1
