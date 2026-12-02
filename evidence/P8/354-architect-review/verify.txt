@@ -1,0 +1,71 @@
+
+===== render + derivation (#327): rc=0 checks=41 -> PASS
+  PASS  committed limited-fulcio-patch.json is exactly what this render produces  [7a49dc1307ef176d… ]
+  PASS  committed limited-fulcio-config-merge.json is exactly what this render produces  [e386bc64c002134b… ]
+  PASS  committed limited-ct-objects.yaml is exactly what this render produces  [92066b4bc6664558… ]
+  PASS  committed provenance matches the regenerated provenance
+  
+  RESULT=PASS checks=41 failed=0
+
+===== legacy verifier (#320): rc=0 checks=32 -> PASS
+  PASS  rendered config.json equals fulcio-config.forgejo-subject.json
+  PASS  reverse-apply (rollback) succeeds
+  PASS  rolled-back file is byte-identical to baseline
+  PASS  rolled-back render is structurally identical to the baseline render  [Secrets redacted; document set compared by kind/namespace/name]
+  
+  RESULT=PASS checks=32 failed=0
+
+===== gate + rollback tests (#327/#330): rc=0 checks=405 -> PASS
+  PASS  post-TTL rollback dry-run is permitted only with the proof (rc 0, no mutation)  [rc=0]
+  PASS  release by a foreign run is refused (rc 32)  [rc=32]
+  PASS  the owner's lock survived the foreign release attempt
+  PASS  lock records run_id, owner and an RFC3339 utc_acquired  [{"host": "337424.fornex.cloud", "owner": "offline-test", "pid": 3448010, "run_id": "run-352-d", "schema": "p8c-window-lo]
+  
+  RESULT=PASS checks=405 failed=0
+
+===== index completeness: evidence/P8/20261201T094338Z-324-ct-san-proof/INDEX.md: rc=0 checks=0 -> PASS
+  # index under test: evidence/P8/20261201T094338Z-324-ct-san-proof/INDEX.md
+  # listed entries  : 37
+  PRESENT  37/37 entries byte-exact (size + sha256)
+  UNLISTED none
+  RESULT=PASS listed=37 present=37 missing_or_mismatch=0 unlisted=0
+
+===== index completeness: evidence/P8/20261201T203305Z-332-r2-ct-gate-scan-fault/INDEX.md: rc=0 checks=0 -> PASS
+  # index under test: evidence/P8/20261201T203305Z-332-r2-ct-gate-scan-fault/INDEX.md
+  # listed entries  : 24
+  PRESENT  24/24 entries byte-exact (size + sha256)
+  UNLISTED none
+  RESULT=PASS listed=24 present=24 missing_or_mismatch=0 unlisted=0
+
+===== static guards
+PASS  preflight issues get-only kubectl calls (no mutating verb in any call)  [verbs observed as first argv: none mutating]
+PASS  preflight touches Secret objects by name only, never with -o json
+PASS  rollback guards the delete list before the first mutation
+PASS  the guard compares an exact (apiVersion, kind, namespace, name) set
+PASS  the guard refuses a duplicate document, a foreign namespace and a missing namespace
+PASS  the guard no longer trusts a document count or a kind/name pair
+PASS  rollback never deletes through the object file (no `delete -f`)
+PASS  rollback deletes explicit kind/name/namespace from the validated set
+PASS  the admitted set counts exactly 12 unique tuples  [12 tuples]
+PASS  rollback refuses to run unless the state is exactly FORWARD_STATE
+PASS  gate is fail-closed: explicit 200 check and non-zero exit on every other outcome
+PASS  gate has no allow-list bypass in executable code (no --fail / || true / set +e)
+PASS  the control-byte scan reads the raw body and runs before the JSON reader  [scan at 880, reader at 7826]
+PASS  the scan cannot fail open: tr and wc each have their own status check before awk  [separate commands, no pipeline]
+PASS  the scan's byte count is validated as a number before it is compared
+PASS  the string reader refuses every byte below 0x20, not only LF, TAB and CR  [byte comparison in the C locale]
+PASS  #352 preflight verifies the window lock before its first kubectl call
+PASS  #352 rollback verifies the window lock before the guard and the first mutation
+PASS  #352 a lock is published atomically and never taken over by age
+PASS  #352 forward derivation models API defaulting instead of filtering live fields
+PASS  #352 absence is legitimate only after the Job's OWN deadline, with evidence
+PASS  #352 the 12 admitted identities are 10 permanent + 2 Jobs with TTL 3600  [10 permanent + 2 Jobs]
+PASS  #352 creation stage records a UID/Complete/completionTime/TTL proof per Job
+
+===== pinned applet inventory (re-derived from the image rootfs)
+PASS  the inventory header names the image the rendered gate actually runs  [docker.io/curlimages/curl@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40 vs docker.io/curlimages/curl@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40]
+PASS  the inventory is not a subset: it lists the whole busybox of that image  [305 words]
+PASS  busybox --list inside the rootfs succeeds (305 words)  []
+PASS  the committed applet list == the list derived from the rootfs  [only-on-disk=[] only-committed=[]]
+
+PACKAGE=PASS checks=505 failed_steps=0
