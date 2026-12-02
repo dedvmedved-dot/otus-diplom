@@ -1,0 +1,10 @@
+PASS  #356 acquire without --token-file is refused with rc 35  [rc=35 LOCK=REFUSED rc=35 acquire refuses to create a lock without a capability channel: pass --t]
+PASS  #356 the refused acquire created no lock directory, no lock and no gate  [['cluster-rb-old-deadline.json', 'shim-wc-oneshot', 'shim-tr-pass', 'cluster-ttl]
+PASS  #356 the refusal prints no capability (no 64-hex secret anywhere in its output)
+PASS  #356 run hands its capability to the child through the environment  [rc=0 token_len=64]
+PASS  #356 run never prints the capability and writes no capability file  [['.window-gate']]
+PASS  #356 the gate inode is permanent: it survives the release, the lock does not
+PASS  #356 an overlapping release never deletes the successor's lock (wrapper past the instance check + child release + successor acquire)
+PASS  #356 a writer blocked by a held gate fails closed with rc 30  [rc=30]
+PASS  #356 the blocked writer left the owner's lock intact
+RESULT=PASS checks=443 failed=0
