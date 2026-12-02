@@ -271,7 +271,36 @@ def main():
                    'add_argument("--now"' not in pre_src and "a.now" not in pre_src
                    and "def utc_now" in pre_src))
     guards.append(("#355 both production CLIs accept the capability file",
-                   '\"--token-file\"' in rb and '\"--token-file\"' in pre_src))
+                   '"--token-file"' in rb and '"--token-file"' in pre_src))
+    # ---- #356: publication and deletion are one critical section; acquire needs a channel
+    guards.append(("#356 every writer takes an flock on a permanent gate inode inside the lock dir",
+                   "import fcntl" in wl and "def gate(lock_dir)" in wl
+                   and 'GATE_FILE = ".window-gate"' in wl
+                   and "fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)" in wl
+                   and "os.O_RDWR | os.O_CREAT" in wl
+                   and "GATE_WAIT_SECONDS" in wl))
+    guards.append(("#356 the gate inode is never unlinked (a deleted gate would split the mutex)",
+                   not any("unlink" in ln and "GATE_FILE" in ln for ln in wl.splitlines()),
+                   "no unlink of the gate"))
+    guards.append(("#356 release re-verifies and unlinks under ONE gate hold",
+                   "with gate(lock_dir):" in wl
+                   and wl.index("def release(") < wl.index("with gate(lock_dir):", wl.index("def release("))
+                   < wl.index("d = verify(lock_dir, run_id, token)", wl.index("def release("))
+                   < wl.index("os.unlink(path)", wl.index("def release("))
+                   and wl.index("os.unlink(path)", wl.index("def release("))
+                   < wl.index("return d", wl.index("def release("))))
+    guards.append(("#356 acquire publishes under the same gate",
+                   "with gate(lock_dir):" in wl
+                   and wl.index("def acquire(") < wl.index("with gate(lock_dir):", wl.index("def acquire("))
+                   < wl.index("os.link(tmp, path)", wl.index("def acquire("))))
+    guards.append(("#356 a direct acquire without a capability channel is refused before any side effect",
+                   "RC_NO_CHANNEL = 35" in wl
+                   and "if not token_file and not in_memory:" in wl
+                   and wl.index("if not token_file and not in_memory:", wl.index("def acquire("))
+                   < wl.index("os.makedirs(lock_dir", wl.index("def acquire("))))
+    guards.append(("#356 run is the in-memory channel and no subcommand prints the capability",
+                   "in_memory=True" in wl and "print(token" not in wl
+                   and "print(TOKEN_ENV" not in wl))
     for g in guards:
         name, ok = g[0], g[1]
         detail = f"  [{g[2]}]" if len(g) > 2 else ""

@@ -40,6 +40,17 @@ plus the regressions they could cause.
      never reused, preflight/rollback refuse without their own lock, and rollback
      on DRIFT - including post-TTL absence without evidence - mutates nothing.
 
+  H. serialized ownership transfer and the mandatory channel (#356)
+     Checking the instance and unlinking the name were two operations: a successor
+     could publish between them and the old owner's unlink would delete the
+     successor's lock. Every writer now publishes/removes under an flock on a
+     permanent gate inode. The interval is replayed on the real code: a wrapper is
+     past its instance check, the child releases the same lock, a successor
+     acquires, then the wrapper unlinks. On the pre-fix code the successor's lock
+     is deleted, here it survives. A direct `acquire` without `--token-file` is
+     refused with 35 before it creates anything, and no subcommand prints the
+     capability.
+
 No cluster, no Secret content, no certificate issuance, no signature.
 """
 import argparse
@@ -48,12 +59,14 @@ import hashlib
 import http.server
 import json
 import os
+import re
 import shutil
 import socketserver
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 from datetime import datetime, timedelta, timezone
 
 import yaml
@@ -1105,8 +1118,9 @@ def lock_tests(package_dir, pre_dir, kit, work):
     # D2. a lock is never taken over because it looks old
     stale_dir = os.path.join(work, "lock-stale")
     stale_out = os.path.join(work, "out-stale")
+    stale_tok = os.path.join(work, "capability-stale.token")
     subprocess.run([sys.executable, wl, "acquire", "--lock-dir", stale_dir, "--run-id", "old-run",
-                    "--owner", "old"], capture_output=True)
+                    "--owner", "old", "--token-file", stale_tok], capture_output=True)
     lock_file = os.path.join(stale_dir, "window.lock")
     doc = json.load(open(lock_file))
     doc["utc_acquired"] = "2020-01-01T00:00:00Z"
@@ -1359,6 +1373,170 @@ def lock_tests(package_dir, pre_dir, kit, work):
           "no --now in help")
 
 
+RELEASE_INTERVAL_WRAPPER = r'''
+import importlib.util, os, sys, time
+kit, lock_dir, run_id, token_path, ready, go = sys.argv[1:7]
+spec = importlib.util.spec_from_file_location("wl_under_test", os.path.join(kit, "window_lock.py"))
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+token = open(token_path).read().strip()
+real_unlink = os.unlink
+def slow_unlink(path, *a, **k):
+    if os.path.basename(str(path)) == "window.lock":
+        open(ready, "w").write("past-the-instance-check")
+        deadline = time.time() + 30
+        while not os.path.exists(go) and time.time() < deadline:
+            time.sleep(0.02)
+    return real_unlink(path, *a, **k)
+os.unlink = slow_unlink
+try:
+    d = m.release(lock_dir, run_id, token)
+    print("RELEASE=OK instance=" + d["instance"])
+except m.LockError as e:
+    print("RELEASE=REFUSED rc=%s %s" % (e.code, e))
+    raise SystemExit(e.code)
+'''
+
+
+def serialization_tests(kit, work):
+    """#356: publication and deletion are one critical section, and a direct
+    acquire without a capability channel is refused before it creates anything."""
+    print("\n== H. #356 serialized ownership transfer and the mandatory channel ==")
+    wl = os.path.join(kit, "window_lock.py")
+
+    def wl_run(*args, **kw):
+        return subprocess.run([sys.executable, wl] + list(args), capture_output=True,
+                              text=True, **kw)
+
+    # H1. a direct acquire without a channel: rc 35 and ZERO side effects
+    nc_dir = os.path.join(work, "lock-no-channel")
+    r = wl_run("acquire", "--lock-dir", nc_dir, "--run-id", "run-nc", "--owner", "A")
+    check("#356 acquire without --token-file is refused with rc 35", r.returncode == 35,
+          f"rc={r.returncode} {(r.stdout + r.stderr).strip()[:90]}")
+    check("#356 the refused acquire created no lock directory, no lock and no gate",
+          not os.path.exists(nc_dir), str(os.listdir(work))[:80])
+    check("#356 the refusal prints no capability (no 64-hex secret anywhere in its output)",
+          re.search(r"\b[0-9a-f]{64}\b", r.stdout + r.stderr) is None)
+
+    # H2. `run` is the in-memory channel: the child gets the token, stdout does not
+    mem_dir = os.path.join(work, "lock-mem")
+    mem_out = os.path.join(work, "out-mem")
+    child_tok_out = os.path.join(work, "child-token.txt")
+    child2 = os.path.join(work, "mem-child.py")
+    open(child2, "w").write("import os\n"
+                            "open(os.environ['CHILD_TOKEN_OUT'], 'w')"
+                            ".write(os.environ['P8C_LOCK_TOKEN'])\n")
+    r = subprocess.run([sys.executable, wl, "run", "--lock-dir", mem_dir, "--out-root", mem_out,
+                        "--run-id", "run-mem", "--owner", "A", "--", sys.executable, child2],
+                       capture_output=True, text=True,
+                       env=dict(os.environ, CHILD_TOKEN_OUT=child_tok_out))
+    tok = open(child_tok_out).read().strip() if os.path.exists(child_tok_out) else ""
+    check("#356 run hands its capability to the child through the environment",
+          r.returncode == 0 and len(tok) == 64, f"rc={r.returncode} token_len={len(tok)}")
+    check("#356 run never prints the capability and writes no capability file",
+          tok and tok not in r.stdout and tok not in r.stderr
+          and sorted(os.listdir(mem_dir)) == [".window-gate"],
+          str(sorted(os.listdir(mem_dir))))
+    check("#356 the gate inode is permanent: it survives the release, the lock does not",
+          os.path.exists(os.path.join(mem_dir, ".window-gate"))
+          and not os.path.exists(os.path.join(mem_dir, "window.lock")))
+
+    # H3. THE interval from #356: wrapper W is past its instance check, the child C
+    #     releases the same lock, a successor B acquires, then W finishes its unlink.
+    #     Without serialization W deletes B's lock; with the gate B's lock survives.
+    wrapper = os.path.join(work, "wrapper-release.py")
+    open(wrapper, "w").write(RELEASE_INTERVAL_WRAPPER)
+    violations = []
+    for i in range(3):
+        lock_dir = os.path.join(work, f"lock-race356-{i}")
+        tok_a = os.path.join(work, f"cap-a-{i}.token")
+        tok_b = os.path.join(work, f"cap-b-{i}.token")
+        ready = os.path.join(work, f"ready-{i}")
+        go = os.path.join(work, f"go-{i}")
+        setup = wl_run("acquire", "--lock-dir", lock_dir, "--run-id", "run-A", "--owner", "A",
+                       "--token-file", tok_a)
+        if setup.returncode != 0:
+            violations.append(f"iter {i}: setup rc={setup.returncode}")
+            continue
+        p_w = subprocess.Popen([sys.executable, wrapper, kit, lock_dir, "run-A", tok_a, ready, go],
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        t0 = time.monotonic()
+        while not os.path.exists(ready) and time.monotonic() - t0 < 20:
+            time.sleep(0.01)
+        if not os.path.exists(ready):
+            p_w.kill()
+            violations.append(f"iter {i}: the wrapper never reached the interval")
+            continue
+        p_c = subprocess.Popen([sys.executable, wl, "release", "--lock-dir", lock_dir,
+                                "--run-id", "run-A", "--token-file", tok_a],
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        time.sleep(0.8)
+        p_b = subprocess.Popen([sys.executable, wl, "acquire", "--lock-dir", lock_dir,
+                                "--run-id", "run-B", "--owner", "B", "--token-file", tok_b],
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        time.sleep(1.2)
+        open(go, "w").write("go")
+        out_w, _ = p_w.communicate(timeout=60)
+        out_c, _ = p_c.communicate(timeout=60)
+        out_b, _ = p_b.communicate(timeout=60)
+        lock_file = os.path.join(lock_dir, "window.lock")
+        if p_b.returncode != 0:
+            violations.append(f"iter {i}: successor B rc={p_b.returncode} {out_b.strip()[:80]}")
+        elif not os.path.exists(lock_file):
+            violations.append(f"iter {i}: B acquired but its lock was DELETED by the "
+                              f"overlapping release (W: {out_w.strip()[:60]} | "
+                              f"C rc={p_c.returncode})")
+        elif json.load(open(lock_file)).get("run_id") != "run-B":
+            violations.append(f"iter {i}: surviving lock is not B's")
+        else:
+            v = wl_run("verify", "--lock-dir", lock_dir, "--run-id", "run-B",
+                       "--token-file", tok_b)
+            if v.returncode != 0:
+                violations.append(f"iter {i}: B's lock does not verify with B's capability")
+    check("#356 an overlapping release never deletes the successor's lock "
+          "(wrapper past the instance check + child release + successor acquire)",
+          not violations, "; ".join(violations)[:200])
+
+    # H4. the gate REALLY serializes: a held gate makes a writer fail closed (30),
+    #     not wait forever and not proceed.
+    gate_dir = os.path.join(work, "lock-gate")
+    gate_tok = os.path.join(work, "capability-gate.token")
+    wl_run("acquire", "--lock-dir", gate_dir, "--run-id", "run-gate", "--owner", "A",
+           "--token-file", gate_tok)
+    holder = os.path.join(work, "hold-gate.py")
+    open(holder, "w").write("import fcntl, os, sys, time\n"
+                            "fd = os.open(os.path.join(sys.argv[1], '.window-gate'),\n"
+                            "             os.O_RDWR | os.O_CREAT, 0o600)\n"
+                            "fcntl.flock(fd, fcntl.LOCK_EX)\n"
+                            "open(sys.argv[2], 'w').write('held')\n"
+                            "time.sleep(float(sys.argv[3]))\n")
+    held = os.path.join(work, "gate-held")
+    p_h = subprocess.Popen([sys.executable, holder, gate_dir, held, "6"])
+    t0 = time.monotonic()
+    while not os.path.exists(held) and time.monotonic() - t0 < 20:
+        time.sleep(0.01)
+    m = load_module(os.path.join(kit, "window_lock.py"), "wl_gate_probe")
+    m.GATE_WAIT_SECONDS = 0.6
+    code = None
+    try:
+        m.release(gate_dir, "run-gate", open(gate_tok).read().strip())
+    except m.LockError as e:
+        code = e.code
+    check("#356 a writer blocked by a held gate fails closed with rc 30", code == 30, f"rc={code}")
+    gate_lock = os.path.join(gate_dir, "window.lock")
+    check("#356 the blocked writer left the owner's lock intact",
+          os.path.exists(gate_lock) and json.load(open(gate_lock)).get("run_id") == "run-gate")
+    p_h.wait(timeout=30)
+
+
+def load_module(path, name):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--kit", required=True)
@@ -1404,6 +1582,7 @@ def main():
         rollback_tests(package_dir, pre_dir, kit, work)
         forward_ttl_tests(package_dir, pre_dir, kit, work)
         lock_tests(package_dir, pre_dir, kit, work)
+        serialization_tests(kit, work)
     finally:
         shutil.rmtree(work, ignore_errors=True)
 

@@ -38,6 +38,39 @@ hands the plaintext token to the winner alone:
 A lock written by the previous schema is unreadable by this version and is
 refused as LOCK_INVALID (33) - fail-closed, never guessed.
 
+Publication and deletion are serialized (#356)
+-----------------------------------------------
+Checking that the lock still carries our `instance` and then `unlink`-ing the
+name are two operations: a successor may publish a new lock at the same path in
+between, and the unlink would then delete the SUCCESSOR's lock. A capability
+cannot close that interval by itself, and assuming a compromised token is not
+needed for it - the wrapped child and its wrapper both legitimately hold the
+release right.
+
+Therefore every writer takes an exclusive `flock` on a permanent, never deleted
+service inode (`window.lock`'s sibling `GATE_FILE` in the same directory, so the
+same local filesystem) and does its whole publication or removal inside it:
+
+  * `acquire` publishes the lock (`os.link`) under the gate;
+  * `release` re-reads, re-verifies OUR instance and `unlink`s under the SAME
+    gate hold, so no successor can publish between the check and the delete.
+
+The gate inode is created once with `O_CREAT` (never `O_EXCL`, never unlinked),
+so every process maps the same inode on the same filesystem. `flock` is released
+by the kernel when the descriptor closes, so a killed holder cannot wedge the
+window; a holder that stays stuck past GATE_WAIT_SECONDS fails closed with 30
+instead of hanging forever. A network filesystem with unreliable flock semantics
+is not a valid lock directory - the window lock is a local-FS contract.
+
+Capability channel is mandatory for `acquire` (#356)
+-----------------------------------------------------
+A direct `acquire` without `--token-file` used to succeed, leave the window
+locked and throw away the only copy of the token: nobody could ever release it.
+Such a call is now refused with 35 BEFORE the lock directory, the lock or the
+token is created - zero side effects. `run` is the in-memory channel and keeps
+the token in its own process/environment on purpose; a direct CLI `acquire` must
+name a file. The capability is never printed to stdout by any subcommand.
+
 How
 ---
 `acquire` writes a complete JSON document to `window.lock` inside the lock
@@ -64,9 +97,12 @@ Exit codes (stable contract):
       to another run, or the instance changed before release)
   33  LOCK_UNREADABLE / LOCK_INVALID (fail-closed, never guessed)
   34  TOKEN_FILE_EXISTS (a capability file is never reused)
+  35  TOKEN_CHANNEL_REQUIRED (a direct acquire without a capability channel)
   N  the wrapped command's own exit code (128+N for a signal)
 """
 import argparse
+import contextlib
+import fcntl
 import hashlib
 import json
 import os
@@ -75,16 +111,20 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 from datetime import datetime, timezone
 
 SCHEMA = "p8c-window-lock/2"
 LOCK_FILE = "window.lock"
+GATE_FILE = ".window-gate"
 TOKEN_ENV = "P8C_LOCK_TOKEN"
+GATE_WAIT_SECONDS = 30.0
 RC_BUSY = 30
 RC_EVIDENCE_REUSED = 31
 RC_NOT_OWNER = 32
 RC_INVALID = 33
 RC_TOKEN_EXISTS = 34
+RC_NO_CHANNEL = 35
 
 
 class LockError(RuntimeError):
@@ -115,6 +155,49 @@ def parse_rfc3339(text):
 
 def lock_path(lock_dir):
     return os.path.join(lock_dir, LOCK_FILE)
+
+
+@contextlib.contextmanager
+def gate(lock_dir):
+    """Exclusive inter-process gate serializing every writer of the lock (#356).
+
+    The gate lives on a permanent inode in the lock directory itself, so it is on
+    the same local filesystem as `window.lock` and every process that touches the
+    lock opens the SAME inode. It is created with O_CREAT and is never unlinked:
+    deleting it would let two processes hold locks on two different inodes under
+    one name and silently reopen the release/acquire interval.
+
+    `flock` is dropped by the kernel when the descriptor closes (including on
+    SIGKILL), so a dead holder cannot wedge the window. A live holder that keeps
+    the gate for longer than GATE_WAIT_SECONDS is reported as LOCK_BUSY rather
+    than blocking the caller forever.
+    """
+    if not os.path.isdir(lock_dir):
+        raise LockError(RC_BUSY, f"lock directory {lock_dir} does not exist")
+    path = os.path.join(lock_dir, GATE_FILE)
+    try:
+        fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
+    except OSError as e:
+        raise LockError(RC_INVALID, f"cannot open the window gate {path}: {e}")
+    try:
+        deadline = time.monotonic() + GATE_WAIT_SECONDS
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError:
+                if time.monotonic() >= deadline:
+                    raise LockError(RC_BUSY, f"the window gate {path} stayed locked for "
+                                             f"{GATE_WAIT_SECONDS:g}s: another writer of the window "
+                                             f"lock is still inside its critical section")
+                time.sleep(0.05)
+        yield
+    finally:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        except OSError:
+            pass
+        os.close(fd)
 
 
 def token_hash(instance, token):
@@ -190,15 +273,27 @@ def _write_token_file(path, token):
         os.fsync(f.fileno())
 
 
-def acquire(lock_dir, run_id, owner, token_file=None):
+def acquire(lock_dir, run_id, owner, token_file=None, in_memory=False):
     """Atomically create the window lock and return (doc, capability token).
 
     The content is written to a temp file first and published with os.link, which
     fails with EEXIST if the lock already exists - so a reader can never observe a
-    half-written lock, and an existing lock is never replaced. The token is minted
-    here, its SHA-256 goes into the lock, and the plaintext is returned to this
-    caller only (#355).
+    half-written lock, and an existing lock is never replaced. Publication happens
+    under the window gate, so it cannot interleave with a release (#356). The
+    token is minted here, its SHA-256 goes into the lock, and the plaintext is
+    returned to this caller only (#355).
+
+    A capability must have somewhere to go (#356): either `token_file` or the
+    caller's own memory (`in_memory=True`, used by `run`). Without a channel the
+    lock would be created and the only token discarded, so the call is refused
+    with 35 BEFORE anything is created.
     """
+    if not token_file and not in_memory:
+        raise LockError(RC_NO_CHANNEL,
+                        "acquire refuses to create a lock without a capability channel: pass "
+                        "--token-file to store the token (0600, never reused), or use `run`, which "
+                        "keeps it in memory; otherwise the window would be locked and the only "
+                        "copy of the token lost")
     if not isinstance(run_id, str) or not run_id.strip():
         raise LockError(RC_INVALID, "run_id must be a non-empty string")
     if not isinstance(owner, str) or not owner.strip():
@@ -217,37 +312,38 @@ def acquire(lock_dir, run_id, owner, token_file=None):
         "token_sha256": token_hash(instance, token),
     }
     path = lock_path(lock_dir)
-    fd, tmp = tempfile.mkstemp(prefix=".window-lock-", dir=lock_dir)
-    published = False
-    token_created = False
-    try:
-        with os.fdopen(fd, "w") as f:
-            json.dump(doc, f, indent=2, sort_keys=True)
-            f.write("\n")
-            f.flush()
-            os.fsync(f.fileno())
-        if token_file:
-            _write_token_file(token_file, token)
-            token_created = True
+    with gate(lock_dir):
+        fd, tmp = tempfile.mkstemp(prefix=".window-lock-", dir=lock_dir)
+        published = False
+        token_created = False
         try:
-            os.link(tmp, path)
-            published = True
-        except FileExistsError:
-            existing = read(lock_dir)  # report WHOSE lock it is, never take it over
-            raise LockError(RC_BUSY, f"window lock is held by run {existing['run_id']!r} "
-                                     f"owner {existing['owner']!r} since {existing['utc_acquired']}")
-    finally:
-        try:
-            os.unlink(tmp)
-        except FileNotFoundError:
-            pass
-        # only a capability THIS call created is removed; a pre-existing one belongs
-        # to whoever acquired before us and must never be deleted (#355)
-        if token_created and not published:
+            with os.fdopen(fd, "w") as f:
+                json.dump(doc, f, indent=2, sort_keys=True)
+                f.write("\n")
+                f.flush()
+                os.fsync(f.fileno())
+            if token_file:
+                _write_token_file(token_file, token)
+                token_created = True
             try:
-                os.unlink(token_file)
+                os.link(tmp, path)
+                published = True
+            except FileExistsError:
+                existing = read(lock_dir)  # report WHOSE lock it is, never take it over
+                raise LockError(RC_BUSY, f"window lock is held by run {existing['run_id']!r} "
+                                         f"owner {existing['owner']!r} since {existing['utc_acquired']}")
+        finally:
+            try:
+                os.unlink(tmp)
             except FileNotFoundError:
                 pass
+            # only a capability THIS call created is removed; a pre-existing one belongs
+            # to whoever acquired before us and must never be deleted (#355)
+            if token_created and not published:
+                try:
+                    os.unlink(token_file)
+                except FileNotFoundError:
+                    pass
     return doc, token
 
 
@@ -271,28 +367,33 @@ def verify(lock_dir, run_id, token=None):
 def release(lock_dir, run_id, token):
     """Remove the lock, but only the instance this process acquired.
 
-    Compare-and-delete: the file must still carry the same `instance` and be the
-    same inode that was read, so a release can never delete a successor's lock.
+    Compare-and-delete under the window gate (#356): the file must still carry the
+    same `instance`, the same capability digest and the same inode that was read.
+    Because the re-read, the inode check and the `unlink` all happen inside one
+    gate hold, no successor can publish a new lock between the check and the
+    delete - so a release can never delete a successor's lock, not even when the
+    wrapper and its child both hold the release right.
     """
-    d = verify(lock_dir, run_id, token)
     path = lock_path(lock_dir)
-    try:
-        st = os.stat(path)
-        with open(path) as f:
-            current = json.load(f)
-    except FileNotFoundError:
-        raise LockError(RC_BUSY, f"window lock {path} disappeared before release")
-    except (OSError, ValueError) as e:
-        raise LockError(RC_INVALID, f"window lock {path} became unreadable before release: {e}")
-    if not isinstance(current, dict) or current.get("instance") != d["instance"] \
-            or current.get("token_sha256") != d["token_sha256"]:
-        raise LockError(RC_NOT_OWNER, f"refusing to release run {run_id!r}: the lock instance "
-                                      f"changed during the run")
-    st2 = os.stat(path)
-    if (st2.st_ino, st2.st_dev) != (st.st_ino, st.st_dev):
-        raise LockError(RC_NOT_OWNER, f"refusing to release run {run_id!r}: the lock file was "
-                                      f"replaced during release")
-    os.unlink(path)
+    with gate(lock_dir):
+        d = verify(lock_dir, run_id, token)
+        try:
+            st = os.stat(path)
+            with open(path) as f:
+                current = json.load(f)
+        except FileNotFoundError:
+            raise LockError(RC_BUSY, f"window lock {path} disappeared before release")
+        except (OSError, ValueError) as e:
+            raise LockError(RC_INVALID, f"window lock {path} became unreadable before release: {e}")
+        if not isinstance(current, dict) or current.get("instance") != d["instance"] \
+                or current.get("token_sha256") != d["token_sha256"]:
+            raise LockError(RC_NOT_OWNER, f"refusing to release run {run_id!r}: the lock instance "
+                                          f"changed during the run")
+        st2 = os.stat(path)
+        if (st2.st_ino, st2.st_dev) != (st.st_ino, st.st_dev):
+            raise LockError(RC_NOT_OWNER, f"refusing to release run {run_id!r}: the lock file was "
+                                          f"replaced during release")
+        os.unlink(path)
     return d
 
 
@@ -309,7 +410,9 @@ def unique_out(out_root, run_id):
 
 
 def run_wrapped(lock_dir, out_root, run_id, owner, cmd):
-    doc, token = acquire(lock_dir, run_id, owner)
+    # `run` is the in-memory capability channel: the token goes to the child via
+    # P8C_LOCK_TOKEN and is never written to a file or printed (#356).
+    doc, token = acquire(lock_dir, run_id, owner, in_memory=True)
     try:
         out = unique_out(out_root, run_id)
     except LockError:
@@ -346,8 +449,9 @@ def main(argv=None):
     p.add_argument("--run-id", required=True)
     p.add_argument("--owner", default=os.environ.get("USER", "unknown"))
     p.add_argument("--token-file",
-                   help="write the ownership capability here (created 0600, never reused); "
-                        "without it only `run` can hold the lock (it keeps the token in memory)")
+                   help="REQUIRED: write the ownership capability here (created 0600, never "
+                        "reused). A direct acquire without a channel is refused with rc 35 before "
+                        "the lock is created; `run` is the in-memory channel instead")
 
     p = sub.add_parser("release")
     p.add_argument("--lock-dir", required=True)
