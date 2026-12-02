@@ -1,0 +1,67 @@
+## pristine clone verification
+sha=1861211fadbe956c2b95c162cf7233db16e5a7be
+date=2026-12-02T00:33:53Z
+
+### bash -n
+ok ops/p8c/dep01-apply.sh
+ok ops/p8c/dep01-rollback.sh
+ok ops/p8c/lib.sh
+ok ops/p8c/live-inventory.sh
+ok ops/p8c/postcheck.sh
+ok ops/p8c/release-precondition.sh
+ok ops/p8c/switch-image.sh
+ok ops/p8c/tests/mock-lib.sh
+ok ops/p8c/tests/run-tests.sh
+
+### shellcheck -S warning
+shellcheck: clean
+
+### offline harness
+== offline harness: real scripts, mocked transport
+PASS  T01    gate closed on the real main locks (digest NOT_VERIFIED)
+PASS  T02    gate opens only when lock+images.lock+registry+pod agree
+PASS  T03    gate closed when the registry has no such manifest (404)
+PASS  T04    gate closed when manifest bytes do not hash to the locked digest
+PASS  T05    gate closed when a Ready pod runs a different imageID than spec.image
+PASS  T06    registry path keeps the owner segment (aiopslab/...) — no double strip
+PASS  T24    gate closed when a pod imageID matches path@digest on ANOTHER registry host
+PASS  T25    gate closed when the Deployment image carries a foreign registry host
+PASS  T26    exact-ref comparison: runtime prefixes normalised, foreign host rejected
+PASS  T07    object replaced after the journal entry is left in place (no DELETE sent)
+PASS  T08    rollback deletes in reverse creation order (S3 -> S2b -> S2a -> S1)
+PASS  T09    rollback --dry-run sends no DELETE and changes nothing
+PASS  T10    apply mutates nothing while the registry digest/lock is unconfirmed
+PASS  T11    create error after default-deny unwinds every created object (deny removed)
+PASS  T12    full gated run applies S1..S3+addendum+SCL and removes the migrator probe
+PASS  T13    postcheck PASS when every criterion holds
+PASS  T14    a missing DEP-01 policy makes postcheck fail (rc=1), not a printed note
+PASS  T15    publication answering 401 fails the authorized-200 criterion
+PASS  T16    API answering 200 without credentials fails the closed-API criterion
+PASS  T17    postcheck fails when the ready pod imageID is not the locked digest
+PASS  T18    absent publication credentials fail closed instead of waiving the criterion
+PASS  T19    DNS assertion rejects a policy that opens only UDP/53
+PASS  T20    manifests parse and every object is namespaced to portal
+PASS  T21    migrator probe keeps image/job placeholders the apply step substitutes
+PASS  T22    switch-image refuses (and patches nothing) while the release is unverified
+PASS  T23    switch pins the locked digest, drops the node pin and recreates the pod
+PASS  T27    postcheck fails when the pod's host differs from the locked registry
+PASS  T28    registry credential goes through curl stdin, never argv (-u/-H removed)
+PASS  T29    gate refusal never unwinds objects from an earlier run's journal
+PASS  T30    gate checks EVERY Ready pod, not just the first
+PASS  T31    the pod query uses the Deployment's own selector (not a hardcoded label)
+PASS  T32    postcheck judges the LIVE policy, not the (correct) file in Git
+PASS  T33    an unreadable live policy is a FAIL, not a silent skip
+PASS  T34    our PDB living in a foreign namespace is reported (PDB was not checked before)
+PASS  T35    a refused cluster-wide LIST fails the no-foreign-object criterion
+PASS  T36    journal write failure after create removes the object by uid and stops
+PASS  T37    a new run reserves a fresh journal; same-second collision, old non-empty file and subshell call are refused
+PASS  T38    apply never adopts an inherited JOURNAL: the stale file stays intact, a new empty journal is reserved
+PASS  T39    deploy_selector returns k=v,k2=v2 via go-template and fails (rc=1) on error or empty output
+PASS  T40    DNS assertion rejects 5353/UDP+5353/TCP (port numbers compared exactly, not by substring)
+PASS  T41    DNS assertion binds peer to its OWN rule (peer in one rule, ports in another is rejected)
+PASS  T42    an unreadable Deployment selector fails postcheck instead of enumerating zero pods
+PASS  T43    recreate branches never substitute deploy_selector inline (it is read, checked, then used)
+
+== summary PASS=43 FAIL=0
+== RESULT=ALL_PASS
+harness_rc=0
