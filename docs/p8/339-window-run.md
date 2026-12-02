@@ -146,13 +146,19 @@ sha256sum "$OUT/preflight-pre.json"
 
 ```bash
 { ( kubectl -n sigstore port-forward svc/ctlog 6962:80 >"$OUT/05-port-forward.log" 2>&1 & echo $! > "$OUT/05-pf.pid" )
-  for i in $(seq 1 30); do curl -fsS -o /dev/null "http://127.0.0.1:6962/ct/v1/get-roots" && break; sleep 1; done
-  CT_ROOTS_URL=http://127.0.0.1:6962/ct/v1/get-roots sh "$EV/scripts/ctlog-get-roots-gate.sh"; echo "RC_GATE=$?"
+  for i in $(seq 1 30); do curl -fsS -o /dev/null "http://127.0.0.1:6962/sigstorescaffolding/ct/v1/get-roots" && break; sleep 1; done
+  CT_ROOTS_URL=http://127.0.0.1:6962/sigstorescaffolding/ct/v1/get-roots sh "$EV/scripts/ctlog-get-roots-gate.sh"; echo "RC_GATE=$?"
   kill "$(cat "$OUT/05-pf.pid")" 2>/dev/null; wait 2>/dev/null ; } 2>&1 | tee "$OUT/05-ct-gate.txt"
 ```
 
 Условие входа в этап 6: `CT-GATE: OK` и `rc 0`. Иначе — `STOP`: `Deployment/fulcio` не патчится,
 Fulcio остаётся в PRE-состоянии, откат не требуется.
+
+> **Правка по факту окна 02.12.2026 (см. §9 и `339-window-result.md` §4.2).** В прогоне этого окна
+> этап 5 был выполнен с корневым URL `…:6962/ct/v1/get-roots`: `ctfe` с `--log-prefix` отвечает на
+> него `404`, гейт вернул `CT-GATE: FAIL`, rc 1. Правильный URL — тот, который получает сам Fulcio,
+> с префиксом журнала: `http://127.0.0.1:6962/sigstorescaffolding/ct/v1/get-roots`; он и указан выше.
+> Повтор гейта допустим только как **чтение** (тем же пакетным скриптом), записей между попытками нет.
 
 ### Этап 6 — JSON-патч `Deployment/fulcio`
 
@@ -240,3 +246,22 @@ sha256sum "$OUT/preflight-forward.json"
   вне объёма; `delete -f` не применяется; повторных записей нет.
 - Эскалация владельцу не требуется: деньги, доступы, внешняя DNS и sign-off на мутацию прода уже
   закрыты нарядом #338.
+## 9. Уроки окна 02.12.2026 (пост-фактум, вне исполненного порядка)
+
+1. **URL гейта этапа 5.** `ctfe` публикует RFC 6962 API под `--log-prefix=sigstorescaffolding`,
+   поэтому корневой `…:6962/ct/v1/get-roots` даёт `404` (`CT-GATE: FAIL`, rc 1). Проверять нужно
+   ровно тот URL, который получает Fulcio: `…:6962/sigstorescaffolding/ct/v1/get-roots`
+   (в §2 выше команда исправлена; исполненный прогон шёл по старой — `05-ct-gate.txt`).
+2. **`--expect forward` и API-defaulting.** `preflight_prestate.py` не воспроизводит
+   defaulting API-сервера для контейнеров, которые добавляет патч
+   (`terminationMessagePath`/`terminationMessagePolicy`), поэтому живое применение даёт
+   `DRIFT`/rc 20 при семантически верном forward-состоянии. Подтверждение равенства — сравнение
+   шаблона после нормализации (`339-window-result.md` §4.1, `07c-template-normalization.txt`).
+3. **TTL Job-ов.** `ttlSecondsAfterFinished=3600` у обоих Job-ов означает, что набор
+   `ct_objects_present` через час уменьшается до 10, и `--expect forward` после этого даст
+   второй `DRIFT` по `ct_objects`. Проверку forward-состояния нужно выполнять внутри часа
+   после `completionTime` Job-ов либо фиксировать координаты без Job-ов.
+4. **Один исполнитель на окно.** Параллельный (даже read-only) запуск того же окна портит
+   доказательства, если у него общий `$OUT`; нужен замок (`O_EXCL` + UTC-метка владельца)
+   и снятие страховочных cron-задач до передачи наряда в очередь
+   (`00-COLLISION-AND-RESTORATION.md`).
