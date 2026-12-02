@@ -1,0 +1,15 @@
+UTC=2026-12-02T09:43:42Z
+MERGE_BASE=7a7d768e3fdbdc5916ab8f7a00c2580403120dfc
+CODE_HEAD=6af735caac3bcaa006c6b337bf60f0d13fb1a290
+DECISION_SHA=861f9b9a6c977d9248f113354869f1c9717d586a
+
+=== fixture vs source evidence (byte identity) ===
+be4fb94a6911958edc923d9432e04f38f1b6ac0b1b8de510b28dc7bac029bccf  manifests/sigstore/ct-enable/fixtures/fulcio-deployment.forward-window-339.json  size=35305
+be4fb94a6911958edc923d9432e04f38f1b6ac0b1b8de510b28dc7bac029bccf  evidence/P8/20261202T0900Z-339-ct-window/live-fulcio-deployment.json  size=35305
+POD_TEMPLATE_SHA256=1a628dfd8181094eba0cb4fa1e86fe54c4262f540ca69cc2e0b63646bb4e8315
+SOURCE_EVIDENCE_COMMIT=7a7d768e3fdbdc5916ab8f7a00c2580403120dfc
+
+=== git blob of the source evidence file ===
+70781fb1ed77f442052ad7dc7d4da486a31ae0dc
+
+BYTE_IDENTICAL=1

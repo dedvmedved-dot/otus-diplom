@@ -1,6 +1,6 @@
 # P8C #352 — деривация forward, TTL-учёт Job-ов и эксклюзивность окна
 
-Роль: engineer. Наряд [#352](https://git.aiopslab.online/aiopslab/otus-diplom/issues/352).
+Кодовая ревизия: `6af735c`. Роль: engineer. Наряд [#352](https://git.aiopslab.online/aiopslab/otus-diplom/issues/352).
 База — merge `7a7d768e3fdbdc5916ab8f7a00c2580403120dfc` (PR #350, ветка
 `architect/338-window`); рабочая ветка `engineer/352-forward-ttl-lock`. Обязательное
 решение — `docs/p8/350-architect-decision.md` @
@@ -105,8 +105,8 @@ Job-ов), затем `--stage reconcile --job-evidence E/R/job-evidence.json` �
 
 ## 3. Матрица проверок (офлайн, `fake_kubectl.py`)
 
-Полный прогон — `test_package_327.py` в чистом клоне ветки; результат и число проверок —
-в `evidence/P8/<ts>-352-forward-ttl-lock/` (`01-test-run.txt`, `02-clean-clone.txt`).
+Полный прогон — `test_package_327.py` в чистом клоне `6af735c`: `RESULT=PASS checks=405 failed=0`, `verify_327_package.py` — `PACKAGE=PASS checks=505 failed_steps=0`; индекс evidence — `RESULT=PASS listed=12 present=12 unlisted=0`. Логи —
+в `evidence/P8/20261202T094324Z-352-forward-ttl-lock/` (`01-test-run.txt`, `02-package-verify.txt`).
 
 | # | проверка | ожидание | факт |
 |---|---|---|---|
@@ -147,7 +147,7 @@ Job-ов), затем `--stage reconcile --job-evidence E/R/job-evidence.json` �
 | `manifests/sigstore/ct-enable/fixtures/*` | фикстура живого шаблона окна + provenance |
 | `manifests/sigstore/ct-enable/README.md` | таблица инструментов и раздел #352 |
 | `docs/p8/352-forward-ttl-lock.md` | этот документ |
-| `evidence/P8/<ts>-352-forward-ttl-lock/` | транскрипты прогонов, копии скриптов, INDEX |
+| `evidence/P8/20261202T094324Z-352-forward-ttl-lock/` | транскрипты прогонов, копии скриптов, INDEX |
 
 Исторические `evidence/P8/**` и пакет r2 не изменялись: ни один файл под
 `evidence/P8/20261201T203305Z-332-r2-ct-gate-scan-fault` не тронут (проверяется

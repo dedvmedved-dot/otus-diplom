@@ -1,0 +1,20 @@
+UTC=2026-12-02T09:43:42Z
+git diff --quiet 7a7d768e3fdbdc5916ab8f7a00c2580403120dfc..6af735c -- evidence/P8/20261201T203305Z-332-r2-ct-gate-scan-fault ; RC=0 (0 = unchanged)
+git diff --stat (same range):
+(empty)
+
+=== r2 INDEX recomputed ===
+# index under test: evidence/P8/20261201T203305Z-332-r2-ct-gate-scan-fault/INDEX.md
+# listed entries  : 24
+PRESENT  24/24 entries byte-exact (size + sha256)
+UNLISTED 1 file(s) not covered by the index:
+  - INDEX.md
+RESULT=FAIL listed=24 present=24 missing_or_mismatch=0 unlisted=1
+
+=== r2 artifact sha256 (recomputed now) ===
+7a49dc1307ef176d6aec9b6f91c803aac9db9e4b726994f17cf4973fc545c702  limited-fulcio-patch.json
+e386bc64c002134b050c576d5221f5d56e650c0e7621396ff3fa600f7becf908  limited-fulcio-config-merge.json
+92066b4bc66645584ccda02441748cbb13d237f6acb1f25a4752eb8de53d870c  limited-ct-objects.yaml
+2deefc9361c557048972bbe8ce684a5e85e1746aaad217f47afb05f7fc5eb9b7  fulcio-deployment.json
+ba6a4b84206c719081338c1993015ff1962208dbf1ff30ad36e458bc6233ce3c  fulcio-config-cm.json
+8c18a0eab270317dd5fec61dc8dd1ba8c76b9a213e34021a0f19b411cd59c9ed  trust-anchors-cm.json

@@ -1,0 +1,11 @@
+CLEAN_CLONE=/root/otus-352-clean (git clone of the branch tip, no working-tree changes)
+HEAD=6af735caac3bcaa006c6b337bf60f0d13fb1a290
+git status --porcelain:
+(clean)
+
+commands:
+  python3 manifests/sigstore/ct-enable/verify_327_package.py --evidence evidence/P8/20261201T203305Z-332-r2-ct-gate-scan-fault --chart <scaffold-0.6.125> --pinned-rootfs <curlimages/curl rootfs>
+  python3 manifests/sigstore/ct-enable/test_package_327.py --kit manifests/sigstore/ct-enable --package-dir evidence/P8/20261201T203305Z-332-r2-ct-gate-scan-fault --pre-dir evidence/P8/20261201T203305Z-332-r2-ct-gate-scan-fault --pinned-rootfs <curlimages/curl rootfs>
+
+NO_CLUSTER_OPERATIONS=1  NO_KUBECTL_BINARY_USED=1 (only fake_kubectl.py)  NO_WINDOW_OPENED=1
+CHART=scaffold 0.6.125 (extracted, local) ; PINNED_IMAGE=docker.io/curlimages/curl@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40

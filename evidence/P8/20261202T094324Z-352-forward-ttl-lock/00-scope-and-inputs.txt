@@ -1,0 +1,29 @@
+P8C #352 — scope, inputs and commands
+========================================
+UTC=2026-12-02T09:43:42Z
+ISSUE=https://git.aiopslab.online/aiopslab/otus-diplom/issues/352
+MERGE_BASE=7a7d768e3fdbdc5916ab8f7a00c2580403120dfc
+DECISION=docs/p8/350-architect-decision.md @ 861f9b9a6c977d9248f113354869f1c9717d586a
+BRANCH=engineer/352-forward-ttl-lock
+CODE_REVISION=6af735caac3bcaa006c6b337bf60f0d13fb1a290 (clean clone used for 01/02)
+
+INPUTS (read-only):
+  evidence/P8/20261201T203305Z-332-r2-ct-gate-scan-fault/  (package r2, unchanged)
+  evidence/P8/20261202T0900Z-339-ct-window/live-fulcio-deployment.json  (window live object, unchanged)
+  manifests/sigstore/ct-enable/fixtures/fulcio-deployment.forward-window-339.json  (byte-identical copy, added)
+
+WHAT THIS EVIDENCE IS / IS NOT
+  IS: offline tests on fake_kubectl.py for the new package revision.
+  IS NOT: a window, a cluster read, a cluster mutation, a certificate issue, a signature,
+          a re-run of r2, or a retroactive PASS for the 02.12.2026 DRIFT.
+  The r2 evidence and package are byte-unchanged (04-r2-untouched.txt).
+
+COMMANDS (executed from a clean clone at CODE_REVISION):
+  1) verify_327_package.py --evidence <r2> --chart <scaffold-0.6.125> --pinned-rootfs <curl rootfs>
+     -> PACKAGE=PASS checks=505 failed_steps=0   (02-package-verify.txt)
+  2) test_package_327.py --kit manifests/sigstore/ct-enable --package-dir <r2> --pre-dir <r2> --pinned-rootfs <curl rootfs>
+     -> RESULT=PASS checks=405 failed=0          (01-test-run.txt)
+
+ENVIRONMENT
+Linux 337424.fornex.cloud 6.8.0-142-generic #142-Ubuntu SMP PREEMPT_DYNAMIC Wed Sep  2 14:24:27 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+python 3.12.3 PyYAML 6.0.1
