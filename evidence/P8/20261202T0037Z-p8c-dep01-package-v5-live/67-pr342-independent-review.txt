@@ -1,0 +1,94 @@
+## independent review of PR #342 at 2026-12-02T00:42:13Z
+   reviewer: hermes-5.187.1.37-engineer; PR head ce5001cc35c61ca299e32a24e08092becdbd4e49
+
+### 1 toolchain pin is real bytes, not metadata
+7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840  /root/go1.27.4.tar.gz
+go.dev/dl metadata: 7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840 70680823 bytes
+installed toolchain: go version go1.27.4 linux/amd64
+
+### 2 module graph + build + vet + tests on the PR head
+-- go mod verify
+all modules verified
+-- go build ./...
+build rc=0
+-- go vet ./...
+vet rc=0
+-- go test -count=1 ./...
+ok  	github.com/dedvmedved-dot/otus-diplom/portal/cmd/portal	0.028s
+ok  	github.com/dedvmedved-dot/otus-diplom/portal/internal/auth	0.010s
+ok  	github.com/dedvmedved-dot/otus-diplom/portal/internal/collectors	3.774s
+?   	github.com/dedvmedved-dot/otus-diplom/portal/internal/config	[no test files]
+ok  	github.com/dedvmedved-dot/otus-diplom/portal/internal/httpapi	0.344s
+?   	github.com/dedvmedved-dot/otus-diplom/portal/internal/model	[no test files]
+ok  	github.com/dedvmedved-dot/otus-diplom/portal/internal/store	0.366s
+?   	github.com/dedvmedved-dot/otus-diplom/portal/migrations	[no test files]
+ok  	github.com/dedvmedved-dot/otus-diplom/portal/networkpolicy	0.080s
+?   	github.com/dedvmedved-dot/otus-diplom/portal/web	[no test files]
+
+### 3 govulncheck: before (origin/main) vs after (PR head)
+-- origin/main (go.mod x/net v0.49.0, x/text v0.33.0, stdlib go1.27.4)
+rc=3
+findings=9
+Vulnerability #1: GO-2026-6629
+    Found in: golang.org/x/text@v0.33.0
+Vulnerability #2: GO-2026-6617
+    Found in: golang.org/x/net@v0.49.0
+Vulnerability #3: GO-2026-6612
+    Found in: golang.org/x/net@v0.49.0
+Vulnerability #4: GO-2026-6611
+    Found in: golang.org/x/net@v0.49.0
+Vulnerability #5: GO-2026-6610
+    Found in: golang.org/x/net@v0.49.0
+Vulnerability #6: GO-2026-6603
+    Found in: golang.org/x/net@v0.49.0
+Vulnerability #7: GO-2026-5970
+    Found in: golang.org/x/text@v0.33.0
+Vulnerability #8: GO-2026-5026
+    Found in: golang.org/x/net@v0.49.0
+Vulnerability #9: GO-2026-4918
+    Found in: golang.org/x/net@v0.49.0
+-- PR head
+rc=0
+findings=0
+No vulnerabilities found.
+
+### 4 the stdlib finding the bump is meant to close (vuln DB, not a report)
+id GO-2026-6859 aliases ['CVE-2026-97054']
+summary: HTTP/1 server crash due to MaxBytesReader header race in net/http
+package {'name': 'stdlib', 'ecosystem': 'Go'}
+events [{'introduced': '0'}, {'fixed': '1.26.11'}, {'introduced': '1.27.0-0'}, {'fixed': '1.27.4'}]
+
+### 5 workflow pins are internally consistent with the trees they name
+PINNED_SOURCE_SHA=c24205d559aee6c5e4ee0eab8c2a5c9d09aca592 tree_sha256 (python sorted, newline-joined) = 867501aa8e92935f83f85b51ae28bc3e524c14cf26d10936ef5f8938d0587aa8
+PINNED_SOURCE_TREE_SHA256=867501aa8e92935f83f85b51ae28bc3e524c14cf26d10936ef5f8938d0587aa8
+source tree vs PR head portal/ diff: (empty line above = the released source is the same portal tree as PR head) 
+-- gate inventory over the REAL trees (not fixture strings)
+source entries 4622 | tools entries 4623
+verify_file_inventory  -> (True, 'file inventory verified')
+negative: one file removed -> (False, 'inventory: source tree is not the complete pinned tree (missing/extra/substituted files)')
+negative: source pin == tools pin -> inventory: source and tools pins must differ (separate immutable pins)
+
+### 6 the gate's own suite in a real checkout of the tools pin
+----------------------------------------------------------------------
+Ran 89 tests in 0.150s
+
+OK
+
+### 7 lock / workflow / manifest agreement (no digest is invented)
+pins.lock go      : 1.27.4 7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840
+versions.lock go  : 1.27.4 7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840
+agree             : True
+versions.lock image: git.aiopslab.online/aiopslab/otus-diplom-portal NOT_VERIFIED
+PINNED_SOURCE_SHA         = c24205d559aee6c5e4ee0eab8c2a5c9d09aca592
+PINNED_TOOLS_SHA          = 32a38ea1223ab8b0e10913a3c32c95d62c2661c6
+PINNED_SOURCE_TREE_SHA256 = 867501aa8e92935f83f85b51ae28bc3e524c14cf26d10936ef5f8938d0587aa8
+GO_VERSION                = 1.27.4
+GO_SHA256                 = 7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840
+REGISTRY                  = git.aiopslab.online
+deployment / migrator image hosts:
+   image: git.aiopslab.online/aiopslab/otus-diplom-portal@sha256:REPLACE_WITH_VERIFIED_DIGEST
+   image: git.aiopslab.online/aiopslab/otus-diplom-portal@sha256:REPLACE_WITH_VERIFIED_DIGEST
+images.lock portal entry: ABSENT (correct before release)
+
+### 8 no secret material in the PR diff
+<none>

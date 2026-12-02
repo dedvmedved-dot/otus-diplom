@@ -1,0 +1,25 @@
+## gate facts, read-only, 2026-12-02T00:37:52Z
+
+### release-precondition.sh --allow-unswitched (the gate itself)
+versions.lock: registry=ghcr.io/dedvmedved-dot/otus-diplom-portal digest=NOT_VERIFIED
+GATE=CLOSED reason=versions.lock-image.digest=NOT_VERIFIED (release not consumed)
+gate_rc=1
+
+### portal/versions.lock (origin/main)
+image:
+  registry: "ghcr.io/dedvmedved-dot/otus-diplom-portal"
+  digest: "NOT_VERIFIED"   # final digest only after reproducible build (G2)
+  base: "scratch"
+  base_digest: "NOT_APPLICABLE_EMPTY_BASE"
+
+
+### images.lock entry for portal (working tree vs origin/main: identical)
+<no portal entry>
+
+### registry /v2/_catalog
+{"repositories":["aiopslab/fulcio"]}
+
+### registry tags: aiopslab/otus-diplom-portal
+http=404
+### control: aiopslab/fulcio (proves the credential and the probe work)
+http=200

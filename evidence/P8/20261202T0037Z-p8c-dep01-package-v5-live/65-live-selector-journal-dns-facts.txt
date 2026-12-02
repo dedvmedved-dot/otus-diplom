@@ -1,0 +1,24 @@
+### journal files reserved under /tmp/p8c-state-verify-v5 (two dry runs -> two files, O_EXCL)
+journal-20261202T003655Z-2011429.tsv rows=0
+journal-20261202T003704Z-2013043.tsv rows=0
+
+### second dry run must not resurrect the first journal: any shared name?
+2
+
+### deploy_selector on the live Deployment (go-template, rc propagated)
+deploy_selector_rc=0 selector=app.kubernetes.io/name=pak-portal
+
+### the pod query recreate/switch perform AFTER the rc check
+portal-845fdc9949-6wrr4	Running	docker.io/library/import-2026-12-02@sha256:114e0e7057e04e1edc7b8e6172647ab8ad417af2707ad436c4d661cb3c945147
+
+### DNS structural assertion: manifest in Git (expected rc=0)
+dns_assert: baseline-allow-dns-egress selects kube-dns:53 UDP+TCP
+file_assert_rc=0
+
+### DNS structural assertion on the LIVE object (expected rc=1: policy not applied yet)
+dns_live_assert: cannot read live policy baseline-allow-dns-egress (rc=1): Error from server (NotFound): networkpolicies.networking.k8s.io "baseline-allow-dns-egress" not found
+live_assert_rc=1
+
+### negative control on a real-world-shaped wrong document (5353/UDP + 5353/TCP)
+dns_assert: negative-5353 does not allow kube-dns port 53 UDP+TCP inside one egress rule
+negative_5353_rc=1 (1 expected)
