@@ -45,13 +45,24 @@ Usage:
   actually roll back      : add --apply          (needs the admission window)
 Options: --kubectl "CMD" (default kubectl), --timeout 300, --evidence FILE,
          --job-evidence FILE (creation-stage proof, required before --apply can
-         classify a contour whose Jobs have already expired), --now RFC3339.
+         classify a contour whose Jobs have already expired), --token-file FILE
+         (the ownership capability minted by `window_lock.py acquire`; default
+         $P8C_LOCK_TOKEN).
 
 #352: before the guard, any kubectl call or the --evidence write, the script
 verifies that the window lock is held by its own --run-id. Without the lock it
 exits 30 and touches neither the cluster nor any OUT file. The drift
 precondition now includes TTL-aware job accounting: an expired Job without
 recorded UID+success for this run is DRIFT, not a rollback permission.
+
+#355: two hardening rules. (1) The lock check is a capability check, not a run
+ID match: the random token minted at acquire must be presented, otherwise the
+script exits 32 before the guard and before the first kubectl call, even when
+the run ID in the lock is exactly ours. (2) There is NO clock override on this
+mutating entry point: the deadline check that authorises --apply always uses the
+machine's real UTC. A `--now` flag is rejected by argparse (rc 2), so a post-TTL
+contour cannot be manufactured through the production interface; the offline
+test injects its clock in-process instead.
 """
 import argparse
 import json
@@ -59,6 +70,7 @@ import os
 import subprocess
 import sys
 import time
+from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import preflight_prestate as pf  # noqa: E402
@@ -76,6 +88,18 @@ DELETE_ORDER = ("Job", "Deployment", "Service", "ConfigMap", "RoleBinding", "Rol
 
 def log(msg):
     print(msg, flush=True)
+
+
+def utc_now():
+    """The only clock this mutating entry point uses (#355).
+
+    There is deliberately no CLI override: the TTL/deadline check that gates
+    --apply must run on the machine's real UTC, so an operator or a copied
+    runbook line cannot tell the rollback that an absent Job's deadline has
+    already passed. The offline test injects a clock by importing this module and
+    replacing `utc_now` in-process (test_package_327.py, `--clock` wrapper).
+    """
+    return datetime.now(timezone.utc)
 
 
 def run_checked(cmd, what, timeout=180):
@@ -122,22 +146,22 @@ def main():
                          "the first kubectl call and every OUT write")
     ap.add_argument("--run-id", required=True)
     ap.add_argument("--job-evidence", help="creation-stage job proof (UID/completion/TTL for this run)")
-    ap.add_argument("--now", help="RFC3339 UTC clock override for offline tests (default: now)")
+    ap.add_argument("--token-file",
+                    help="ownership capability written by `window_lock.py acquire` "
+                         "(default: $P8C_LOCK_TOKEN). Required: a matching run ID alone is not ownership")
     a = ap.parse_args()
 
-    # ---- -1. exclusivity: no lock, no cluster, no OUT
+    # ---- -1. exclusivity: no lock, no capability, no cluster, no OUT
     try:
-        lock = pf.window_lock.verify(a.lock_dir, a.run_id)
+        token = pf.window_lock.resolve_token(a.token_file)
+        lock = pf.window_lock.verify(a.lock_dir, a.run_id, token)
     except pf.window_lock.LockError as e:
         print(f"ROLLBACK=LOCK_NOT_HELD rc={e.code} {e}")
         return e.code
-    print(f"# lock: run {lock['run_id']} owner {lock['owner']} since {lock['utc_acquired']}")
+    print(f"# lock: run {lock['run_id']} owner {lock['owner']} instance {lock['instance']} "
+          f"since {lock['utc_acquired']}")
 
-    try:
-        now = pf.parse_rfc3339(a.now) if a.now else None
-    except ValueError as e:
-        print(f"ROLLBACK=ERROR  --now: {e}")
-        return 1
+    now = utc_now()
     job_evidence = None
     if a.job_evidence:
         try:
@@ -158,6 +182,7 @@ def main():
     emit(f"# package : {os.path.abspath(a.package_dir)}")
     emit(f"# pre-state: {os.path.abspath(a.pre_dir)}")
     emit(f"# mode    : {'APPLY' if a.apply else 'DRY-RUN (no mutation)'}")
+    emit(f"# clock   : {pf.iso(now)} (system UTC; this entry point accepts no clock override)")
 
     # ---- 0. static guard on the delete list, before anything else is even read
     objs, ident, problems = guard_delete_list(ct_path)

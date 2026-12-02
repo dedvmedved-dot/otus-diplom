@@ -53,7 +53,10 @@ splits the package:
     deadline, a missing permanent object, a missing/mismatched evidence record or
     an unconfirmed completion is DRIFT - never a rollback permission.
 
-The clock can be pinned with `--now` for offline tests; production uses UTC now.
+The clock is the system UTC clock. There is no `--now` override on any
+production entry point (#355): an absent Job is legitimate only after its own
+deadline in real time. Offline tests inject a clock by importing the module and
+replacing `utc_now` in-process.
 
 #352 - exclusivity
 ------------------
@@ -61,6 +64,11 @@ Before this script opens an OUT file or calls kubectl it verifies that the
 window lock is held by its own run (`window_lock.verify`). A direct invocation
 without the lock refuses with rc 30 and issues zero kubectl calls. The lock
 itself is acquired once per run by `window_lock.py run`.
+
+#355 - the lock check is a capability check. The run ID alone is evidence, so
+`verify` also requires the random token minted at acquire (`--token-file` or
+`$P8C_LOCK_TOKEN`); a process that knows the run ID but not the token is refused
+with rc 32 before the first kubectl call and before any OUT write.
 
 Exit codes (stable contract, used by rollback_fulcio_ct.py):
    0  PRE_STATE (or CREATED on the creation stage)
@@ -144,6 +152,17 @@ def parse_rfc3339(text):
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone.utc)
     return dt.astimezone(timezone.utc)
+
+
+def utc_now():
+    """The only clock the preflight uses (#355).
+
+    No CLI override exists: the TTL accounting that produces FORWARD_STATE must
+    see real time, and the mutating rollback never accepts a clock at all, so a
+    stale classification cannot authorise a mutation. Offline tests import this
+    module and replace `utc_now` in-process.
+    """
+    return datetime.now(timezone.utc)
 
 
 def iso(dt):
@@ -670,7 +689,9 @@ def main():
     ap.add_argument("--run-id", required=True, help="run ID recorded in the window lock and the job evidence")
     ap.add_argument("--job-evidence", help="creation-stage job evidence (required to reach FORWARD_STATE)")
     ap.add_argument("--job-evidence-out", help="creation stage: write the UID/completion/TTL proof here")
-    ap.add_argument("--now", help="RFC3339 UTC clock override for offline tests (default: now)")
+    ap.add_argument("--token-file",
+                    help="ownership capability written by `window_lock.py acquire` "
+                         "(default: $P8C_LOCK_TOKEN)")
     ap.add_argument("--expect", default="auto",
                     choices=["auto", "pre", "forward", "rolled_back", "created"],
                     help="require a specific state (auto = report only)")
@@ -679,7 +700,8 @@ def main():
 
     # ---- 0. exclusivity, before the first kubectl call and before any OUT write
     try:
-        lock = window_lock.verify(a.lock_dir, a.run_id)
+        token = window_lock.resolve_token(a.token_file)
+        lock = window_lock.verify(a.lock_dir, a.run_id, token)
     except window_lock.LockError as e:
         print(f"PREFLIGHT=LOCK_NOT_HELD rc={e.code} {e}")
         return e.code
@@ -688,11 +710,7 @@ def main():
     if a.stage == "created" and not a.job_evidence_out:
         print("PREFLIGHT=ERROR  --stage created needs --job-evidence-out")
         return 1
-    try:
-        now = parse_rfc3339(a.now) if a.now else datetime.now(timezone.utc)
-    except ValueError as e:
-        print(f"PREFLIGHT=ERROR  --now: {e}")
-        return 1
+    now = utc_now()
 
     kb = Kubectl(a.kubectl)
     try:

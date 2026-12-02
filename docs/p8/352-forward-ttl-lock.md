@@ -139,9 +139,9 @@ Job-ов), затем `--stage reconcile --job-evidence E/R/job-evidence.json` �
 
 | файл | изменение |
 |---|---|
-| `manifests/sigstore/ct-enable/preflight_prestate.py` | API-defaulting деривации; `--stage created/reconcile`; TTL-учёт; обязательный lock-guard; `--run-id/--lock-dir/--job-evidence/--job-evidence-out/--now` |
-| `manifests/sigstore/ct-enable/rollback_fulcio_ct.py` | lock-guard до guard'а/первого kubectl/OUT; TTL-учёт в предусловии и post-check; `--job-evidence/--now/--run-id/--lock-dir` |
-| `manifests/sigstore/ct-enable/window_lock.py` | новый: атомарный замок окна, уникальный OUT, release только владельцем |
+| `manifests/sigstore/ct-enable/preflight_prestate.py` | API-defaulting деривации; `--stage created/reconcile`; TTL-учёт; обязательный lock-guard (**run ID + capability**); `--run-id/--lock-dir/--token-file/--job-evidence/--job-evidence-out`; часы — только системные (#355) |
+| `manifests/sigstore/ct-enable/rollback_fulcio_ct.py` | lock-guard до guard'а/первого kubectl/OUT; TTL-учёт в предусловии и post-check; `--job-evidence/--run-id/--lock-dir/--token-file`; `--now` удалён (#355) |
+| `manifests/sigstore/ct-enable/window_lock.py` | новый: атомарный замок окна, уникальный OUT, capability-токен при захвате, release только своего экземпляра (#355) |
 | `manifests/sigstore/ct-enable/test_package_327.py` | секции C (деривация+TTL) и D (замок+fail-closed откат); B переведён на lock и evidence |
 | `manifests/sigstore/ct-enable/verify_327_package.py` | статические guard'ы #352 |
 | `manifests/sigstore/ct-enable/fixtures/*` | фикстура живого шаблона окна + provenance |
@@ -177,3 +177,99 @@ Job-ов), затем `--stage reconcile --job-evidence E/R/job-evidence.json` �
   используется только как офлайн-фикстура деривации.
 - Эскалация владельцу не требуется: деньги, доступы, внешняя DNS и sign-off на мутацию
   не затрагиваются; кластерных операций нет.
+## 7. Доводка по решению #354 (наряд #355)
+
+Ревью архитектора `docs/p8/354-architect-review.md` @ `dd9e837b55ea4468a06326f532d867b0e393c377`
+отклонило слияние #353 по двум пунктам. Оба исправлены в существующем PR, без нового ревью,
+без кластера, без r2, без окна.
+
+### 7.1. Владение замком — capability, а не совпадение строки
+
+Было: `verify`/`release` сравнивали только `run_id`; поле `owner` записывалось, но не
+проверялось. `run_id` печатается, коммитится и цитируется в отчётах — его может ввести любой.
+Поэтому «проверка владельца» сводилась к проверке атрибута evidence.
+
+Стало (`window_lock.py`, схема `p8c-window-lock/2`):
+
+* `acquire` генерирует случайный 256-битный токен, пишет в замок `instance` (32 hex) и
+  `token_sha256 = SHA-256(instance + ":" + token)`; в открытом виде токен не сохраняется;
+* `run` держит токен в памяти и передаёт дочернему процессу через `P8C_LOCK_TOKEN`;
+  `acquire --token-file` создаёт файл прав 0600 с `O_EXCL` (повторное использование — rc 34),
+  поэтому токен не попадает в общий транскрипт;
+* `verify(lock_dir, run_id, token)` требует и run ID, и capability: совпал run ID, но нет
+  токена или он чужой — rc 32 (NOT_OWNER). Проверка стоит до guard'а списка удаления, до
+  первого `kubectl` и до любой записи OUT — и в `preflight_prestate.py`, и в
+  `rollback_fulcio_ct.py` (оба принимают `--token-file`, по умолчанию `$P8C_LOCK_TOKEN`);
+* `release` — compare-and-delete конкретного экземпляра: после `verify` файл перечитывается,
+  `instance` и `token_sha256` должны совпасть, затем сверяется inode; иначе rc 32 и файл
+  остаётся. Удалить замок преемника нельзя даже с тем же run ID: дайджест привязан к
+  `instance`;
+* замок прежней схемы не читается «на глаз»: schema-проверка даёт rc 33 (fail-closed).
+
+### 7.2. Тестовые часы удалены с боевого пути
+
+Было: `--now` принимался `rollback_fulcio_ct.py` и в `--dry-run`, и в `--apply`, поэтому
+штатный интерфейс мутаций мог «переставить» время и признать дедлайн отсутствующего Job-а
+наступившим.
+
+Стало:
+
+* `--now` удалён из `rollback_fulcio_ct.py` **и** из `preflight_prestate.py`; оба используют
+  только `utc_now()` = системные UTC. `rollback --apply --now ...` → rc 2 (argparse), ноль
+  вызовов `kubectl`, store байт-в-байт;
+* инъекция часов осталась только внутри офлайн-теста: `run_with_clock()` импортирует модуль,
+  подменяет `utc_now` в процессе и вызывает `main()`; CLI-флага для этого нет;
+* положительный dry-run после **реального** дедлайна сохранён: фикстура с
+  `completionTime=2026-12-01T00:00:00Z` и TTL 3600 (дедлайн `01:00:00Z`) при системных часах
+  даёт `FORWARD_STATE` rc 10 с evidence и rc 0 на `--dry-run`; без evidence тот же контур —
+  rc 3. Отдельная проверка утверждает, что системное время уже за дедлайном, поэтому
+  положительный кейс не «пустой».
+
+### 7.3. Новые проверки (все офлайн, `fake_kubectl.py`)
+
+Положительные:
+
+* `acquire` пишет capability-файл 0600, в замке только `SHA-256(instance:token)`, сам токен в
+  файле замка отсутствует; `verify` с токеном → 0; `release` владельцем → 0, затем `verify`
+  → 30;
+* post-deadline контур с per-Job evidence при системных часах → `FORWARD_STATE` 10 и
+  `--dry-run` 0 без мутаций.
+
+Отрицательные:
+
+* тот же run ID **без** capability: `rollback --apply` → 32, `preflight` → 32, ноль вызовов
+  `kubectl`, ноль OUT-файлов, замок владельца байт-в-байт;
+* чужой/поддельный токен → 32 (и для `verify`, и для `release`), замок цел;
+* `release` при подменённом `instance` (преемник с тем же run ID) → 32, файл не тронут;
+* `rollback --now` (и в `--dry-run`, и в `--apply`) → rc 2 до чтения кластера, store
+  неизменен; `--help` обоих инструментов не содержит `--now`;
+* повторное использование capability-файла → 34, замок не публикуется;
+* прежняя схема замка → 33.
+
+Контроль непустоты: новая матрица прогоняется против кода ревизии `b86f3e4` (до правки).
+Там `verify(run_id)` без токена возвращает 0, `release` удаляет подменённый экземпляр,
+а `rollback --now 10:01 --apply` **выполняет мутацию** (rc 0) — ровно то, что запретил
+архитектор. Транскрипт — `03-prefix-negative-control.txt`.
+
+### 7.4. Прогоны
+
+* `test_package_327.py` в чистом клоне: `RESULT=PASS checks=434 failed=0` (было 405; +29
+  проверок #355);
+* `verify_327_package.py` в чистом клоне: `PACKAGE=PASS checks=543 failed_steps=0` (было 505;
+  +9 статических guard'ов #355, включая запрет `--now` и обязательность capability);
+* `evidence/P8/20261201T203305Z-332-r2-ct-gate-scan-fault` не изменён (`git diff --quiet` rc 0);
+  кластер не читался, окно не открывалось, Secret не читался, мутаций и допуска нет.
+
+### 7.5. За владельца
+
+- **За владельца: capability-токен, а не подпись/внешний KMS.** Замок локален для хоста окна;
+  угроза — случайный дубль запуска и повторное использование run ID, а не сетевой атакующий.
+  Токен 256 бит в файле 0600 и `$P8C_LOCK_TOKEN` закрывает именно этот класс.
+- **За владельца: схема замка v2 без обратной совместимости.** Старый замок → rc 33; это
+  безопаснее, чем «дочитать» его без доказательства владения. Окно следующего запуска
+  начинается с нового `acquire`, миграция не нужна.
+- **За владельца: `--now` удалён и из read-only preflight.** Единый контракт «часы только
+  системные» проще проверять, чем «часы можно там, где не мутирует»; положительный
+  post-deadline кейс сохранён фикстурой в прошлом.
+- **За владельца: слияние не выполняется.** PR #353 остаётся OPEN; решение о merge — за
+  архитектором (#355 → новая review-задача).

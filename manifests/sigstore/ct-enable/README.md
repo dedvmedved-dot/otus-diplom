@@ -82,7 +82,16 @@ python3 manifests/sigstore/ct-enable/verify_327_package.py \
   уникальный OUT и только затем запускает команду; проигравший получает 30 и не трогает ни OUT, ни
   кластер. `preflight`/`rollback` перед первым `kubectl` проверяют, что замок принадлежит их run ID.
   Перехвата замка по возрасту нет.
+* #355: владение замком — capability. `acquire` выдаёт случайный токен (в замке только
+  `SHA-256(instance:token)`); `run` передаёт его ребёнку через `P8C_LOCK_TOKEN`, одиночный
+  `acquire --token-file` — в файл 0600. `preflight`/`rollback` принимают `--token-file`; совпал
+  run ID, но нет токена — отказ 32 до `kubectl`/OUT. `release` удаляет только свой экземпляр
+  (compare-and-delete); замок схемы v1 → 33.
+* #355: часы только системные — `--now` удалён и из `preflight`, и из `rollback`; инъекция
+  времени возможна лишь внутри офлайн-теста (подмена `utc_now` в процессе). `rollback --apply
+  --now …` → rc 2 без вызовов кластера.
 
 Порядок окна: один `window_lock.py run …` на всё окно (lock + уникальный OUT), внутри —
 `--stage created` сразу после применения пакета (сохраняет доказательство Job-ов),
-далее `--stage reconcile` с `--job-evidence` и тем же `--run-id`.
+далее `--stage reconcile` с `--job-evidence` и тем же `--run-id`; токен замка дочерним
+процессам передаётся через `P8C_LOCK_TOKEN`.

@@ -243,6 +243,35 @@ def main():
     guards.append(("#352 creation stage records a UID/Complete/completionTime/TTL proof per Job",
                    "def created_accounting" in pre_src and "JOB-STATE=CREATED" in pre_src
                    and "None if problems else" in pre_src))
+    # ---- #355: ownership is a capability; no test clock on the production path
+    guards.append(("#355 acquire mints a capability and stores only its SHA-256 plus an instance",
+                   "secrets.token_hex(32)" in wl and "token_sha256" in wl
+                   and "secrets.token_hex(16)" in wl and "def token_hash" in wl))
+    guards.append(("#355 verify requires the capability, not just the run ID",
+                   "def verify(lock_dir, run_id, token=None)" in wl
+                   and 'secrets.compare_digest(token_hash(d["instance"], token)' in wl
+                   and "a run ID is evidence, not ownership" in wl))
+    guards.append(("#355 release is a compare-and-delete of the acquired instance",
+                   'current.get("instance") != d["instance"]' in wl
+                   and 'current.get("token_sha256") != d["token_sha256"]' in wl
+                   and "changed during the run" in wl
+                   and "replaced during release" in wl))
+    guards.append(("#355 a capability file is never reused (O_EXCL, rc 34)",
+                   "os.O_WRONLY | os.O_CREAT | os.O_EXCL" in wl and "RC_TOKEN_EXISTS = 34" in wl))
+    guards.append(("#355 an older-schema lock is refused as LOCK_INVALID, never guessed",
+                   'SCHEMA = "p8c-window-lock/2"' in wl and "pre-capability lock" in wl))
+    guards.append(("#355 the mutating rollback resolves the capability before the guard",
+                   "window_lock.resolve_token" in rb
+                   and rb.index("window_lock.resolve_token") < rb.index("guard_delete_list(ct_path)")))
+    guards.append(("#355 no --now CLI override on the mutating rollback (no test clock on the combat path)",
+                   'add_argument("--now"' not in rb and "a.now" not in rb
+                   and "def utc_now" in rb and "datetime.now(timezone.utc)" in rb,
+                   "rollback clock is system UTC only"))
+    guards.append(("#355 no --now CLI override on the read-only preflight either",
+                   'add_argument("--now"' not in pre_src and "a.now" not in pre_src
+                   and "def utc_now" in pre_src))
+    guards.append(("#355 both production CLIs accept the capability file",
+                   '\"--token-file\"' in rb and '\"--token-file\"' in pre_src))
     for g in guards:
         name, ok = g[0], g[1]
         detail = f"  [{g[2]}]" if len(g) > 2 else ""

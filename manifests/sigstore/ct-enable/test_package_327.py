@@ -54,6 +54,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+from datetime import datetime, timedelta, timezone
 
 import yaml
 
@@ -562,15 +563,22 @@ def write_evidence(path, doc):
 
 
 def new_lock(work, name, run_id):
-    """A lock dir + OUT root in which run_id holds the window lock."""
+    """A lock dir + OUT root in which run_id holds the window lock.
+
+    #355: ownership is a capability. `acquire` mints the token and writes it to
+    a fresh 0600 file; the tests present it explicitly (`--token-file`) so the
+    run ID alone is never enough.
+    """
     lock_dir = os.path.join(work, "lock-" + name)
     out_root = os.path.join(work, "out-" + name)
+    token_file = os.path.join(work, "capability-" + name + ".token")
     r = subprocess.run([sys.executable, os.path.join(KIT_PATH, "window_lock.py"), "acquire",
-                        "--lock-dir", lock_dir, "--run-id", run_id, "--owner", "offline-test"],
+                        "--lock-dir", lock_dir, "--run-id", run_id, "--owner", "offline-test",
+                        "--token-file", token_file],
                        capture_output=True, text=True)
     if r.returncode != 0:
         raise SystemExit(f"test setup: cannot acquire {lock_dir}: {r.stdout}{r.stderr}")
-    return lock_dir, out_root
+    return lock_dir, out_root, token_file
 
 
 KIT_PATH = os.path.dirname(os.path.abspath(__file__))
@@ -669,6 +677,33 @@ def rb_run(kit, base, env, extra=()):
     return run_py(os.path.join(kit, "rollback_fulcio_ct.py"), list(base) + list(extra), env)
 
 
+def run_with_clock(script, args, clock, env_extra=None):
+    """Run a production entry point with its clock replaced IN-PROCESS.
+
+    #355: neither preflight_prestate.py nor rollback_fulcio_ct.py accepts a
+    `--now` flag, so the only way a test can pin time is to import the module,
+    replace its `utc_now` seam and call main(). If the production CLI ever grows
+    a clock override again, `cli_rejects_now_tests` below refuses it.
+    """
+    env = dict(os.environ)
+    env.update(env_extra or {})
+    d = tempfile.mkdtemp(prefix="p8c-clock-")
+    wrapper = os.path.join(d, "clock-run.py")
+    with open(wrapper, "w") as f:
+        f.write(
+            "import importlib.util, sys\n"
+            "from datetime import datetime, timezone\n"
+            f"spec = importlib.util.spec_from_file_location('clocked', {script!r})\n"
+            "m = importlib.util.module_from_spec(spec)\n"
+            "spec.loader.exec_module(m)\n"
+            f"m.utc_now = lambda: datetime.fromisoformat({clock!r}.replace('Z', '+00:00'))"
+            ".astimezone(timezone.utc)\n"
+            f"sys.argv = [{script!r}] + {list(args)!r}\n"
+            "sys.exit(m.main())\n")
+    return subprocess.run([sys.executable, wrapper], capture_output=True, text=True,
+                          env=env, timeout=300)
+
+
 def mutate_store(path, fn, out=None):
     st = json.load(open(path))
     fn(st)
@@ -678,14 +713,14 @@ def mutate_store(path, fn, out=None):
 
 
 # --------------------------------------------------------------------------- B. rollback
-def guard_tests(package_dir, pre_dir, kit, work, store_fwd, lock_dir, run_id, ev_path):
+def guard_tests(package_dir, pre_dir, kit, work, store_fwd, lock_dir, run_id, ev_path, token_file):
     """#329 remark 2: the guard must be an exact identity-set comparison."""
     print("\n== B0. delete-list guard: exact (apiVersion, kind, namespace, name) set ==")
     rollback = os.path.join(kit, "rollback_fulcio_ct.py")
     fake = os.path.join(kit, "fake_kubectl.py")
     kb = f"{sys.executable} {fake}"
-    lock = ["--lock-dir", lock_dir, "--run-id", run_id,
-            "--job-evidence", ev_path, "--now", "2026-12-02T09:10:00Z"]
+    lock = ["--lock-dir", lock_dir, "--run-id", run_id, "--token-file", token_file,
+            "--job-evidence", ev_path]
 
     def first(docs, kind, name):
         return [d for d in docs if d["kind"] == kind and d["metadata"]["name"] == name][0]
@@ -759,11 +794,11 @@ def rollback_tests(package_dir, pre_dir, kit, work):
     fake = os.path.join(kit, "fake_kubectl.py")
     kb = f"{sys.executable} {fake}"
     run_id = "run-352-b"
-    lock_dir, _out = new_lock(work, "b", run_id)
+    lock_dir, _out, token = new_lock(work, "b", run_id)
     ev = write_evidence(os.path.join(work, "evidence-b.json"), evidence_doc(run_id))
     base = ["--pre-dir", pre_dir, "--package-dir", package_dir, "--kubectl", kb,
-            "--lock-dir", lock_dir, "--run-id", run_id]
-    fwd = ["--job-evidence", ev, "--now", "2026-12-02T09:10:00Z"]
+            "--lock-dir", lock_dir, "--run-id", run_id, "--token-file", token]
+    fwd = ["--job-evidence", ev]
 
     store = build_pre_store(pre_dir, work)
     env = {"FAKE_CLUSTER": store}
@@ -786,7 +821,7 @@ def rollback_tests(package_dir, pre_dir, kit, work):
     #      "accepted" run below is a real full rollback of an untouched contour
     store_guard = os.path.join(work, "cluster-guard.json")
     shutil.copyfile(store, store_guard)
-    guard_tests(package_dir, pre_dir, kit, work, store_guard, lock_dir, run_id, ev)
+    guard_tests(package_dir, pre_dir, kit, work, store_guard, lock_dir, run_id, ev, token)
 
     r = rb_run(kit, base, env, fwd + ["--apply"])
     check("rollback --apply completes (rc 0)", r.returncode == 0, (r.stdout.strip().splitlines() or [""])[-1])
@@ -852,7 +887,7 @@ def rollback_tests(package_dir, pre_dir, kit, work):
     h = sha256_file(store4)
     log = os.path.join(work, "calls-guard-secret.log")
     r = rb_run(kit, ["--pre-dir", pre_dir, "--package-dir", pkg2, "--kubectl", kb,
-                     "--lock-dir", lock_dir, "--run-id", run_id] + fwd + ["--apply"],
+                     "--lock-dir", lock_dir, "--run-id", run_id, "--token-file", token] + fwd + ["--apply"],
                {"FAKE_CLUSTER": store4, "FAKE_CALL_LOG": log})
     check("delete-list guard refuses a Secret in the object file", r.returncode == 2, f"rc={r.returncode}")
     check("guard refusal changed nothing", sha256_file(store4) == h)
@@ -873,11 +908,12 @@ def forward_ttl_tests(package_dir, pre_dir, kit, work):
     print("\n== C. offline forward derivation and per-Job TTL accounting (#352) ==")
     fixture = os.path.join(kit, "fixtures", "fulcio-deployment.forward-window-339.json")
     fake = os.path.join(kit, "fake_kubectl.py")
+    preflight = os.path.join(kit, "preflight_prestate.py")
     kb = f"{sys.executable} {fake}"
     run_id = "run-352-c"
-    lock_dir, _out = new_lock(work, "c", run_id)
+    lock_dir, _out, token = new_lock(work, "c", run_id)
     base = ["--pre-dir", pre_dir, "--package-dir", package_dir, "--kubectl", kb,
-            "--lock-dir", lock_dir, "--run-id", run_id]
+            "--lock-dir", lock_dir, "--run-id", run_id, "--token-file", token]
     ev = write_evidence(os.path.join(work, "evidence-c.json"), evidence_doc(run_id))
 
     # C0. the fixture is the object the window actually produced
@@ -891,7 +927,7 @@ def forward_ttl_tests(package_dir, pre_dir, kit, work):
 
     # C1. the live window template now classifies as FORWARD_STATE (rc 10)
     store = window_store(work, pre_dir, package_dir, fixture)
-    r = pf_run(kit, base, {"FAKE_CLUSTER": store}, ["--job-evidence", ev, "--now", "2026-12-02T09:10:00Z"])
+    r = pf_run(kit, base, {"FAKE_CLUSTER": store}, ["--job-evidence", ev])
     check("live window template (API-defaulted) -> FORWARD_STATE rc 10", r.returncode == 10,
           (r.stdout.strip().splitlines() or [""])[-1])
     check("derivation reports the API defaults it applied to added containers",
@@ -921,8 +957,7 @@ def forward_ttl_tests(package_dir, pre_dir, kit, work):
         st = json.load(open(store))
         fn(st)
         json.dump(st, open(label_store, "w"), indent=1, sort_keys=True)
-        r = pf_run(kit, base, {"FAKE_CLUSTER": label_store},
-                   ["--job-evidence", ev, "--now", "2026-12-02T09:10:00Z"])
+        r = pf_run(kit, base, {"FAKE_CLUSTER": label_store}, ["--job-evidence", ev])
         check(f"modified non-default [{label}] -> DRIFT rc 20", r.returncode == 20,
               (r.stdout.strip().splitlines() or [""])[-1])
         check(f"modified non-default [{label}] names pod_template_sha256",
@@ -972,12 +1007,13 @@ def forward_ttl_tests(package_dir, pre_dir, kit, work):
                             name="cluster-ttl-" + "".join(ch if ch.isalnum() else "-" for ch in label) + ".json")
         if mutate:
             mutate_store(path, mutate)
-        cli = ["--stage", "reconcile", "--now", now]
+        cli = ["--stage", "reconcile"]
         if evidence:
             cli += ["--job-evidence", evidence]
         env = {"FAKE_CLUSTER": path}
         env.update(env_extra or {})
-        r = pf_run(kit, base, env, cli)
+        # #355: the clock is injected in-process, never through a CLI flag
+        r = run_with_clock(preflight, list(base) + cli, now, env)
         check(f"TTL matrix [{label}] -> rc {want_rc}", r.returncode == want_rc,
               f"rc={r.returncode} " + (r.stdout.strip().splitlines() or [""])[-1])
         for w in want:
@@ -1110,9 +1146,12 @@ def lock_tests(package_dir, pre_dir, kit, work):
     free_lock = os.path.join(work, "lock-free")
     no_out = os.path.join(work, "preflight-no-lock.json")
     call_log = os.path.join(work, "preflight-no-lock-calls.log")
+    free_tok = os.path.join(work, "capability-no-lock.token")
+    open(free_tok, "w").write("1" * 64 + "\n")
     r = run_py(os.path.join(kit, "preflight_prestate.py"),
                ["--pre-dir", pre_dir, "--package-dir", package_dir, "--kubectl", kb,
-                "--lock-dir", free_lock, "--run-id", "run-unlocked", "--json-out", no_out],
+                "--lock-dir", free_lock, "--run-id", "run-unlocked", "--token-file", free_tok,
+                "--json-out", no_out],
                {"FAKE_CLUSTER": store, "FAKE_CALL_LOG": call_log})
     check("preflight without the window lock refuses with rc 30", r.returncode == 30,
           f"rc={r.returncode} {r.stdout.strip()[:90]}")
@@ -1122,32 +1161,34 @@ def lock_tests(package_dir, pre_dir, kit, work):
 
     # E. rollback is fail-closed and needs evidence, never just a post-TTL status
     run_id = "run-352-d"
-    lock_dir, _out = new_lock(work, "d", run_id)
+    lock_dir, _out, token = new_lock(work, "d", run_id)
+    lock_file = os.path.join(lock_dir, "window.lock")
     base = ["--pre-dir", pre_dir, "--package-dir", package_dir, "--kubectl", kb,
-            "--lock-dir", lock_dir, "--run-id", run_id]
+            "--lock-dir", lock_dir, "--run-id", run_id, "--token-file", token]
+    rb = os.path.join(kit, "rollback_fulcio_ct.py")
+    pf = os.path.join(kit, "preflight_prestate.py")
     ev = write_evidence(os.path.join(work, "evidence-d.json"), evidence_doc(run_id))
 
-    # E1. no lock -> rc 30, nothing read, nothing changed
+    # E1. no lock (with a valid capability) -> rc 30, nothing read, nothing changed
     free2 = os.path.join(work, "lock-free2")
     store_e = window_store(work, pre_dir, package_dir, fixture, name="cluster-rb-lock.json")
     h = sha256_file(store_e)
     log = os.path.join(work, "rb-no-lock-calls.log")
-    r = run_py(os.path.join(kit, "rollback_fulcio_ct.py"),
-               ["--pre-dir", pre_dir, "--package-dir", package_dir, "--kubectl", kb,
-                "--lock-dir", free2, "--run-id", run_id, "--apply"],
+    r = run_py(rb, ["--pre-dir", pre_dir, "--package-dir", package_dir, "--kubectl", kb,
+                    "--lock-dir", free2, "--run-id", run_id, "--token-file", token, "--apply"],
                {"FAKE_CLUSTER": store_e, "FAKE_CALL_LOG": log})
     check("rollback without the window lock refuses with rc 30", r.returncode == 30, f"rc={r.returncode}")
     check("refused rollback issued zero kubectl calls and changed nothing",
           (not os.path.exists(log) or open(log).read().strip() == "") and sha256_file(store_e) == h)
 
-    # E2. DRIFT (early Job loss) blocks rollback before the first mutation
+    # E2. DRIFT (early Job loss) blocks rollback before the first mutation. The
+    #     clock is injected IN-PROCESS: the production CLI has no --now (#355).
     store_d = window_store(work, pre_dir, package_dir, fixture,
                            present=["sigstore-ctlog-createctconfig"], name="cluster-rb-early.json")
     h = sha256_file(store_d)
     log = os.path.join(work, "rb-early-calls.log")
-    r = run_py(os.path.join(kit, "rollback_fulcio_ct.py"),
-               base + ["--job-evidence", ev, "--now", "2026-12-02T09:59:00Z", "--apply"],
-               {"FAKE_CLUSTER": store_d, "FAKE_CALL_LOG": log})
+    r = run_with_clock(rb, base + ["--job-evidence", ev, "--apply"], "2026-12-02T09:59:00Z",
+                       {"FAKE_CLUSTER": store_d, "FAKE_CALL_LOG": log})
     calls = open(log).read().splitlines() if os.path.exists(log) else []
     check("rollback on early Job loss is BLOCKED (rc 3)", r.returncode == 3, f"rc={r.returncode}")
     check("blocked rollback changed nothing", sha256_file(store_d) == h)
@@ -1159,40 +1200,163 @@ def lock_tests(package_dir, pre_dir, kit, work):
     store_n = window_store(work, pre_dir, package_dir, fixture, present=[], name="cluster-rb-postttl.json")
     h = sha256_file(store_n)
     log = os.path.join(work, "rb-postttl-nocalls.log")
-    r = run_py(os.path.join(kit, "rollback_fulcio_ct.py"),
-               base + ["--now", "2026-12-02T10:01:00Z", "--apply"],
-               {"FAKE_CLUSTER": store_n, "FAKE_CALL_LOG": log})
+    r = run_py(rb, base + ["--apply"], {"FAKE_CLUSTER": store_n, "FAKE_CALL_LOG": log})
     check("rollback on a post-TTL contour without evidence is BLOCKED (rc 3)",
           r.returncode == 3, f"rc={r.returncode}")
     check("post-TTL refusal did not mutate anything", sha256_file(store_n) == h)
     check("post-TTL refusal names the missing evidence",
           "no job completion evidence" in r.stdout and "BLOCKED" in r.stdout)
 
-    # E4. post-TTL absence WITH the recorded proof: preflight says FORWARD (10) and a
-    #     dry-run rollback is permitted; the decision is evidence-bound, not TTL-bound
-    r = pf_run(kit, base, {"FAKE_CLUSTER": store_n},
-               ["--job-evidence", ev, "--now", "2026-12-02T10:01:00Z"])
-    check("post-TTL contour with per-Job proof -> FORWARD_STATE rc 10", r.returncode == 10,
+    # E4. a contour whose Jobs are absent after their OWN real deadline, WITH the
+    #     recorded proof: preflight says FORWARD (10) and a dry-run is permitted
+    #     with the system clock, no injection anywhere. The fixture completion is
+    #     in the past, so this stays true whenever the suite runs.
+    old_done = "2026-12-01T00:00:00Z"
+    old_jobs = {n: {"uid": JOB_DATA[n]["uid"], "completion": old_done} for n in JOB_NAMES}
+    ev_old = write_evidence(os.path.join(work, "evidence-d-old-deadline.json"),
+                            evidence_doc(run_id, jobs=old_jobs, recorded="2026-12-01T00:05:00Z"))
+    deadline = datetime(2026, 12, 1, 1, 0, 0, tzinfo=timezone.utc)
+    check("the real system clock is already past the fixture's own TTL deadline "
+          "(the positive dry-run below cannot be manufactured)",
+          datetime.now(timezone.utc) > deadline, f"now={datetime.now(timezone.utc).isoformat()}")
+    store_old = window_store(work, pre_dir, package_dir, fixture, present=[],
+                             name="cluster-rb-old-deadline.json")
+    r = pf_run(kit, base, {"FAKE_CLUSTER": store_old}, ["--job-evidence", ev_old])
+    check("post-deadline contour with per-Job proof -> FORWARD_STATE rc 10", r.returncode == 10,
           (r.stdout.strip().splitlines() or [""])[-1])
-    h = sha256_file(store_n)
-    r = rb_run(kit, base, {"FAKE_CLUSTER": store_n},
-               ["--job-evidence", ev, "--now", "2026-12-02T10:01:00Z", "--dry-run"])
-    check("post-TTL rollback dry-run is permitted only with the proof (rc 0, no mutation)",
-          r.returncode == 0 and sha256_file(store_n) == h, f"rc={r.returncode}")
+    check("preflight reports the system clock, not a pinned one",
+          "# stage" in r.stdout and old_done not in r.stdout.split("# stage")[1].split("\n")[0])
+    h = sha256_file(store_old)
+    r = rb_run(kit, base, {"FAKE_CLUSTER": store_old}, ["--job-evidence", ev_old, "--dry-run"])
+    check("post-deadline rollback dry-run is permitted only with the proof (rc 0, no mutation)",
+          r.returncode == 0 and sha256_file(store_old) == h, f"rc={r.returncode}")
+    check("the dry-run transcript says it used the system clock and no override",
+          "system UTC; this entry point accepts no clock override" in r.stdout)
+    r = rb_run(kit, base, {"FAKE_CLUSTER": store_old}, ["--dry-run"])
+    check("the same post-deadline contour WITHOUT the proof is still refused (rc 3)",
+          r.returncode == 3, f"rc={r.returncode}")
 
-    # E5. release is owner-only
-    r = subprocess.run([sys.executable, os.path.join(kit, "window_lock.py"), "release",
-                        "--lock-dir", lock_dir, "--run-id", "somebody-else"],
-                       capture_output=True, text=True)
-    check("release by a foreign run is refused (rc 32)", r.returncode == 32, f"rc={r.returncode}")
-    check("the owner's lock survived the foreign release attempt",
-          os.path.exists(os.path.join(lock_dir, "window.lock")))
+    # E5. #355 capability: the same run ID without the token is NOT ownership.
+    store_cap = window_store(work, pre_dir, package_dir, fixture, present=[], name="cluster-rb-nocap.json")
+    h = sha256_file(store_cap)
+    lock_h = sha256_file(lock_file)
+    log = os.path.join(work, "rb-no-capability-calls.log")
+    cap_args = ["--pre-dir", pre_dir, "--package-dir", package_dir, "--kubectl", kb,
+                "--lock-dir", lock_dir, "--run-id", run_id, "--job-evidence", ev, "--apply"]
+    r = run_py(rb, cap_args, {"FAKE_CLUSTER": store_cap, "FAKE_CALL_LOG": log,
+                              "P8C_LOCK_TOKEN": ""})
+    calls = open(log).read().splitlines() if os.path.exists(log) else []
+    check("rollback with the RIGHT run ID but NO capability is refused (rc 32)",
+          r.returncode == 32, f"rc={r.returncode} {r.stdout.strip()[:100]}")
+    check("the capability refusal happens before any kubectl call", calls == [], str(calls[:2]))
+    check("the capability refusal changed nothing", sha256_file(store_cap) == h)
+    check("the owner's lock is byte-identical after the refusal", sha256_file(lock_file) == lock_h)
+    check("the refusal says a run ID is evidence, not ownership",
+          "run ID" in r.stdout and "not ownership" in r.stdout)
 
-    # E6. the lock content carries run ID, owner and UTC
-    doc = json.load(open(os.path.join(lock_dir, "window.lock")))
-    check("lock records run_id, owner and an RFC3339 utc_acquired",
-          doc.get("run_id") == run_id and doc.get("owner") and doc.get("utc_acquired", "").endswith("Z"),
-          json.dumps(doc)[:120])
+    wrong = os.path.join(work, "capability-wrong.token")
+    open(wrong, "w").write("0" * 64 + "\n")
+    log = os.path.join(work, "rb-wrong-capability-calls.log")
+    r = run_py(rb, cap_args + ["--token-file", wrong],
+               {"FAKE_CLUSTER": store_cap, "FAKE_CALL_LOG": log, "P8C_LOCK_TOKEN": ""})
+    check("rollback with a wrong capability is refused (rc 32)", r.returncode == 32, f"rc={r.returncode}")
+    check("the wrong-capability refusal issued no kubectl call and changed nothing",
+          (not os.path.exists(log) or open(log).read().strip() == "")
+          and sha256_file(store_cap) == h and sha256_file(lock_file) == lock_h)
+
+    pf_no_out = os.path.join(work, "preflight-no-capability.json")
+    log = os.path.join(work, "pf-no-capability-calls.log")
+    r = run_py(pf, ["--pre-dir", pre_dir, "--package-dir", package_dir, "--kubectl", kb,
+                    "--lock-dir", lock_dir, "--run-id", run_id, "--json-out", pf_no_out],
+               {"FAKE_CLUSTER": store_cap, "FAKE_CALL_LOG": log, "P8C_LOCK_TOKEN": ""})
+    check("preflight with the right run ID but no capability is refused (rc 32)",
+          r.returncode == 32, f"rc={r.returncode}")
+    check("refused preflight issued zero kubectl calls and wrote no OUT",
+          (not os.path.exists(log) or open(log).read().strip() == "")
+          and not os.path.exists(pf_no_out))
+
+    # E6. verify/release semantics of the capability
+    wl = os.path.join(kit, "window_lock.py")
+
+    def wl_run(*args):
+        return subprocess.run([sys.executable, wl] + list(args), capture_output=True, text=True)
+
+    r = wl_run("verify", "--lock-dir", lock_dir, "--run-id", run_id, "--token-file", token)
+    check("verify with run ID + capability -> rc 0", r.returncode == 0, (r.stdout + r.stderr).strip()[:90])
+    r = wl_run("verify", "--lock-dir", lock_dir, "--run-id", run_id, "--token-file", wrong)
+    check("verify with run ID + wrong capability -> rc 32", r.returncode == 32, f"rc={r.returncode}")
+    r = wl_run("verify", "--lock-dir", lock_dir, "--run-id", "somebody-else", "--token-file", token)
+    check("verify with a foreign run ID -> rc 30", r.returncode == 30, f"rc={r.returncode}")
+    r = wl_run("release", "--lock-dir", lock_dir, "--run-id", "somebody-else", "--token-file", token)
+    check("release by a foreign run is refused (rc 30) and the lock survives",
+          r.returncode == 30 and os.path.exists(lock_file), f"rc={r.returncode}")
+    r = wl_run("release", "--lock-dir", lock_dir, "--run-id", run_id, "--token-file", wrong)
+    check("release with the right run ID but a wrong capability is refused (rc 32)",
+          r.returncode == 32 and os.path.exists(lock_file), f"rc={r.returncode}")
+
+    # E7. release can never delete a SUCCESSOR instance of the same run ID
+    succ_dir = os.path.join(work, "lock-successor")
+    succ_token = os.path.join(work, "capability-successor.token")
+    wl_run("acquire", "--lock-dir", succ_dir, "--run-id", "run-succ", "--owner", "A",
+           "--token-file", succ_token)
+    succ_lock = os.path.join(succ_dir, "window.lock")
+    doc = json.load(open(succ_lock))
+    doc["instance"] = "ab" * 16     # the capability digest stays valid; only the instance moved
+    json.dump(doc, open(succ_lock, "w"), indent=2, sort_keys=True)
+    before = sha256_file(succ_lock)
+    r = wl_run("release", "--lock-dir", succ_dir, "--run-id", "run-succ", "--token-file", succ_token)
+    check("release refuses a lock whose instance changed under it (rc 32)", r.returncode == 32,
+          f"rc={r.returncode}")
+    check("the successor's lock file is untouched", sha256_file(succ_lock) == before)
+
+    # E8. the lock carries the capability digest, never the token itself
+    doc = json.load(open(lock_file))
+    plain = open(lock_file).read()
+    token_plain = open(token).read().strip()
+    check("lock records run_id, owner, an RFC3339 utc_acquired and a 32-hex instance",
+          doc.get("run_id") == run_id and doc.get("owner")
+          and doc.get("utc_acquired", "").endswith("Z")
+          and len(doc.get("instance", "")) == 32
+          and all(c in "0123456789abcdef" for c in doc.get("instance", "")),
+          json.dumps({k: doc.get(k) for k in ("run_id", "instance")})[:110])
+    check("lock stores only the instance-bound SHA-256 of the capability, never the token",
+          doc.get("token_sha256") == hashlib.sha256(
+              (doc["instance"] + ":" + token_plain).encode()).hexdigest()
+          and token_plain not in plain and len(token_plain) == 64)
+    check("the capability file is private (mode 0600)",
+          (os.stat(token).st_mode & 0o777) == 0o600, oct(os.stat(token).st_mode & 0o777))
+    r = wl_run("acquire", "--lock-dir", os.path.join(work, "lock-dupcap"), "--run-id", "run-dup",
+               "--owner", "A", "--token-file", token)
+    check("a capability file is never reused (rc 34)", r.returncode == 34, f"rc={r.returncode}")
+    check("the refused acquire published no lock",
+          not os.path.exists(os.path.join(work, "lock-dupcap", "window.lock")))
+    r = wl_run("release", "--lock-dir", lock_dir, "--run-id", run_id, "--token-file", token)
+    check("release by the owner with its capability succeeds", r.returncode == 0, f"rc={r.returncode}")
+    r = wl_run("verify", "--lock-dir", lock_dir, "--run-id", run_id, "--token-file", token)
+    check("after release the same capability no longer verifies (rc 30)", r.returncode == 30,
+          f"rc={r.returncode}")
+
+    # G. #355 no test clock on the mutating production path
+    print("\n== G. no test clock on the production path (#355) ==")
+    store_g = window_store(work, pre_dir, package_dir, fixture, present=[], name="cluster-clock-ban.json")
+    h = sha256_file(store_g)
+    log = os.path.join(work, "rb-now-flag-calls.log")
+    r = run_py(rb, base + ["--job-evidence", ev, "--now", "2026-12-02T10:01:00Z", "--dry-run"],
+               {"FAKE_CLUSTER": store_g, "FAKE_CALL_LOG": log})
+    check("rollback rejects --now (rc 2) instead of honouring a test clock", r.returncode == 2,
+          f"rc={r.returncode} {(r.stdout + r.stderr).strip()[:90]}")
+    check("the rejected --now run issued no kubectl call and changed nothing",
+          (not os.path.exists(log) or open(log).read().strip() == "") and sha256_file(store_g) == h)
+    r = run_py(rb, base + ["--apply", "--now", "2026-12-02T10:01:00Z"],
+               {"FAKE_CLUSTER": store_g, "FAKE_CALL_LOG": log})
+    check("rollback --apply also rejects --now (rc 2, no mutation)", r.returncode == 2,
+          f"rc={r.returncode}")
+    r = run_py(rb, ["--help"], {})
+    check("rollback --help offers no clock override", r.returncode == 0 and "--now" not in r.stdout,
+          "no --now in help")
+    r = run_py(pf, ["--help"], {})
+    check("preflight --help offers no clock override", r.returncode == 0 and "--now" not in r.stdout,
+          "no --now in help")
 
 
 def main():
