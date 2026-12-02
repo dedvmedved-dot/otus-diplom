@@ -1,0 +1,57 @@
+# Ad-hoc verification — re-run against a PRISTINE clone of the pushed head
+# source: fresh clone of aiopslab/otus-diplom @ b30ed7dd2c70d7ab04b4d3f25fe5a90b9bf95b3f, clean tree
+# host: 337424.fornex.cloud, 2026-12-02T00:13:42Z; live part via root@192.168.194.38 (read-only)
+# No canonical test/lint/build target exists in this repository. The script asserts the
+# CHANGED behaviour structurally, runs the offline harness (real scripts, mocked
+# transport) and then hits the live gate read-only. Script kept out of the tree on
+# purpose: it is a temporary check, not a project suite.
+# (Three checks first failed on MY OWN verification helper, not on the code: sh_ok
+#  passed an extra dummy $0, so $1 was not the payload. Helper fixed, re-run below.)
+
+
+== 1 syntax + lint
+PASS  V01   bash -n on every script
+PASS  V02   shellcheck -S warning clean
+
+== 2 review item 1 — registry credential never in argv
+PASS  V03   no -u oauth2: anywhere in ops/p8c
+PASS  V04   probe reads credential from stdin (-K -)
+PASS  V05   inventory reads credential from stdin too
+
+== 3 review item 2 — per-run journal, gate refusal cannot unwind
+PASS  V06   apply creates a per-run journal
+PASS  V07   unwind only when CREATED>0
+PASS  V08   journal path set before journal_init
+PASS  V09   journal write failure removes the object by uid
+PASS  V10   no shared journal.tsv default
+
+== 4 review item 3 — exact ref, deployment selector, all ready pods
+PASS  V11   gate compares via image_ref_eq
+PASS  V12   postcheck compares via image_ref_eq
+PASS  V13   switch compares via image_ref_eq
+PASS  V14   no substring ref match left
+PASS  V15   pod query uses the deployment selector
+PASS  V16   gate refuses when the selector is unreadable
+
+== 5 review item 4 — live DNS object, pdb-aware foreign check
+PASS  V17   postcheck asserts DNS on the LIVE object
+PASS  V18   postcheck no longer asserts DNS from the file
+PASS  V19   foreign check covers netpol+pdb+hpa
+PASS  V20   a refused cluster-wide LIST is a failure
+
+== 6 offline harness (real scripts, mocked transport)
+      == summary PASS=36 FAIL=0
+      == RESULT=ALL_PASS
+PASS  V21   harness PASS=36 FAIL=0
+PASS  V22   harness rc=0
+
+== 7 live gate + no-mutation check on the real cluster (root@192.168.194.38, read-only)
+      versions.lock: registry=ghcr.io/dedvmedved-dot/otus-diplom-portal digest=NOT_VERIFIED
+      GATE=CLOSED reason=versions.lock-image.digest=NOT_VERIFIED (release not consumed)
+      rc=1
+PASS  V23   live gate stays CLOSED (no verified release)
+      netpol/hpa/portal-ready: 0 0 1/1
+PASS  V24   no mutation: 0 netpol, 0 hpa, portal 1/1
+
+== ad-hoc summary PASS=24 FAIL=0
+== RESULT=ALL_PASS (ad-hoc verification, not a project suite)
