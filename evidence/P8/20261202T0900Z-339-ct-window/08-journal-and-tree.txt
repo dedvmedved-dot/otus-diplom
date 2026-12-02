@@ -1,0 +1,43 @@
+2026-12-02T09:04:38Z
+=== secret names only
+ctlog-public-key
+ctlog-secret
+fulcio-registry-pull
+fulcio-root-key
+fulcio-server-secret
+fulcio-tls
+rekor-signer
+rekor-tls
+trillian-mysql
+trust-tls
+=== ctlog objects
+NAME                                      READY   STATUS      RESTARTS   AGE
+pod/ctlog-7b4dd94f9d-zkqxm                1/1     Running     0          4m7s
+pod/ctlog-createtree-l75q6                0/1     Completed   0          4m7s
+pod/sigstore-ctlog-createctconfig-wdzkc   0/1     Completed   0          4m7s
+
+NAME                    READY   UP-TO-DATE   AVAILABLE   AGE
+deployment.apps/ctlog   1/1     1            1           4m7s
+
+NAME            TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)           AGE
+service/ctlog   ClusterIP   10.97.177.219   <none>        80/TCP,6963/TCP   4m7s
+
+NAME                     DATA   AGE
+configmap/ctlog-config   2      4m7s
+=== jobs
+NAME                            STATUS     COMPLETIONS   DURATION   AGE    CONTAINERS                      IMAGES                                                                                                                        SELECTOR
+sigstore-ctlog-createctconfig   Complete   1/1           24s        4m7s   sigstore-ctlog-createctconfig   ghcr.io/sigstore/scaffolding/createctconfig:v0.7.33@sha256:e591f98e3899aa86772a2b033d4a0353ba99db2d17d684970731fb6f829456b6   batch.kubernetes.io/controller-uid=a033c748-1dfb-4103-be1f-778b4da9d008
+ctlog-createtree                Complete   1/1           23s        4m7s   ctlog-createtree                ghcr.io/sigstore/scaffolding/createtree:v0.7.33@sha256:4c845ced03d86217e61652659d0b9718771eb15265d8251173c94c388f0d0aad       batch.kubernetes.io/controller-uid=7f52171b-1777-478b-b192-13942803d599
+=== ctlog createtree log (tail)
+{"level":"info","ts":1796202052.6559937,"logger":"fallback","caller":"createtree/main.go:57","msg":"running create_tree Version: v0.7.33 GitCommit: 8bd68672d418e5bd1b0ee1f2e2981874c3a30967 BuildDate: 2025-12-12T18:37:04"}
+{"level":"info","ts":1796202052.6722343,"logger":"fallback","caller":"createtree/main.go:134","msg":"Creating Tree: tree_state:ACTIVE  tree_type:LOG  display_name:\"ctlog-tree\"  max_root_duration:{seconds:3600}"}
+W1202 09:00:52.672374       1 rpcflags.go:36] Using an insecure gRPC connection to Trillian
+I1202 09:00:52.672660       1 admin.go:50] CreateTree...
+I1202 09:00:52.716445       1 admin.go:95] Initialising Log 991410190306143532...
+I1202 09:00:52.726475       1 admin.go:106] Initialised Log (991410190306143532) with new SignedTreeHead:
+log_root:"\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00 \xe3\xb0\xc4B\x98\xfc\x1c\x14\x9a\xfb\xf4șo\xb9$'\xaeA\xe4d\x9b\x93L\xa4\x95\x99\x1bxR\xb8U\x18\xedd@\x11z\xeaV\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+{"level":"info","ts":1796202052.730562,"logger":"fallback","caller":"createtree/main.go:85","msg":"Created a new tree 991410190306143532 updating configmap sigstore/ctlog-config"}
+=== treeID (metadata, not secret content)
+991410190306143532
+SECRET_CONTENT_NOT_READ=1
+2026-12-02T09:04:39Z

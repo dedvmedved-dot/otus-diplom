@@ -1,0 +1,15 @@
+2026-12-02T09:00:31Z
+serviceaccount/sigstore-ctlog-createctconfig created
+serviceaccount/ctlog-createtree created
+serviceaccount/ctlog created
+configmap/ctlog-config created
+role.rbac.authorization.k8s.io/ctlog-cm-operator created
+role.rbac.authorization.k8s.io/ctlog-secret-operator created
+rolebinding.rbac.authorization.k8s.io/ctlog-cm-operator created
+rolebinding.rbac.authorization.k8s.io/ctlog-secret-operator created
+service/ctlog created
+deployment.apps/ctlog created
+job.batch/sigstore-ctlog-createctconfig created
+job.batch/ctlog-createtree created
+RC_APPLY=0
+2026-12-02T09:00:32Z

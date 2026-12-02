@@ -1,0 +1,6 @@
+2026-12-02T09:01:21Z
+job.batch/ctlog-createtree condition met
+RC_JOB2=0
+sigstore-ctlog-createctconfig complete=True succeeded=1 failed=
+ctlog-createtree complete=True succeeded=1 failed=
+2026-12-02T09:01:21Z

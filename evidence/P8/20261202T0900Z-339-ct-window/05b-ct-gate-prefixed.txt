@@ -1,0 +1,5 @@
+2026-12-02T09:02:31Z
+curl: (7) Failed to connect to 127.0.0.1 port 6962 after 0 ms: Couldn't connect to server
+CT-GATE: OK http=200 certificates=1 first_cert_der_bytes=508 url=http://127.0.0.1:6962/sigstorescaffolding/ct/v1/get-roots
+RC_GATE=0
+2026-12-02T09:02:32Z

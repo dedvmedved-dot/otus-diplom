@@ -1,0 +1,142 @@
+{
+  "state": "DRIFT",
+  "diffs": [
+    {
+      "source": "vs_pre",
+      "field": "pod_template_sha256",
+      "expected": "a8bbe6526cd4a08b91e59812d018e17b296858dac70450f3df0e1b1d3e271db4",
+      "live": "1a628dfd8181094eba0cb4fa1e86fe54c4262f540ca69cc2e0b63646bb4e8315"
+    },
+    {
+      "source": "vs_pre",
+      "field": "args",
+      "expected": [
+        "serve",
+        "--port=5555",
+        "--grpc-port=5554",
+        "--ca=fileca",
+        "--fileca-key",
+        "/var/run/fulcio-secrets/key.pem",
+        "--fileca-cert",
+        "/var/run/fulcio-secrets/cert.pem",
+        "--fileca-key-passwd",
+        "$(PASSWORD)",
+        "--ct-log-url=",
+        "--config-path=/etc/fulcio-config/config.json"
+      ],
+      "live": [
+        "serve",
+        "--port=5555",
+        "--grpc-port=5554",
+        "--ca=fileca",
+        "--fileca-key",
+        "/var/run/fulcio-secrets/key.pem",
+        "--fileca-cert",
+        "/var/run/fulcio-secrets/cert.pem",
+        "--fileca-key-passwd",
+        "$(PASSWORD)",
+        "--ct-log-url=http://ctlog.sigstore.svc/sigstorescaffolding",
+        "--config-path=/etc/fulcio-config/config.json"
+      ]
+    },
+    {
+      "source": "vs_pre",
+      "field": "initContainers",
+      "expected": [],
+      "live": [
+        "check-ctlog-health",
+        "verify-ctlog-get-roots"
+      ]
+    },
+    {
+      "source": "vs_pre",
+      "field": "config_json_sha256",
+      "expected": "e39bece171465ad30daaef8850c3ee84858be568da2a53f6bd76388fc8d1a145",
+      "live": "f247420d1dbfcf479659cc91866a0a7a79f3683ec13b89f0b54721e60cd64900"
+    },
+    {
+      "source": "vs_pre",
+      "field": "oidc_type",
+      "expected": "github-workflow",
+      "live": "forgejo-subject"
+    },
+    {
+      "source": "vs_pre",
+      "field": "ct_objects",
+      "expected": [],
+      "live": [
+        "configmap/sigstore/ctlog-config",
+        "deployment/sigstore/ctlog",
+        "job/sigstore/ctlog-createtree",
+        "job/sigstore/sigstore-ctlog-createctconfig",
+        "role/sigstore/ctlog-cm-operator",
+        "role/sigstore/ctlog-secret-operator",
+        "rolebinding/sigstore/ctlog-cm-operator",
+        "rolebinding/sigstore/ctlog-secret-operator",
+        "service/sigstore/ctlog",
+        "serviceaccount/sigstore/ctlog",
+        "serviceaccount/sigstore/ctlog-createtree",
+        "serviceaccount/sigstore/sigstore-ctlog-createctconfig"
+      ]
+    },
+    {
+      "source": "vs_forward",
+      "field": "pod_template_sha256",
+      "expected": "b59cec3f95bd93a4dcb0d3e01a1d03d84b891729bb4fd023965d5db24f69ef2c",
+      "live": "1a628dfd8181094eba0cb4fa1e86fe54c4262f540ca69cc2e0b63646bb4e8315"
+    }
+  ],
+  "live": {
+    "revision": "3",
+    "pod_template_sha256": "1a628dfd8181094eba0cb4fa1e86fe54c4262f540ca69cc2e0b63646bb4e8315",
+    "image": "git.aiopslab.online/aiopslab/fulcio:v1.10.2@sha256:f268bfac475259d2fcfc120eca9b0c775522c139e39a623ba8eda1856bd45168",
+    "imagePullSecrets": [
+      "fulcio-registry-pull"
+    ],
+    "args": [
+      "serve",
+      "--port=5555",
+      "--grpc-port=5554",
+      "--ca=fileca",
+      "--fileca-key",
+      "/var/run/fulcio-secrets/key.pem",
+      "--fileca-cert",
+      "/var/run/fulcio-secrets/cert.pem",
+      "--fileca-key-passwd",
+      "$(PASSWORD)",
+      "--ct-log-url=http://ctlog.sigstore.svc/sigstorescaffolding",
+      "--config-path=/etc/fulcio-config/config.json"
+    ],
+    "initContainers": [
+      "check-ctlog-health",
+      "verify-ctlog-get-roots"
+    ],
+    "config_json_sha256": "f247420d1dbfcf479659cc91866a0a7a79f3683ec13b89f0b54721e60cd64900",
+    "oidc_type": "forgejo-subject",
+    "ct_objects_present": [
+      "configmap/sigstore/ctlog-config",
+      "deployment/sigstore/ctlog",
+      "job/sigstore/ctlog-createtree",
+      "job/sigstore/sigstore-ctlog-createctconfig",
+      "role/sigstore/ctlog-cm-operator",
+      "role/sigstore/ctlog-secret-operator",
+      "rolebinding/sigstore/ctlog-cm-operator",
+      "rolebinding/sigstore/ctlog-secret-operator",
+      "service/sigstore/ctlog",
+      "serviceaccount/sigstore/ctlog",
+      "serviceaccount/sigstore/ctlog-createtree",
+      "serviceaccount/sigstore/sigstore-ctlog-createctconfig"
+    ],
+    "ct_secrets_present": [
+      "ctlog-public-key",
+      "ctlog-secret"
+    ],
+    "anchors": {
+      "current.json": "7f81cd9e2c1f79e80e569735acd94837ae08c7f01c9540fc8ea8293b2b650c43",
+      "v1.fulcio-intermediate.pem": "97ee4ce723b365edb9df6b236da481d8eff4e2ead33207d452d295e2330eb091",
+      "v1.fulcio-root.pem": "f38e7fe6c8e11b24300624ba9591a4c3a455bbf600ebf7ebb9f2f5144312068c",
+      "v1.manifest.json": "57ecb4c852ead3fb08f1247063cfebc24eab5e7419fd4f2ac9d2448f67cfec31",
+      "v1.rekor.pem": "e5b443f022fdb510593a0c18899c42077bee11f0d534170042d366e3d66ca39d"
+    }
+  }
+}

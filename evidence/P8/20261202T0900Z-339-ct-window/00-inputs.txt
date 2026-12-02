@@ -1,0 +1,14 @@
+2026-12-02T09:00:12Z
+scripts/preflight_prestate.py: ЦЕЛ
+scripts/rollback_fulcio_ct.py: ЦЕЛ
+scripts/ctlog-get-roots-gate.sh: ЦЕЛ
+limited-ct-objects.yaml: ЦЕЛ
+limited-fulcio-patch.json: ЦЕЛ
+limited-fulcio-config-merge.json: ЦЕЛ
+fulcio-deployment.json: ЦЕЛ
+fulcio-config-cm.json: ЦЕЛ
+trust-anchors-cm.json: ЦЕЛ
+RC_SHA=0
+UNLISTED none
+RESULT=PASS listed=24 present=24 missing_or_mismatch=0 unlisted=0
+2026-12-02T09:00:12Z

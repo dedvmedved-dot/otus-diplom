@@ -1,0 +1,137 @@
+UTC=2026-12-02T09:03:44Z
+CONTEXT=kubernetes-admin@pak-portal
+
+=== 12 CT objects: creationTimestamp / resourceVersion / managed-by ===
+ConfigMap        ctlog-config                    2026-12-02T09:00:32Z   59665123   Helm
+ConfigMap        fulcio-config                   2026-11-29T22:05:37Z   59665461   Helm
+ConfigMap        kube-root-ca.crt                2026-11-29T22:04:37Z   57932231   <none>
+ConfigMap        rekor-config                    2026-11-29T22:05:37Z   57935562   Helm
+ConfigMap        rekor-sharding-config           2026-11-29T22:05:37Z   57932737   Helm
+ConfigMap        trust-anchors                   2026-11-29T22:11:36Z   57936379   sigstore-https-profile
+Deployment       ctlog                           2026-12-02T09:00:32Z   59665365   Helm
+Deployment       fulcio                          2026-11-29T22:05:37Z   59666215   Helm
+Deployment       rekor                           2026-11-29T22:05:37Z   57935741   Helm
+Deployment       rekor-redis                     2026-11-29T22:05:37Z   57933091   Helm
+Deployment       trillian-logserver              2026-11-29T22:05:37Z   57935403   Helm
+Deployment       trillian-logsigner              2026-11-29T22:05:37Z   57935228   Helm
+Deployment       trillian-mysql                  2026-11-29T22:05:37Z   57935120   Helm
+Deployment       trust                           2026-11-29T22:11:36Z   57938620   sigstore-https-profile
+Job              ctlog-createtree                2026-12-02T09:00:32Z   59665171   Helm
+Job              sigstore-ctlog-createctconfig   2026-12-02T09:00:32Z   59665191   Helm
+RoleBinding      ctlog-cm-operator               2026-12-02T09:00:32Z   59664897   Helm
+RoleBinding      ctlog-secret-operator           2026-12-02T09:00:32Z   59664898   Helm
+RoleBinding      rekor-cm-operator               2026-11-29T22:05:37Z   57932744   Helm
+Role             ctlog-cm-operator               2026-12-02T09:00:32Z   59664891   Helm
+Role             ctlog-secret-operator           2026-12-02T09:00:32Z   59664896   Helm
+Role             rekor-cm-operator               2026-11-29T22:05:37Z   57932743   Helm
+ServiceAccount   ctlog                           2026-12-02T09:00:32Z   59664889   Helm
+ServiceAccount   ctlog-createtree                2026-12-02T09:00:32Z   59664888   Helm
+ServiceAccount   default                         2026-11-29T22:04:37Z   57932230   <none>
+ServiceAccount   fulcio                          2026-11-29T22:05:37Z   57932728   Helm
+ServiceAccount   rekor                           2026-11-29T22:05:37Z   57932731   Helm
+ServiceAccount   rekor-redis                     2026-11-29T22:05:37Z   57932729   Helm
+ServiceAccount   sigstore-ctlog-createctconfig   2026-12-02T09:00:32Z   59664887   Helm
+ServiceAccount   sigstore-rekor-createtree       2026-11-29T22:05:37Z   57932730   Helm
+ServiceAccount   trillian-logserver              2026-11-29T22:05:37Z   57932733   Helm
+ServiceAccount   trillian-logsigner              2026-11-29T22:05:37Z   57932734   Helm
+ServiceAccount   trillian-mysql                  2026-11-29T22:05:37Z   57932732   Helm
+Service          ctlog                           2026-12-02T09:00:32Z   59664900   Helm
+Service          fulcio                          2026-11-29T22:05:37Z   57932749   Helm
+Service          rekor                           2026-11-29T22:05:37Z   57932757   Helm
+Service          rekor-redis                     2026-11-29T22:05:37Z   57932751   Helm
+Service          trillian-logserver              2026-11-29T22:05:37Z   57932765   Helm
+Service          trillian-logsigner              2026-11-29T22:05:37Z   57932769   Helm
+Service          trillian-mysql                  2026-11-29T22:05:37Z   57932761   Helm
+Service          trust                           2026-11-29T22:11:36Z   57936400   sigstore-https-profile
+
+=== CT objects by package label/annotation (app.kubernetes.io/part-of) ===
+Deployment/ctlog  part-of=  created=2026-12-02T09:00:32Z  kubectl={"apiVersion":"apps/v1","kind":"Deployment","metadata":{"annotations":{},"labels":{"app.kubernetes.io/instance":"sigstore","app.kubern
+=== jobs status ===
+NAME                            STATUS     COMPLETIONS   DURATION   AGE     CONTAINERS                      IMAGES                                                                                                                        SELECTOR
+sigstore-ctlog-createctconfig   Complete   1/1           24s        3m13s   sigstore-ctlog-createctconfig   ghcr.io/sigstore/scaffolding/createctconfig:v0.7.33@sha256:e591f98e3899aa86772a2b033d4a0353ba99db2d17d684970731fb6f829456b6   batch.kubernetes.io/controller-uid=a033c748-1dfb-4103-be1f-778b4da9d008
+ctlog-createtree                Complete   1/1           23s        3m13s   ctlog-createtree                ghcr.io/sigstore/scaffolding/createtree:v0.7.33@sha256:4c845ced03d86217e61652659d0b9718771eb15265d8251173c94c388f0d0aad       batch.kubernetes.io/controller-uid=7f52171b-1777-478b-b192-13942803d599
+-- sigstore-ctlog-createctconfig complete=True start=2026-12-02T09:00:32Z end=2026-12-02T09:00:56Z
+-- ctlog-createtree complete=True start=2026-12-02T09:00:32Z end=2026-12-02T09:00:55Z
+
+=== secrets (NAMES ONLY) ===
+ctlog-public-key Opaque 1
+ctlog-secret Opaque 4
+fulcio-registry-pull kubernetes.io/dockerconfigjson 1
+fulcio-root-key Opaque 2
+fulcio-server-secret Opaque 3
+fulcio-tls kubernetes.io/tls 3
+rekor-signer Opaque 1
+rekor-tls kubernetes.io/tls 3
+trillian-mysql Opaque 4
+trust-tls kubernetes.io/tls 3
+SECRET_CONTENT_NOT_READ=1
+
+=== fulcio deployment ===
+revision=3
+generation=3
+created=2026-11-29T22:05:37Z
+replicas=1 ready=1
+-- args:
+["serve","--port=5555","--grpc-port=5554","--ca=fileca","--fileca-key","/var/run/fulcio-secrets/key.pem","--fileca-cert","/var/run/fulcio-secrets/cert.pem","--fileca-key-passwd","$(PASSWORD)","--ct-log-url=http://ctlog.sigstore.svc/sigstorescaffolding","--config-path=/etc/fulcio-config/config.json"]
+-- initContainers names:
+check-ctlog-health verify-ctlog-get-roots 
+-- annotations:
+{"deployment.kubernetes.io/revision":"3","kubectl.kubernetes.io/last-applied-configuration":"{\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"metadata\":{\"annotations\":{},\"labels\":{\"app.kubernetes.io/instance\":\"sigstore\",\"app.kubernetes.io/managed-by\":\"Helm\",\"app.kubernetes.io/name\":\"fulcio\",\"app.kubernetes.io/version\":\"1.10.2\",\"helm.sh/chart\":\"fulcio-2.11.7\"},\"name\":\"fulcio\",\"namespace\":\"sigstore\"},\"spec\":{\"replicas\":1,\"selector\":{\"matchLabels\":{\"app.kubernetes.io/instance\":\"sigstore\",\"app.kubernetes.io/name\":\"fulcio\"}},\"template\":{\"meta
+
+=== fulcio-config CM ===
+rv=59665461
+created=2026-11-29T22:05:37Z
+-- data keys:
+{"config.json":"{\n  \"OIDCIssuers\": {\n    \"https://git.aiopslab.online/api/actions\": {\n      \"ClientID\": \"sigstore\",\n      \"IssuerURL\": \"https://git.aiopslab.online/api/actions\",\n      \"Subject\": \"repo:aiopslab/otus-diplom:ref:refs/heads/main\",\n      \"Type\": \"forgejo-subject\",\n      \"Workflow\": \"p8c-portal-forgejo-release.yml\",\n      \"WorkflowRef\": \"aiopslab/otus-diplom/.forgejo/workflows/p8c-portal-forgejo-release.yml@refs/heads/main\"\n    }\n  }\n}"}
+
+=== ctlog objects runtime ===
+NAME                                      READY   STATUS      RESTARTS   AGE     IP              NODE      NOMINATED NODE   READINESS GATES
+pod/ctlog-7b4dd94f9d-zkqxm                1/1     Running     0          3m15s   10.244.254.69   node-03   <none>           <none>
+pod/ctlog-createtree-l75q6                0/1     Completed   0          3m15s   10.244.184.29   node-02   <none>           <none>
+pod/sigstore-ctlog-createctconfig-wdzkc   0/1     Completed   0          3m15s   10.244.190.4    node-01   <none>           <none>
+
+NAME                    READY   UP-TO-DATE   AVAILABLE   AGE     CONTAINERS   IMAGES                                                                                                                   SELECTOR
+deployment.apps/ctlog   1/1     1            1           3m15s   ctlog        ghcr.io/sigstore/scaffolding/ct_server:v0.7.40@sha256:b3f5962d293621c9026b9e81e09a4e32c08cfb79ccce4e933c6d3cc11b415d1d   app.kubernetes.io/instance=sigstore,app.kubernetes.io/name=ctlog
+
+NAME            TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)           AGE     SELECTOR
+service/ctlog   ClusterIP   10.97.177.219   <none>        80/TCP,6963/TCP   3m15s   app.kubernetes.io/instance=sigstore,app.kubernetes.io/name=ctlog
+
+NAME                     DATA   AGE
+configmap/ctlog-config   2      3m15s
+-- treeID:
+991410190306143532
+-- ctlog-config keys:
+{"__placeholder":"###################################################################\n# Just a placeholder so that reapplying this won't overwrite treeID\n# if it already exists. This caused grief, do not remove.\n###################################################################\n","treeID":"991410190306143532"}
+
+
+=== fulcio pods ===
+NAME                      READY   STATUS    RESTARTS   AGE   IP             NODE      NOMINATED NODE   READINESS GATES
+fulcio-758ddf96b5-p9hf6   1/1     Running   0          66s   10.244.190.8   node-01   <none>           <none>
+
+=== ctlog-createtree logs (tail 40) ===
+{"level":"info","ts":1796202052.6559937,"logger":"fallback","caller":"createtree/main.go:57","msg":"running create_tree Version: v0.7.33 GitCommit: 8bd68672d418e5bd1b0ee1f2e2981874c3a30967 BuildDate: 2025-12-12T18:37:04"}
+{"level":"info","ts":1796202052.6722343,"logger":"fallback","caller":"createtree/main.go:134","msg":"Creating Tree: tree_state:ACTIVE  tree_type:LOG  display_name:\"ctlog-tree\"  max_root_duration:{seconds:3600}"}
+W1202 09:00:52.672374       1 rpcflags.go:36] Using an insecure gRPC connection to Trillian
+I1202 09:00:52.672660       1 admin.go:50] CreateTree...
+I1202 09:00:52.716445       1 admin.go:95] Initialising Log 991410190306143532...
+I1202 09:00:52.726475       1 admin.go:106] Initialised Log (991410190306143532) with new SignedTreeHead:
+log_root:"\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00 \xe3\xb0\xc4B\x98\xfc\x1c\x14\x9a\xfb\xf4șo\xb9$'\xaeA\xe4d\x9b\x93L\xa4\x95\x99\x1bxR\xb8U\x18\xedd@\x11z\xeaV\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+{"level":"info","ts":1796202052.730562,"logger":"fallback","caller":"createtree/main.go:85","msg":"Created a new tree 991410190306143532 updating configmap sigstore/ctlog-config"}
+
+=== package pre-state summary (from EV, read-only) ===
+01-render-and-derivation.txt
+02-gate-and-rollback-tests.txt
+03-legacy-verifier-320.txt
+04-pinned-image-provenance.txt
+05-clean-clone-verify.txt
+06-negative-control-prefix-gate.txt
+fulcio-config-cm.json
+fulcio-deployment.json
+INDEX.md
+limited-ct-objects.yaml
+limited-fulcio-config-merge.json
+limited-fulcio-patch.json
+limited-package.provenance.json
+scripts
+trust-anchors-cm.json
+COMMAND_EXIT=0

@@ -1,0 +1,40 @@
+DUPLICATE FIRE — EVIDENCE NOTICE (written by the duplicate cron session)
+=======================================================================
+UTC written: 2026-12-02T09:05Z
+
+FACTS
+1. The window run of issue #339 was executed by the queue-poller session
+   (host PID 3369252, /root/.hermes/agent-task.sh engineer 339, started
+   2026-12-02T07:12:19Z). It applied the 12 CT objects at 09:00:32Z, both Jobs
+   reached Complete (09:00:55Z / 09:00:56Z), ConfigMap/fulcio-config was merged
+   at ~09:01:27Z, the CT gate ran at ~09:02:11Z, Deployment/fulcio was
+   JSON-patched at ~09:02:42Z, rollout finished ~09:02:52Z.
+
+2. A SEPARATE duplicate trigger (cron job 8f61782758eb, "P8C #339 CT/Fulcio
+   window 09:00Z") started at 2026-12-02T09:01:05Z and ran, read-only:
+     - stage 0 sha256/index verification  -> PASS (9/9 OK, listed=24 unlisted=0)
+     - stage 1 `preflight_prestate.py --expect pre` at 09:01:30-09:01:32Z
+       -> PREFLIGHT=DRIFT, rc 20, 6 diffs, because the 12 CT objects and both
+       CT secrets already existed (created 09:00:32Z by the owning session) and
+       fulcio-config/Deployment were mid-transition.
+   The duplicate session performed ZERO cluster writes (no apply, no patch, no
+   delete, no rollout, no exec, no port-forward mutation; Secret content never
+   read). It stopped on the stage-1 entry condition, as the runbook requires.
+
+3. COLLISION DISCLOSED: because both sessions share $OUT=/root/p8c339/out, the
+   duplicate session's `tee` OVERWROTE the owning session's stage-1 transcript
+   and JSON at 09:01:32Z:
+       01-preflight-pre.txt   (owner: PRE_STATE, rc 0)
+        preflight-pre.json    (owner: PRE_STATE, rc 0, diffs [])
+   The originals are LOST; they were not reconstructed or edited. The
+   duplicate's content is preserved verbatim for audit at:
+       /root/p8c339/out-dupe-0901Z/01-preflight-pre.dupe-fire-090132Z.txt
+       /root/p8c339/out-dupe-0901Z/preflight-pre.dupe-fire-090132Z.json
+   Any file at the canonical names now shows the DUPLICATE's DRIFT result and
+   must NOT be attributed to the owning session's stage 1.
+   Everything else in $OUT (00-inputs.txt, 02..07d, live-fulcio-deployment.json,
+   preflight-forward.json) belongs to the owning session and was not touched.
+
+4. No PR, comment, issue state change or architect task was produced by the
+   duplicate session: the cycle belongs to the owning session, and duplicating
+   the closure would violate "each operation exactly once". 

@@ -1,0 +1,10 @@
+2026-12-02T09:02:49Z
+Waiting for deployment "fulcio" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "fulcio" rollout to finish: 1 old replicas are pending termination...
+deployment "fulcio" successfully rolled out
+RC_ROLLOUT=0
+NAME                      READY   STATUS        RESTARTS   AGE   IP               NODE      NOMINATED NODE   READINESS GATES
+fulcio-557c596478-6bznp   1/1     Terminating   0          30h   10.244.254.127   node-03   <none>           <none>
+fulcio-758ddf96b5-p9hf6   1/1     Running       0          11s   10.244.190.8     node-01   <none>           <none>
+3
+2026-12-02T09:02:52Z
