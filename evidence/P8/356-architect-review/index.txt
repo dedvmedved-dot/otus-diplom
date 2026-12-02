@@ -1,0 +1,5 @@
+# index under test: evidence/P8/20261202T102021Z-355-lock-ownership/INDEX.md
+# listed entries  : 13
+PRESENT  13/13 entries byte-exact (size + sha256)
+UNLISTED none
+RESULT=PASS listed=13 present=13 missing_or_mismatch=0 unlisted=0
