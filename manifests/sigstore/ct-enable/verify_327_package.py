@@ -213,6 +213,36 @@ def main():
     guards.append(("the string reader refuses every byte below 0x20, not only LF, TAB and CR",
                    'if (c < " ") {' in gate_code and "export LC_ALL=C" in gate_code,
                    "byte comparison in the C locale"))
+
+    # ---- #352: exclusivity, TTL accounting and the offline forward derivation
+    wl = open(os.path.join(here, "window_lock.py")).read()
+    guards.append(("#352 preflight verifies the window lock before its first kubectl call",
+                   "window_lock.verify" in pre_src
+                   and pre_src.index("window_lock.verify") < pre_src.index("live = read_live")))
+    guards.append(("#352 rollback verifies the window lock before the guard and the first mutation",
+                   "window_lock.verify" in rb
+                   and rb.index("window_lock.verify") < rb.index("guard_delete_list(ct_path)")
+                   and rb.index("window_lock.verify") < rb.index('kcmd + ["patch"')))
+    guards.append(("#352 a lock is published atomically and never taken over by age",
+                   "os.link(tmp, path)" in wl and "FileExistsError" in wl
+                   and "utime" not in wl and "expire" not in wl.lower()
+                   and "def unique_out" in wl and "os.mkdir(out)" in wl))
+    guards.append(("#352 forward derivation models API defaulting instead of filtering live fields",
+                   "def default_added_containers" in pre_src
+                   and '("terminationMessagePath", "/dev/termination-log")' in pre_src
+                   and '("terminationMessagePolicy", "File")' in pre_src
+                   and "def default_image_pull_policy" in pre_src))
+    guards.append(("#352 absence is legitimate only after the Job's OWN deadline, with evidence",
+                   "deadline = comp_dt + timedelta(seconds=ttl)" in pre_src
+                   and "early loss" in pre_src
+                   and "no job completion evidence was supplied" in pre_src))
+    guards.append(("#352 the 12 admitted identities are 10 permanent + 2 Jobs with TTL 3600",
+                   len(PF.PERMANENT_ADMITTED) == 10 and len(PF.JOB_ADMITTED) == 2
+                   and PF.JOB_TTL_SECONDS == 3600,
+                   f"{len(PF.PERMANENT_ADMITTED)} permanent + {len(PF.JOB_ADMITTED)} Jobs"))
+    guards.append(("#352 creation stage records a UID/Complete/completionTime/TTL proof per Job",
+                   "def created_accounting" in pre_src and "JOB-STATE=CREATED" in pre_src
+                   and "None if problems else" in pre_src))
     for g in guards:
         name, ok = g[0], g[1]
         detail = f"  [{g[2]}]" if len(g) > 2 else ""

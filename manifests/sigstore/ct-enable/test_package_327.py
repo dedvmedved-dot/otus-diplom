@@ -27,6 +27,19 @@ plus the regressions they could cause.
      renamed object and a smuggled Secret - each with zero kubectl invocations,
      because the guard runs before the first read.
 
+  C. the offline forward derivation and per-Job TTL (#352)
+     The live window template (API defaulting included) must classify as
+     FORWARD_STATE rc 10; every non-default value must still be DRIFT rc 20. The
+     TTL matrix covers both/one/zero Jobs at their own deadlines with recorded
+     UID+success evidence, an early loss, a lost permanent object and an
+     unconfirmed completion - all DRIFT.
+
+  D. exclusivity and fail-closed rollback (#352)
+     Two runs race for one window lock: exactly one wins, the loser writes no OUT
+     and starts no command. A stale lock is not taken over, an OUT directory is
+     never reused, preflight/rollback refuse without their own lock, and rollback
+     on DRIFT - including post-TTL absence without evidence - mutates nothing.
+
 No cluster, no Secret content, no certificate issuance, no signature.
 """
 import argparse
@@ -503,10 +516,69 @@ def gate_tests(gate_script, anchors_cm, work, pinned_rootfs=None):
         srv.shutdown()
 
 
-# --------------------------------------------------------------------------- B. rollback
-def build_pre_store(pre_dir, package_dir, work):
-    os.makedirs(work, exist_ok=True)
+# --------------------------------------------------------------------------- B. helpers
+JOB_NAMES = ("sigstore-ctlog-createctconfig", "ctlog-createtree")
+JOB_DATA = {
+    "sigstore-ctlog-createctconfig": {"uid": "a033c748-1dfb-4103-be1f-778b4da9d008",
+                                      "completion": "2026-12-02T09:00:56Z"},
+    "ctlog-createtree": {"uid": "7f52171b-1777-478b-b192-13942803d599",
+                         "completion": "2026-12-02T09:00:55Z"},
+}
+
+
+def make_job(name, uid=None, completion=None, ttl=3600, complete=True, failed=False):
+    uid = uid or JOB_DATA[name]["uid"]
+    completion = completion or JOB_DATA[name]["completion"]
+    conds = [{"type": "Complete", "status": "True" if complete else "False",
+              "lastTransitionTime": completion}]
+    if failed:
+        conds.append({"type": "Failed", "status": "True"})
+    return {"apiVersion": "batch/v1", "kind": "Job",
+            "metadata": {"name": name, "namespace": "sigstore", "uid": uid,
+                         "resourceVersion": "1"},
+            "spec": {"ttlSecondsAfterFinished": ttl, "completions": 1},
+            "status": {"completionTime": completion, "succeeded": 1 if complete else 0,
+                       "conditions": conds}}
+
+
+def evidence_doc(run_id, jobs=None, ttl=3600, complete=True, recorded="2026-12-02T09:01:00Z"):
+    """The creation-stage proof this run would have written."""
+    data = JOB_DATA if jobs is None else jobs
+    doc = {"schema": "p8c-job-evidence/1", "run_id": run_id, "recorded_utc": recorded, "jobs": {}}
+    for name, value in data.items():
+        doc["jobs"][name] = {
+            "uid": value.get("uid", JOB_DATA.get(name, {}).get("uid")),
+            "complete": complete if value.get("complete") is None else value["complete"],
+            "completion_time": value.get("completion", JOB_DATA.get(name, {}).get("completion")),
+            "ttl_seconds_after_finished": value.get("ttl", ttl),
+        }
+    return doc
+
+
+def write_evidence(path, doc):
+    with open(path, "w") as f:
+        json.dump(doc, f, indent=2, sort_keys=True)
+    return path
+
+
+def new_lock(work, name, run_id):
+    """A lock dir + OUT root in which run_id holds the window lock."""
+    lock_dir = os.path.join(work, "lock-" + name)
+    out_root = os.path.join(work, "out-" + name)
+    r = subprocess.run([sys.executable, os.path.join(KIT_PATH, "window_lock.py"), "acquire",
+                        "--lock-dir", lock_dir, "--run-id", run_id, "--owner", "offline-test"],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        raise SystemExit(f"test setup: cannot acquire {lock_dir}: {r.stdout}{r.stderr}")
+    return lock_dir, out_root
+
+
+KIT_PATH = os.path.dirname(os.path.abspath(__file__))
+
+
+def build_pre_store(pre_dir, work, name="cluster-pre.json"):
     """The fake cluster starts as the SAVED pre-state (no ctlog objects, no key)."""
+    os.makedirs(work, exist_ok=True)
     dep = json.load(open(os.path.join(pre_dir, "fulcio-deployment.json")))
     cfg = json.load(open(os.path.join(pre_dir, "fulcio-config-cm.json")))
     anchors = json.load(open(os.path.join(pre_dir, "trust-anchors-cm.json")))
@@ -518,36 +590,57 @@ def build_pre_store(pre_dir, package_dir, work):
         "service/sigstore/trillian-logserver": {"kind": "Service", "metadata": {"name": "trillian-logserver", "namespace": "sigstore"}},
     }
     store = {"objects": objs, "deleted": []}
-    path = os.path.join(work, "cluster.json")
+    path = os.path.join(work, name)
     json.dump(store, open(path, "w"), indent=1, sort_keys=True)
     return path
 
 
-def forward_apply(store_path, package_dir):
-    """Simulate the admission window: limited patch + config merge + CT objects + key."""
-    store = json.load(open(store_path))
-    patch = json.load(open(os.path.join(package_dir, "limited-fulcio-patch.json")))
-    merge_cfg = json.load(open(os.path.join(package_dir, "limited-fulcio-config-merge.json")))
-    dep = store["objects"]["deployment/sigstore/fulcio"]
-    for op in patch:  # same two ops the package carries
-        if op["op"] == "replace":
-            dep["spec"]["template"]["spec"]["containers"][0]["args"] = op["value"]
-        elif op["op"] == "add":
-            dep["spec"]["template"]["spec"]["initContainers"] = op["value"]
-    dep["metadata"].setdefault("annotations", {})["deployment.kubernetes.io/revision"] = "3"
-    store["objects"]["configmap/sigstore/fulcio-config"]["data"].update(merge_cfg["data"])
+def window_store(work, pre_dir, package_dir, fixture, present=None, job_state=None, drop=(),
+                 name="cluster-window.json"):
+    """Fake cluster = the LIVE forward state of the 02.12.2026 window.
+
+    The Fulcio Deployment is the committed window fixture (byte-identical to
+    evidence/P8/20261202T0900Z-339-ct-window/live-fulcio-deployment.json), so the
+    derivation is tested against the real API-defaulted object and not against a
+    hand-built approximation. Jobs can be present/absent independently.
+    """
+    present = list(JOB_NAMES) if present is None else list(present)
+    job_state = job_state or {}
+    store = {"objects": {}, "deleted": []}
+    store["objects"]["deployment/sigstore/fulcio"] = json.load(open(fixture))
+    cfg = json.load(open(os.path.join(pre_dir, "fulcio-config-cm.json")))
+    merge = json.load(open(os.path.join(package_dir, "limited-fulcio-config-merge.json")))
+    cfg["data"].update(merge["data"])
+    store["objects"]["configmap/sigstore/fulcio-config"] = cfg
+    store["objects"]["configmap/sigstore/trust-anchors"] = json.load(
+        open(os.path.join(pre_dir, "trust-anchors-cm.json")))
     for d in yaml.safe_load_all(open(os.path.join(package_dir, "limited-ct-objects.yaml"))):
         if not d:
             continue
-        k = f"{d['kind'].lower()}/{d['metadata']['namespace']}/{d['metadata']['name']}"
-        store["objects"][k] = d
-    # the createctconfig Job creates the log key and the Trillian tree inside the cluster
+        kind = d["kind"]
+        ident = f"{kind.lower()}/{d['metadata']['namespace']}/{d['metadata']['name']}"
+        if ident in drop:
+            continue
+        if kind == "Job":
+            if d["metadata"]["name"] not in present:
+                continue
+            store["objects"][ident] = make_job(d["metadata"]["name"], **job_state.get(d["metadata"]["name"], {}))
+        else:
+            store["objects"][ident] = d
     for s in ("ctlog-secret", "ctlog-public-key"):
-        store["objects"][f"secret/sigstore/{s}"] = {"kind": "Secret", "metadata": {"name": s, "namespace": "sigstore"},
-                                                    "data": {"<not-read>": "<not-read>"}}
+        store["objects"][f"secret/sigstore/{s}"] = {
+            "kind": "Secret", "metadata": {"name": s, "namespace": "sigstore"},
+            "data": {"<not-read>": "<not-read>"}}
+    # never part of the rollback, must stay untouched
+    store["objects"]["deployment/sigstore/rekor"] = {
+        "kind": "Deployment", "metadata": {"name": "rekor", "namespace": "sigstore"}}
+    store["objects"]["service/sigstore/trillian-logserver"] = {
+        "kind": "Service", "metadata": {"name": "trillian-logserver", "namespace": "sigstore"}}
     store["objects"]["trilliantree/sigstore/sigstorescaffolding"] = {
         "kind": "TrillianTree", "metadata": {"name": "sigstorescaffolding", "namespace": "sigstore"}}
-    json.dump(store, open(store_path, "w"), indent=1, sort_keys=True)
+    path = os.path.join(work, name)
+    json.dump(store, open(path, "w"), indent=1, sort_keys=True)
+    return path
 
 
 def run_py(script, args, env_extra=None):
@@ -568,12 +661,31 @@ def mutate_package(package_dir, work, name, mutate):
     return dst
 
 
-def guard_tests(package_dir, pre_dir, kit, work, store_fwd):
+def pf_run(kit, base, env, extra=()):
+    return run_py(os.path.join(kit, "preflight_prestate.py"), list(base) + list(extra), env)
+
+
+def rb_run(kit, base, env, extra=()):
+    return run_py(os.path.join(kit, "rollback_fulcio_ct.py"), list(base) + list(extra), env)
+
+
+def mutate_store(path, fn, out=None):
+    st = json.load(open(path))
+    fn(st)
+    out = out or path
+    json.dump(st, open(out, "w"), indent=1, sort_keys=True)
+    return out
+
+
+# --------------------------------------------------------------------------- B. rollback
+def guard_tests(package_dir, pre_dir, kit, work, store_fwd, lock_dir, run_id, ev_path):
     """#329 remark 2: the guard must be an exact identity-set comparison."""
     print("\n== B0. delete-list guard: exact (apiVersion, kind, namespace, name) set ==")
     rollback = os.path.join(kit, "rollback_fulcio_ct.py")
     fake = os.path.join(kit, "fake_kubectl.py")
     kb = f"{sys.executable} {fake}"
+    lock = ["--lock-dir", lock_dir, "--run-id", run_id,
+            "--job-evidence", ev_path, "--now", "2026-12-02T09:10:00Z"]
 
     def first(docs, kind, name):
         return [d for d in docs if d["kind"] == kind and d["metadata"]["name"] == name][0]
@@ -599,7 +711,7 @@ def guard_tests(package_dir, pre_dir, kit, work, store_fwd):
     for name, mutate, want in cases:
         pkg = mutate_package(package_dir, work, name, mutate)
         log = os.path.join(work, f"calls-{name}.log")
-        r = run_py(rollback, ["--pre-dir", pre_dir, "--package-dir", pkg, "--kubectl", kb, "--apply"],
+        r = run_py(rollback, ["--pre-dir", pre_dir, "--package-dir", pkg, "--kubectl", kb] + lock + ["--apply"],
                    {"FAKE_CLUSTER": store_fwd, "FAKE_CALL_LOG": log})
         calls = open(log).read().strip().splitlines() if os.path.exists(log) else []
         fails = [l for l in r.stdout.splitlines() if l.startswith("GUARD FAIL")]
@@ -611,7 +723,7 @@ def guard_tests(package_dir, pre_dir, kit, work, store_fwd):
 
     # the admitted file passes and the delete uses explicit coordinates
     log = os.path.join(work, "calls-admitted.log")
-    r = run_py(rollback, ["--pre-dir", pre_dir, "--package-dir", package_dir, "--kubectl", kb, "--apply"],
+    r = run_py(rollback, ["--pre-dir", pre_dir, "--package-dir", package_dir, "--kubectl", kb] + lock + ["--apply"],
                {"FAKE_CLUSTER": store_fwd, "FAKE_CALL_LOG": log})
     calls = open(log).read().splitlines() if os.path.exists(log) else []
     deletes = [c for c in calls if c.startswith("delete ")]
@@ -639,37 +751,44 @@ def _set(obj, **kw):
     return True
 
 
-def rollback_tests(package_dir, pre_dir, kit, work, pinned_rootfs=None):
+def rollback_tests(package_dir, pre_dir, kit, work):
     print("\n== B. rollback: precondition on drift, restore, key/tree preserved ==")
+    fixture = os.path.join(kit, "fixtures", "fulcio-deployment.forward-window-339.json")
     preflight = os.path.join(kit, "preflight_prestate.py")
     rollback = os.path.join(kit, "rollback_fulcio_ct.py")
     fake = os.path.join(kit, "fake_kubectl.py")
     kb = f"{sys.executable} {fake}"
+    run_id = "run-352-b"
+    lock_dir, _out = new_lock(work, "b", run_id)
+    ev = write_evidence(os.path.join(work, "evidence-b.json"), evidence_doc(run_id))
+    base = ["--pre-dir", pre_dir, "--package-dir", package_dir, "--kubectl", kb,
+            "--lock-dir", lock_dir, "--run-id", run_id]
+    fwd = ["--job-evidence", ev, "--now", "2026-12-02T09:10:00Z"]
 
-    store = build_pre_store(pre_dir, package_dir, work)
+    store = build_pre_store(pre_dir, work)
     env = {"FAKE_CLUSTER": store}
-    base = ["--pre-dir", pre_dir, "--package-dir", package_dir, "--kubectl", kb]
+    r = pf_run(kit, base, env)
+    check("preflight on the saved pre-state -> PRE_STATE (rc 0)", r.returncode == 0,
+          r.stdout.strip().splitlines()[-1] if r.stdout else r.stderr[:100])
 
-    r = run_py(preflight, base, env)
-    check("preflight on the saved pre-state -> PRE_STATE (rc 0)", r.returncode == 0, r.stdout.strip().splitlines()[-1] if r.stdout else r.stderr[:100])
-
-    forward_apply(store, package_dir)
-    r = run_py(preflight, base, env)
+    store = window_store(work, pre_dir, package_dir, fixture)
+    env = {"FAKE_CLUSTER": store}
+    r = pf_run(kit, base, env, fwd)
     check("preflight after the forward change -> FORWARD_STATE (rc 10)", r.returncode == 10,
           (r.stdout.strip().splitlines() or [""])[-1])
 
     before = sha256_file(store)
-    r = run_py(rollback, base + ["--dry-run"], env)
-    check("rollback --dry-run performs no mutation (store byte-identical)", r.returncode == 0 and sha256_file(store) == before,
-          f"rc={r.returncode}")
+    r = rb_run(kit, base, env, fwd + ["--dry-run"])
+    check("rollback --dry-run performs no mutation (store byte-identical)",
+          r.returncode == 0 and sha256_file(store) == before, f"rc={r.returncode}")
 
     # ---- the guard controls run against a copy of the forward state, so the
     #      "accepted" run below is a real full rollback of an untouched contour
     store_guard = os.path.join(work, "cluster-guard.json")
     shutil.copyfile(store, store_guard)
-    guard_tests(package_dir, pre_dir, kit, work, store_guard)
+    guard_tests(package_dir, pre_dir, kit, work, store_guard, lock_dir, run_id, ev)
 
-    r = run_py(rollback, base + ["--apply"], env)
+    r = rb_run(kit, base, env, fwd + ["--apply"])
     check("rollback --apply completes (rc 0)", r.returncode == 0, (r.stdout.strip().splitlines() or [""])[-1])
     out = r.stdout
     for want in ("ROLLBACK=COMPLETE", "pod-template sha256 back to the pre-state",
@@ -699,58 +818,381 @@ def rollback_tests(package_dir, pre_dir, kit, work, pinned_rootfs=None):
     check("rekor and trillian services untouched",
           "deployment/sigstore/rekor" in st["objects"] and "service/sigstore/trillian-logserver" in st["objects"])
     check("revision advanced (a rollout happened) and no object was deleted twice",
-          live_dep["metadata"]["annotations"]["deployment.kubernetes.io/revision"] == "4", live_dep["metadata"]["annotations"].get("deployment.kubernetes.io/revision"))
+          live_dep["metadata"]["annotations"]["deployment.kubernetes.io/revision"] == "4",
+          live_dep["metadata"]["annotations"].get("deployment.kubernetes.io/revision"))
 
-    r = run_py(preflight, base, env)
+    r = pf_run(kit, base, env, fwd)
     check("preflight after rollback -> ROLLED_BACK (rc 11)", r.returncode == 11,
           (r.stdout.strip().splitlines() or [""])[-1])
 
     # ---- drift must block the rollback before any mutation
-    store2 = os.path.join(work, "cluster2.json")
-    shutil.copyfile(store, store2)
-    env2 = {"FAKE_CLUSTER": store2}
-    forward_apply(store2, package_dir)
-    st2 = json.load(open(store2))
-    st2["objects"]["deployment/sigstore/fulcio"]["spec"]["template"]["spec"]["containers"][0]["image"] = \
-        "somewhere/else/fulcio:v9@sha256:" + "0" * 64
-    json.dump(st2, open(store2, "w"), indent=1, sort_keys=True)
+    store2 = window_store(work, pre_dir, package_dir, fixture, name="cluster-drift.json")
+    mutate_store(store2, lambda s: s["objects"]["deployment/sigstore/fulcio"]["spec"]["template"]
+                 ["spec"]["containers"][0].__setitem__("image", "somewhere/else/fulcio:v9@sha256:" + "0" * 64))
     h = sha256_file(store2)
-    r = run_py(rollback, ["--pre-dir", pre_dir, "--package-dir", package_dir, "--kubectl", kb, "--apply"], env2)
+    log = os.path.join(work, "calls-drift.log")
+    r = rb_run(kit, base, {"FAKE_CLUSTER": store2, "FAKE_CALL_LOG": log}, fwd + ["--apply"])
     check("rollback refuses on drift (image changed under it), rc != 0", r.returncode != 0, f"rc={r.returncode}")
     check("drift refusal changed nothing", sha256_file(store2) == h)
     check("drift refusal names the precondition", "BLOCKED" in r.stdout and "DRIFT" in r.stdout)
+    check("drift refusal issued no mutating kubectl verb",
+          not [c for c in open(log).read().splitlines() if c.split()[0] in ("patch", "delete", "rollout")])
 
     # ---- nothing to roll back
-    os.makedirs(work + "/pre3", exist_ok=True)
-    store3 = build_pre_store(pre_dir, package_dir, work + "/pre3")
+    store3 = build_pre_store(pre_dir, work, "cluster-pre3.json")
     h = sha256_file(store3)
-    r = run_py(rollback, ["--pre-dir", pre_dir, "--package-dir", package_dir, "--kubectl", kb, "--apply"],
-               {"FAKE_CLUSTER": store3})
+    r = rb_run(kit, base, {"FAKE_CLUSTER": store3}, fwd + ["--apply"])
     check("rollback on an already pre-state contour is refused", r.returncode != 0 and sha256_file(store3) == h,
           f"rc={r.returncode}")
 
     # ---- a Secret replacing an admitted document (the earlier #327 control)
     pkg2 = mutate_package(package_dir, work, "with-secret", lambda d: d[:-1] + [
         {"apiVersion": "v1", "kind": "Secret", "metadata": {"name": "ctlog-secret", "namespace": "sigstore"}}])
-    store4 = os.path.join(work, "cluster4.json")
-    shutil.copyfile(store, store4)
+    store4 = window_store(work, pre_dir, package_dir, fixture, name="cluster-secret.json")
     h = sha256_file(store4)
-    r = run_py(rollback, ["--pre-dir", pre_dir, "--package-dir", pkg2, "--kubectl", kb, "--apply"],
-               {"FAKE_CLUSTER": store4})
+    log = os.path.join(work, "calls-guard-secret.log")
+    r = rb_run(kit, ["--pre-dir", pre_dir, "--package-dir", pkg2, "--kubectl", kb,
+                     "--lock-dir", lock_dir, "--run-id", run_id] + fwd + ["--apply"],
+               {"FAKE_CLUSTER": store4, "FAKE_CALL_LOG": log})
     check("delete-list guard refuses a Secret in the object file", r.returncode == 2, f"rc={r.returncode}")
     check("guard refusal changed nothing", sha256_file(store4) == h)
+    check("guard refusal issued no kubectl call", not os.path.exists(log) or open(log).read().strip() == "")
 
     # ---- fail-closed ORDER: a Fulcio that never comes back must not lose the CT objects
-    store5 = os.path.join(work, "cluster5.json")
-    shutil.copyfile(store, store5)
-    forward_apply(store5, package_dir)
-    r = run_py(rollback, ["--pre-dir", pre_dir, "--package-dir", package_dir, "--kubectl", kb, "--apply"],
-               {"FAKE_CLUSTER": store5, "FAKE_ROLLOUT_FAIL": "1"})
+    store5 = window_store(work, pre_dir, package_dir, fixture, name="cluster-rollout-fail.json")
+    r = rb_run(kit, base, {"FAKE_CLUSTER": store5, "FAKE_ROLLOUT_FAIL": "1"}, fwd + ["--apply"])
     st5 = json.load(open(store5))
     ct5 = [k for k in st5["objects"] if k.startswith(("deployment/sigstore/ctlog", "job/", "service/sigstore/ctlog"))]
     check("rollout failure aborts the rollback with a distinct rc", r.returncode == 5, f"rc={r.returncode}")
     check("rollout failure leaves the CT objects in place (no half-delete)", len(ct5) > 0, str(ct5))
     check("rollout failure keeps the log key", "secret/sigstore/ctlog-secret" in st5["objects"])
+
+
+# --------------------------------------------------------------------------- C. forward derivation + TTL
+def forward_ttl_tests(package_dir, pre_dir, kit, work):
+    print("\n== C. offline forward derivation and per-Job TTL accounting (#352) ==")
+    fixture = os.path.join(kit, "fixtures", "fulcio-deployment.forward-window-339.json")
+    fake = os.path.join(kit, "fake_kubectl.py")
+    kb = f"{sys.executable} {fake}"
+    run_id = "run-352-c"
+    lock_dir, _out = new_lock(work, "c", run_id)
+    base = ["--pre-dir", pre_dir, "--package-dir", package_dir, "--kubectl", kb,
+            "--lock-dir", lock_dir, "--run-id", run_id]
+    ev = write_evidence(os.path.join(work, "evidence-c.json"), evidence_doc(run_id))
+
+    # C0. the fixture is the object the window actually produced
+    fixture_sha = sha256_file(fixture)
+    pod_sha = hashlib.sha256(json.dumps(json.load(open(fixture))["spec"]["template"],
+                                        sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    check("window fixture is byte-identical to the saved live object (source evidence)",
+          fixture_sha == "be4fb94a6911958edc923d9432e04f38f1b6ac0b1b8de510b28dc7bac029bccf", fixture_sha)
+    check("window fixture pod template is the documented 1a628dfd… sha",
+          pod_sha == "1a628dfd8181094eba0cb4fa1e86fe54c4262f540ca69cc2e0b63646bb4e8315", pod_sha)
+
+    # C1. the live window template now classifies as FORWARD_STATE (rc 10)
+    store = window_store(work, pre_dir, package_dir, fixture)
+    r = pf_run(kit, base, {"FAKE_CLUSTER": store}, ["--job-evidence", ev, "--now", "2026-12-02T09:10:00Z"])
+    check("live window template (API-defaulted) -> FORWARD_STATE rc 10", r.returncode == 10,
+          (r.stdout.strip().splitlines() or [""])[-1])
+    check("derivation reports the API defaults it applied to added containers",
+          "DERIVATION: API default applied" in r.stdout
+          and "terminationMessagePolicy=File" in r.stdout
+          and "terminationMessagePath=/dev/termination-log" in r.stdout)
+    check("forward verdict carries no diff at all", "PREFLIGHT=FORWARD_STATE" in r.stdout
+          and "DIFF[" not in r.stdout)
+
+    # C2. a non-default value is never filtered away: every one is DRIFT (rc 20)
+    def gate_container(s):
+        return [c for c in s["objects"]["deployment/sigstore/fulcio"]["spec"]["template"]["spec"]["initContainers"]
+                if c["name"] == "verify-ctlog-get-roots"][0]
+
+    non_default_cases = {
+        "terminationMessagePolicy=FallbackToLogsOnError":
+            lambda s: gate_container(s).__setitem__("terminationMessagePolicy", "FallbackToLogsOnError"),
+        "terminationMessagePath=/tmp/other":
+            lambda s: gate_container(s).__setitem__("terminationMessagePath", "/tmp/other"),
+        "imagePullPolicy=Always on a digest-pinned added container":
+            lambda s: gate_container(s).__setitem__("imagePullPolicy", "Always"),
+        "terminationMessagePath removed (default missing on a live object)":
+            lambda s: gate_container(s).pop("terminationMessagePath"),
+    }
+    for idx, (label, fn) in enumerate(non_default_cases.items()):
+        label_store = os.path.join(work, f"cluster-nd-{idx}.json")
+        st = json.load(open(store))
+        fn(st)
+        json.dump(st, open(label_store, "w"), indent=1, sort_keys=True)
+        r = pf_run(kit, base, {"FAKE_CLUSTER": label_store},
+                   ["--job-evidence", ev, "--now", "2026-12-02T09:10:00Z"])
+        check(f"modified non-default [{label}] -> DRIFT rc 20", r.returncode == 20,
+              (r.stdout.strip().splitlines() or [""])[-1])
+        check(f"modified non-default [{label}] names pod_template_sha256",
+              "PREFLIGHT=DRIFT" in r.stdout and "pod_template_sha256" in r.stdout)
+
+    # C3. creation stage: 12/12 + UID/Complete/completionTime/TTL proof, recorded
+    created_ev = os.path.join(work, "evidence-created.json")
+    r = pf_run(kit, base, {"FAKE_CLUSTER": store},
+               ["--stage", "created", "--job-evidence-out", created_ev])
+    check("creation stage with both Jobs Complete -> rc 0", r.returncode == 0,
+          (r.stdout.strip().splitlines() or [""])[-1])
+    check("creation stage reports JOB-STATE=CREATED and 12/12 identities",
+          "JOB-STATE=CREATED" in r.stdout and "CREATED=12/12" in r.stdout)
+    check("creation stage wrote the job evidence", os.path.exists(created_ev))
+    doc = json.load(open(created_ev)) if os.path.exists(created_ev) else {}
+    check("evidence binds each Job's UID, Complete=True, completionTime and TTL to this run",
+          doc.get("run_id") == run_id and doc.get("schema") == "p8c-job-evidence/1"
+          and set(doc.get("jobs", {})) == set(JOB_NAMES)
+          and all(doc["jobs"][n]["uid"] == JOB_DATA[n]["uid"]
+                  and doc["jobs"][n]["complete"] is True
+                  and doc["jobs"][n]["completion_time"] == JOB_DATA[n]["completion"]
+                  and doc["jobs"][n]["ttl_seconds_after_finished"] == 3600 for n in JOB_NAMES),
+          json.dumps(doc.get("jobs", {}))[:160])
+
+    no_ev = os.path.join(work, "evidence-created-missing-job.json")
+    store_missing = window_store(work, pre_dir, package_dir, fixture,
+                                 present=["sigstore-ctlog-createctconfig"], name="cluster-created-missing.json")
+    r = pf_run(kit, base, {"FAKE_CLUSTER": store_missing},
+               ["--stage", "created", "--job-evidence-out", no_ev])
+    check("creation stage with a Job missing -> DRIFT rc 20", r.returncode == 20,
+          (r.stdout.strip().splitlines() or [""])[-1])
+    check("creation stage does not write partial evidence", not os.path.exists(no_ev))
+
+    store_failed = window_store(work, pre_dir, package_dir, fixture,
+                                job_state={"ctlog-createtree": {"complete": False}},
+                                name="cluster-created-incomplete.json")
+    r = pf_run(kit, base, {"FAKE_CLUSTER": store_failed},
+               ["--stage", "created", "--job-evidence-out", os.path.join(work, "evidence-created-failed.json")])
+    check("creation stage with an unconfirmed completion -> DRIFT rc 20", r.returncode == 20,
+          (r.stdout.strip().splitlines() or [""])[-1])
+
+    # C4. reconciliation: both / one / zero Jobs after their OWN TTL, with evidence
+    def case(label, present, now, want_rc, want=(), evidence=ev, job_state=None, drop=(),
+             mutate=None, env_extra=None):
+        path = window_store(work, pre_dir, package_dir, fixture, present=present,
+                            job_state=job_state, drop=drop,
+                            name="cluster-ttl-" + "".join(ch if ch.isalnum() else "-" for ch in label) + ".json")
+        if mutate:
+            mutate_store(path, mutate)
+        cli = ["--stage", "reconcile", "--now", now]
+        if evidence:
+            cli += ["--job-evidence", evidence]
+        env = {"FAKE_CLUSTER": path}
+        env.update(env_extra or {})
+        r = pf_run(kit, base, env, cli)
+        check(f"TTL matrix [{label}] -> rc {want_rc}", r.returncode == want_rc,
+              f"rc={r.returncode} " + (r.stdout.strip().splitlines() or [""])[-1])
+        for w in want:
+            check(f"TTL matrix [{label}] reports {w}", w in r.stdout)
+        return r
+
+    case("both Jobs present, before any TTL", list(JOB_NAMES), "2026-12-02T09:30:00Z", 10)
+    case("one Job absent exactly at its own TTL, the other still present",
+         ["sigstore-ctlog-createctconfig"], "2026-12-02T10:00:55Z", 10,
+         want=("PREFLIGHT=FORWARD_STATE",))
+    case("both Jobs absent after their own TTLs", [], "2026-12-02T10:01:00Z", 10,
+         want=("PREFLIGHT=FORWARD_STATE",))
+    case("one Job lost before its own TTL (early loss)",
+         ["sigstore-ctlog-createctconfig"], "2026-12-02T09:59:00Z", 20,
+         want=("early loss", "DRIFT"))
+    case("both Jobs lost before any TTL", [], "2026-12-02T09:30:00Z", 20,
+         want=("early loss",))
+    case("permanent object lost (Service/ctlog) with both Jobs present", list(JOB_NAMES),
+         "2026-12-02T09:30:00Z", 20, drop=("service/sigstore/ctlog",),
+         want=("ct_permanent_present",))
+    case("surviving Job without Complete condition", list(JOB_NAMES), "2026-12-02T09:30:00Z", 20,
+         job_state={"ctlog-createtree": {"complete": False}}, want=("not Complete",))
+    case("surviving Job Failed", list(JOB_NAMES), "2026-12-02T09:30:00Z", 20,
+         job_state={"ctlog-createtree": {"failed": True}}, want=("Failed",))
+    case("surviving Job UID differs from the recorded one", list(JOB_NAMES), "2026-12-02T09:30:00Z", 20,
+         job_state={"ctlog-createtree": {"uid": "00000000-0000-0000-0000-000000000000"}},
+         want=("live UID",))
+    case("surviving Job TTL changed to 7200s", list(JOB_NAMES), "2026-12-02T09:30:00Z", 20,
+         job_state={"ctlog-createtree": {"ttl": 7200}}, want=("ttlSecondsAfterFinished",))
+    case("no job evidence at all", [], "2026-12-02T10:01:00Z", 20, evidence=None,
+         want=("no job completion evidence",))
+    other_run = write_evidence(os.path.join(work, "evidence-other-run.json"),
+                               evidence_doc("run-someone-else"))
+    case("evidence recorded for another run", [], "2026-12-02T10:01:00Z", 20, evidence=other_run,
+         want=("not for this run",))
+    bad_ttl_ev = write_evidence(os.path.join(work, "evidence-ttl-1800.json"),
+                                evidence_doc(run_id, ttl=1800))
+    case("evidence records TTL 1800", [], "2026-12-02T10:01:00Z", 20, evidence=bad_ttl_ev,
+         want=("evidence TTL",))
+    incomplete_ev = write_evidence(os.path.join(work, "evidence-incomplete.json"),
+                                   evidence_doc(run_id, complete=False))
+    case("evidence does not confirm success", [], "2026-12-02T10:01:00Z", 20, evidence=incomplete_ev,
+         want=("does not confirm success",))
+
+
+# --------------------------------------------------------------------------- D. exclusivity + fail-closed rollback
+def lock_tests(package_dir, pre_dir, kit, work):
+    print("\n== D. window lock: exactly one executor, no OUT/kubectl for the loser ==")
+    wl = os.path.join(kit, "window_lock.py")
+    fake = os.path.join(kit, "fake_kubectl.py")
+    kb = f"{sys.executable} {fake}"
+    fixture = os.path.join(kit, "fixtures", "fulcio-deployment.forward-window-339.json")
+
+    child = os.path.join(work, "lock-child.py")
+    open(child, "w").write(
+        "import os, sys, time\n"
+        "run = os.environ['P8C_RUN_ID']\n"
+        "open(os.environ['LOCK_CALL_LOG'], 'a').write(run + ' child-start\\n')\n"
+        "open(os.path.join(os.environ['P8C_OUT'], 'ran.txt'), 'w').write(run)\n"
+        "time.sleep(2)\n")
+    call_log = os.path.join(work, "lock-calls.log")
+    lock_dir = os.path.join(work, "lock-race")
+    out_root = os.path.join(work, "out-race")
+    env = dict(os.environ, LOCK_CALL_LOG=call_log)
+
+    # D1. two runs, one shared lock, launched together
+    p_a = subprocess.Popen([sys.executable, wl, "run", "--lock-dir", lock_dir, "--out-root", out_root,
+                            "--run-id", "race-A", "--owner", "A", "--", sys.executable, child], env=env,
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    p_b = subprocess.Popen([sys.executable, wl, "run", "--lock-dir", lock_dir, "--out-root", out_root,
+                            "--run-id", "race-B", "--owner", "B", "--", sys.executable, child], env=env,
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    out_a, _ = p_a.communicate(timeout=60)
+    out_b, _ = p_b.communicate(timeout=60)
+    rcs = sorted([p_a.returncode, p_b.returncode])
+    winner = "race-A" if p_a.returncode == 0 else "race-B"
+    loser = "race-B" if winner == "race-A" else "race-A"
+    check("two simultaneous runs with a shared lock: exactly one wins, one is LOCK_BUSY",
+          rcs == [0, 30], f"rcs={rcs} winner={winner}")
+    calls = open(call_log).read().splitlines() if os.path.exists(call_log) else []
+    check("the losing run never started its command (no OUT, no kubectl path)",
+          calls == [f"{winner} child-start"], str(calls))
+    check("the losing run created no evidence directory", not os.path.exists(os.path.join(out_root, loser)))
+    check("the winning run created its evidence directory and ran the command",
+          os.path.exists(os.path.join(out_root, winner, "ran.txt")))
+    check("the lock is released when the winning run ends",
+          not os.path.exists(os.path.join(lock_dir, "window.lock")))
+
+    # D2. a lock is never taken over because it looks old
+    stale_dir = os.path.join(work, "lock-stale")
+    stale_out = os.path.join(work, "out-stale")
+    subprocess.run([sys.executable, wl, "acquire", "--lock-dir", stale_dir, "--run-id", "old-run",
+                    "--owner", "old"], capture_output=True)
+    lock_file = os.path.join(stale_dir, "window.lock")
+    doc = json.load(open(lock_file))
+    doc["utc_acquired"] = "2020-01-01T00:00:00Z"
+    json.dump(doc, open(lock_file, "w"), indent=2, sort_keys=True)
+    os.utime(lock_file, (0, 0))
+    before_lock = sha256_file(lock_file)
+    stale_child_log = os.path.join(work, "lock-stale-calls.log")
+    r = subprocess.run([sys.executable, wl, "run", "--lock-dir", stale_dir, "--out-root", stale_out,
+                        "--run-id", "new-run", "--owner", "new", "--", sys.executable, child],
+                       capture_output=True, text=True,
+                       env=dict(os.environ, LOCK_CALL_LOG=stale_child_log))
+    check("a stale-looking lock is NOT taken over by age (rc 30)", r.returncode == 30,
+          f"rc={r.returncode} {(r.stdout + r.stderr).strip()[:90]}")
+    check("the stale lock is untouched", sha256_file(lock_file) == before_lock)
+    check("the refused run created no OUT and started no command",
+          not os.path.exists(os.path.join(stale_out, "new-run")) and not os.path.exists(stale_child_log))
+
+    # D3. an evidence directory is never reused
+    reuse_dir = os.path.join(work, "lock-reuse")
+    reuse_out = os.path.join(work, "out-reuse")
+    reuse_log = os.path.join(work, "lock-reuse-calls.log")
+    subprocess.run([sys.executable, wl, "run", "--lock-dir", reuse_dir, "--out-root", reuse_out,
+                    "--run-id", "run-reused", "--owner", "A", "--", sys.executable, child],
+                   capture_output=True, env=dict(os.environ, LOCK_CALL_LOG=reuse_log))
+    before = open(reuse_log).read().splitlines()
+    r = subprocess.run([sys.executable, wl, "run", "--lock-dir", reuse_dir, "--out-root", reuse_out,
+                        "--run-id", "run-reused", "--owner", "A", "--", sys.executable, child],
+                       capture_output=True, text=True,
+                       env=dict(os.environ, LOCK_CALL_LOG=reuse_log))
+    after = open(reuse_log).read().splitlines()
+    check("reusing a run ID / evidence directory is refused (rc 31)", r.returncode == 31,
+          f"rc={r.returncode} {(r.stdout + r.stderr).strip()[:90]}")
+    check("an evidence directory is never reused (command not run again)", after == before, str(len(after)))
+
+    # D4. preflight refuses without the lock: no kubectl, no OUT
+    store = window_store(work, pre_dir, package_dir, fixture, name="cluster-lock-preflight.json")
+    free_lock = os.path.join(work, "lock-free")
+    no_out = os.path.join(work, "preflight-no-lock.json")
+    call_log = os.path.join(work, "preflight-no-lock-calls.log")
+    r = run_py(os.path.join(kit, "preflight_prestate.py"),
+               ["--pre-dir", pre_dir, "--package-dir", package_dir, "--kubectl", kb,
+                "--lock-dir", free_lock, "--run-id", "run-unlocked", "--json-out", no_out],
+               {"FAKE_CLUSTER": store, "FAKE_CALL_LOG": call_log})
+    check("preflight without the window lock refuses with rc 30", r.returncode == 30,
+          f"rc={r.returncode} {r.stdout.strip()[:90]}")
+    check("refused preflight issued zero kubectl calls",
+          not os.path.exists(call_log) or open(call_log).read().strip() == "")
+    check("refused preflight wrote no OUT file", not os.path.exists(no_out))
+
+    # E. rollback is fail-closed and needs evidence, never just a post-TTL status
+    run_id = "run-352-d"
+    lock_dir, _out = new_lock(work, "d", run_id)
+    base = ["--pre-dir", pre_dir, "--package-dir", package_dir, "--kubectl", kb,
+            "--lock-dir", lock_dir, "--run-id", run_id]
+    ev = write_evidence(os.path.join(work, "evidence-d.json"), evidence_doc(run_id))
+
+    # E1. no lock -> rc 30, nothing read, nothing changed
+    free2 = os.path.join(work, "lock-free2")
+    store_e = window_store(work, pre_dir, package_dir, fixture, name="cluster-rb-lock.json")
+    h = sha256_file(store_e)
+    log = os.path.join(work, "rb-no-lock-calls.log")
+    r = run_py(os.path.join(kit, "rollback_fulcio_ct.py"),
+               ["--pre-dir", pre_dir, "--package-dir", package_dir, "--kubectl", kb,
+                "--lock-dir", free2, "--run-id", run_id, "--apply"],
+               {"FAKE_CLUSTER": store_e, "FAKE_CALL_LOG": log})
+    check("rollback without the window lock refuses with rc 30", r.returncode == 30, f"rc={r.returncode}")
+    check("refused rollback issued zero kubectl calls and changed nothing",
+          (not os.path.exists(log) or open(log).read().strip() == "") and sha256_file(store_e) == h)
+
+    # E2. DRIFT (early Job loss) blocks rollback before the first mutation
+    store_d = window_store(work, pre_dir, package_dir, fixture,
+                           present=["sigstore-ctlog-createctconfig"], name="cluster-rb-early.json")
+    h = sha256_file(store_d)
+    log = os.path.join(work, "rb-early-calls.log")
+    r = run_py(os.path.join(kit, "rollback_fulcio_ct.py"),
+               base + ["--job-evidence", ev, "--now", "2026-12-02T09:59:00Z", "--apply"],
+               {"FAKE_CLUSTER": store_d, "FAKE_CALL_LOG": log})
+    calls = open(log).read().splitlines() if os.path.exists(log) else []
+    check("rollback on early Job loss is BLOCKED (rc 3)", r.returncode == 3, f"rc={r.returncode}")
+    check("blocked rollback changed nothing", sha256_file(store_d) == h)
+    check("blocked rollback issued no mutating kubectl verb",
+          not [c for c in calls if c.split()[0] in ("patch", "delete", "rollout")], str(calls[:2]))
+    check("blocked rollback names the early loss", "early loss" in r.stdout and "BLOCKED" in r.stdout)
+
+    # E3. post-TTL absence WITHOUT evidence is still DRIFT - not a rollback permission
+    store_n = window_store(work, pre_dir, package_dir, fixture, present=[], name="cluster-rb-postttl.json")
+    h = sha256_file(store_n)
+    log = os.path.join(work, "rb-postttl-nocalls.log")
+    r = run_py(os.path.join(kit, "rollback_fulcio_ct.py"),
+               base + ["--now", "2026-12-02T10:01:00Z", "--apply"],
+               {"FAKE_CLUSTER": store_n, "FAKE_CALL_LOG": log})
+    check("rollback on a post-TTL contour without evidence is BLOCKED (rc 3)",
+          r.returncode == 3, f"rc={r.returncode}")
+    check("post-TTL refusal did not mutate anything", sha256_file(store_n) == h)
+    check("post-TTL refusal names the missing evidence",
+          "no job completion evidence" in r.stdout and "BLOCKED" in r.stdout)
+
+    # E4. post-TTL absence WITH the recorded proof: preflight says FORWARD (10) and a
+    #     dry-run rollback is permitted; the decision is evidence-bound, not TTL-bound
+    r = pf_run(kit, base, {"FAKE_CLUSTER": store_n},
+               ["--job-evidence", ev, "--now", "2026-12-02T10:01:00Z"])
+    check("post-TTL contour with per-Job proof -> FORWARD_STATE rc 10", r.returncode == 10,
+          (r.stdout.strip().splitlines() or [""])[-1])
+    h = sha256_file(store_n)
+    r = rb_run(kit, base, {"FAKE_CLUSTER": store_n},
+               ["--job-evidence", ev, "--now", "2026-12-02T10:01:00Z", "--dry-run"])
+    check("post-TTL rollback dry-run is permitted only with the proof (rc 0, no mutation)",
+          r.returncode == 0 and sha256_file(store_n) == h, f"rc={r.returncode}")
+
+    # E5. release is owner-only
+    r = subprocess.run([sys.executable, os.path.join(kit, "window_lock.py"), "release",
+                        "--lock-dir", lock_dir, "--run-id", "somebody-else"],
+                       capture_output=True, text=True)
+    check("release by a foreign run is refused (rc 32)", r.returncode == 32, f"rc={r.returncode}")
+    check("the owner's lock survived the foreign release attempt",
+          os.path.exists(os.path.join(lock_dir, "window.lock")))
+
+    # E6. the lock content carries run ID, owner and UTC
+    doc = json.load(open(os.path.join(lock_dir, "window.lock")))
+    check("lock records run_id, owner and an RFC3339 utc_acquired",
+          doc.get("run_id") == run_id and doc.get("owner") and doc.get("utc_acquired", "").endswith("Z"),
+          json.dumps(doc)[:120])
 
 
 def main():
@@ -795,7 +1237,9 @@ def main():
     work = tempfile.mkdtemp(prefix="p8c327-test-")
     try:
         gate_tests(gate_script, anchors_cm, work, pinned)
-        rollback_tests(package_dir, pre_dir, kit, work, pinned)
+        rollback_tests(package_dir, pre_dir, kit, work)
+        forward_ttl_tests(package_dir, pre_dir, kit, work)
+        lock_tests(package_dir, pre_dir, kit, work)
     finally:
         shutil.rmtree(work, ignore_errors=True)
 

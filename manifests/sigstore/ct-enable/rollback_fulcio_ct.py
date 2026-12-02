@@ -39,10 +39,19 @@ Safety properties, in the order the script enforces them:
      key secrets are re-verified as PRESENT.
 
 Usage:
-  preflight only          : rollback_fulcio_ct.py --package-dir DIR --pre-dir DIR
+  preflight only          : rollback_fulcio_ct.py --package-dir DIR --pre-dir DIR \
+                                --lock-dir DIR --run-id RUN
   show the plan           : add --dry-run
   actually roll back      : add --apply          (needs the admission window)
-Options: --kubectl "CMD" (default kubectl), --timeout 300, --evidence FILE
+Options: --kubectl "CMD" (default kubectl), --timeout 300, --evidence FILE,
+         --job-evidence FILE (creation-stage proof, required before --apply can
+         classify a contour whose Jobs have already expired), --now RFC3339.
+
+#352: before the guard, any kubectl call or the --evidence write, the script
+verifies that the window lock is held by its own --run-id. Without the lock it
+exits 30 and touches neither the cluster nor any OUT file. The drift
+precondition now includes TTL-aware job accounting: an expired Job without
+recorded UID+success for this run is DRIFT, not a rollback permission.
 """
 import argparse
 import json
@@ -108,7 +117,34 @@ def main():
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--apply", action="store_true")
     ap.add_argument("--evidence", help="append the transcript to this file")
+    ap.add_argument("--lock-dir", required=True,
+                    help="window lock directory; this run must hold the lock before the guard, "
+                         "the first kubectl call and every OUT write")
+    ap.add_argument("--run-id", required=True)
+    ap.add_argument("--job-evidence", help="creation-stage job proof (UID/completion/TTL for this run)")
+    ap.add_argument("--now", help="RFC3339 UTC clock override for offline tests (default: now)")
     a = ap.parse_args()
+
+    # ---- -1. exclusivity: no lock, no cluster, no OUT
+    try:
+        lock = pf.window_lock.verify(a.lock_dir, a.run_id)
+    except pf.window_lock.LockError as e:
+        print(f"ROLLBACK=LOCK_NOT_HELD rc={e.code} {e}")
+        return e.code
+    print(f"# lock: run {lock['run_id']} owner {lock['owner']} since {lock['utc_acquired']}")
+
+    try:
+        now = pf.parse_rfc3339(a.now) if a.now else None
+    except ValueError as e:
+        print(f"ROLLBACK=ERROR  --now: {e}")
+        return 1
+    job_evidence = None
+    if a.job_evidence:
+        try:
+            job_evidence = pf.load_job_evidence(a.job_evidence)
+        except Exception as e:  # noqa: BLE001 - unusable evidence is a hard stop
+            print(f"ROLLBACK=ERROR  job evidence: {e}")
+            return 1
 
     out = []
 
@@ -148,10 +184,13 @@ def main():
     except Exception as e:  # noqa: BLE001
         emit(f"PRECHECK FAIL: cannot read the live contour: {e}")
         return 1
-    state, diffs = pf.compare(saved, expected, live, a.package_dir)
+    state, diffs = pf.compare(saved, expected, live, a.package_dir,
+                              job_evidence=job_evidence, run_id=a.run_id, now=now)
     emit(f"PRECHECK: live state = {state}")
     for d in diffs:
         emit(f"  DIFF[{d['source']}] {d['field']} expected={json.dumps(d['expected'], ensure_ascii=False)} live={json.dumps(d['live'], ensure_ascii=False)}")
+        for p in d.get("problems", []):
+            emit(f"    problem: {p}")
     if state != "FORWARD_STATE":
         emit(f"ROLLBACK=BLOCKED  precondition requires FORWARD_STATE, got {state} - nothing was changed")
         return 3
@@ -223,11 +262,14 @@ def main():
     # ---- 5. post-conditions
     time.sleep(1)
     live2 = pf.read_live(kb, ct_path)
-    state2, diffs2 = pf.compare(saved, expected, live2, a.package_dir)
+    state2, diffs2 = pf.compare(saved, expected, live2, a.package_dir,
+                                job_evidence=job_evidence, run_id=a.run_id, now=now)
     emit("")
     emit(f"POSTCHECK: live state = {state2}")
     for d in diffs2:
         emit(f"  DIFF[{d['source']}] {d['field']} expected={json.dumps(d['expected'], ensure_ascii=False)} live={json.dumps(d['live'], ensure_ascii=False)}")
+        for p in d.get("problems", []):
+            emit(f"    problem: {p}")
     s = live2.summary()
     checks = [
         ("pod-template sha256 back to the pre-state", s["pod_template_sha256"] == pf.PRE_POD_TEMPLATE_SHA, s["pod_template_sha256"]),
