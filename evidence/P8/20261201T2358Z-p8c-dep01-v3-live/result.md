@@ -60,6 +60,13 @@ I did not simulate either.
 Offline harness after the fixes: **PASS=36 FAIL=0** (`24-offline-harness.txt`),
 `bash -n` + `shellcheck -S warning` clean (`25-lint.txt`).
 
+Ad-hoc verification (no canonical suite exists in this repository):
+`26-adhoc-verification.txt` — 24 structural/behavioural checks (`PASS=24 FAIL=0`),
+including the live read-only gate. Its first pass **caught a regression I had just
+introduced**: the new `live-inventory.sh` passed the Forgejo token via `curl -u`
+(i.e. the very defect of review item 1). Fixed to the stdin config form
+(`curl -K -`) before the commit; V03 now passes.
+
 ## 4. Live verification on the real API server (no mutation)
 
 1. `release-precondition.sh` → `GATE=CLOSED`, rc 1 (`20-live-gate.txt`).

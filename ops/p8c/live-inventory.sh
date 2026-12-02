@@ -69,10 +69,12 @@ run 09-migrator.txt     bash -c "$K -n $NS get job; echo; $K -n $NS logs job/por
 # ── registry + release state (read-only HTTP GET) ──────────────────────────
 {
   hdr 12-registry.txt
+  # credential via stdin config (curl -K -): never in argv / ps
+  tok_cfg() { printf 'user = "oauth2:%s"\n' "$(printf '%s' "${FORGEJO_TOKEN:-}" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g')"; }
   echo "## /v2/_catalog"
-  curl -sS -u "oauth2:${FORGEJO_TOKEN:-}" --max-time 20 "https://${REG_HOST}/v2/_catalog"; echo
+  tok_cfg | curl -sS -K - --max-time 20 "https://${REG_HOST}/v2/_catalog"; echo
   echo "## tags for the portal repository"
-  curl -sS -u "oauth2:${FORGEJO_TOKEN:-}" -o /tmp/.p8c_tags -w 'http=%{http_code}\n' --max-time 20 \
+  tok_cfg | curl -sS -K - -o /tmp/.p8c_tags -w 'http=%{http_code}\n' --max-time 20 \
     "https://${REG_HOST}/v2/aiopslab/otus-diplom-portal/tags/list"
   cat /tmp/.p8c_tags; echo; rm -f /tmp/.p8c_tags
 } >"$OUT/12-registry.txt" 2>&1

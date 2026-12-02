@@ -1,0 +1,68 @@
+# Ad-hoc verification of the #341 review-pass changes — transcript
+# generated 2026-12-02T00:11:36Z at HEAD 800d907710bac3b8947898b9995c43b3ce5a2164 on 337424.fornex.cloud
+# This repository has no canonical test/lint target: the checks below assert the changed
+# behaviour structurally, then run the offline harness, then hit the live read-only gate.
+# NOTE: the first pass of this script FAILED V03 — it found the Forgejo token passed via
+# 'curl -u' in the NEW ops/p8c/live-inventory.sh (same defect as review item 1). Fixed
+# (stdin config) before the commit; the transcript below is the re-run.
+
+
+== 1 syntax + lint (changed files)
+PASS  V01                          bash -n on 10 scripts
+PASS  V02                          shellcheck -S warning clean
+
+== 2 review item 1 — registry credential never in argv
+PASS  V03                          no -u quota: token in ops/p8c
+PASS  V04                          probe feeds curl via -K - (stdin)
+PASS  V05                          probe still has no credentials in URLs
+
+== 3 review item 2 — per-run journal, gate refusal cannot unwind
+PASS  V06                          apply uses journal_new_run
+PASS  V07                          unwind gated on CREATED>0
+PASS  V08                          journal written before journal_init
+PASS  V09                          journal_add failure removes object by uid
+PASS  V10                          no shared default journal.tsv path
+
+== 4 review item 3 — exact ref, deployment selector, all ready pods
+PASS  V11                          image_ref_eq exists and is used in gate
+PASS  V12                          image_ref_eq used in postcheck
+PASS  V13                          image_ref_eq used in switch
+PASS  V14                          no substring ref match left
+PASS  V15                          pod query uses deploy_selector
+PASS  V16                          gate fails when selector unreadable
+
+== 5 review item 4 — live DNS object, pdb-aware foreign check
+PASS  V17                          postcheck uses dns_live_assert
+PASS  V18                          postcheck no longer asserts DNS from the file
+PASS  V19                          foreign_objects covers netpol pdb hpa
+PASS  V20                          refused LIST is a failure
+
+== 6 offline harness (real scripts, mocked transport)
+
+== summary PASS=36 FAIL=0
+== RESULT=ALL_PASS
+PASS  V21                          harness PASS=36 FAIL=0
+PASS  V22                          harness rc=0
+      PASS  T24    gate closed when a pod imageID matches path@digest on ANOTHER registry host
+      PASS  T25    gate closed when the Deployment image carries a foreign registry host
+      PASS  T26    exact-ref comparison: runtime prefixes normalised, foreign host rejected
+      PASS  T28    registry credential goes through curl stdin, never argv (-u/-H removed)
+      PASS  T29    gate refusal never unwinds objects from an earlier run's journal
+      PASS  T30    gate checks EVERY Ready pod, not just the first
+      PASS  T31    the pod query uses the Deployment's own selector (not a hardcoded label)
+      PASS  T32    postcheck judges the LIVE policy, not the (correct) file in Git
+      PASS  T33    an unreadable live policy is a FAIL, not a silent skip
+      PASS  T34    our PDB living in a foreign namespace is reported (PDB was not checked before)
+      PASS  T35    a refused cluster-wide LIST fails the no-foreign-object criterion
+      PASS  T36    journal write failure after create removes the object by uid and stops
+
+== 7 live gate on the real cluster (read-only, via root@192.168.194.38)
+      versions.lock: registry=ghcr.io/dedvmedved-dot/otus-diplom-portal digest=NOT_VERIFIED
+      GATE=CLOSED reason=versions.lock-image.digest=NOT_VERIFIED (release not consumed)
+      rc=1
+PASS  V23                          live gate stays CLOSED (no release)
+      netpol/hpa line counts in portal: 0 0 
+PASS  V24                          no mutation: 0 netpol and 0 hpa in ns portal
+
+== ad-hoc summary PASS=24 FAIL=0
+== RESULT=ALL_PASS (ad-hoc verification, not a project suite)
