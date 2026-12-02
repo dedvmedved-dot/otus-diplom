@@ -1,7 +1,7 @@
-## run 2026-12-02T00:36:52Z on node-01; package head 1861211
+## run 2026-12-02T00:48:53Z on node-01; package head 1861211
 
 ### dry run #1 (STATE_DIR=/tmp/p8c-state-verify-v5)
-== dep01-apply run=20261202T003655Z-2011429 dry_run=1 keep_tunnel=1 migrator_probe=1 scl=1 recreate=0 state=/tmp/p8c-state-verify-v5
+== dep01-apply run=20261202T004856Z-2032617 dry_run=1 keep_tunnel=1 migrator_probe=1 scl=1 recreate=0 state=/tmp/p8c-state-verify-v5
 -- dry-run: gate skipped (no mutation); a separate PASS of release-precondition.sh is still required for a live run
 == S1 p8c-cnpg-existing-flows
 networkpolicy.networking.k8s.io/p8c-cnpg-existing-flows
@@ -68,8 +68,8 @@ publication: NO CREDENTIALS (PORTAL_BASIC_USER/PORTAL_BASIC_PASS or PORTAL_BASIC
 -- recorded check: S3: anonymous publication stays closed (401/403)
 publication anonymous GET https://chaos.jms-learnops.ru/api/v1/health=401
 == S3b migrator probe under the final policies
-job.batch/portal-migrate-probe-20261202t003655z-2011429
-   [dry-run] job/portal-migrate-probe-20261202t003655z-2011429 accepted by the API server (nothing persisted)
+job.batch/portal-migrate-probe-20261202t004856z-2032617
+   [dry-run] job/portal-migrate-probe-20261202t004856z-2032617 accepted by the API server (nothing persisted)
 == SCL-01 HPA + SCL-02 PDB (portal only; CNPG operator PDBs untouched)
 horizontalpodautoscaler.autoscaling/portal
    [dry-run] horizontalpodautoscaler/portal accepted by the API server (nothing persisted)
@@ -81,11 +81,11 @@ poddisruptionbudget.policy/portal
    [dry-run] existence of pdb/portal not required (nothing persisted)
 -- hard check: SCL: operator PDBs untouched (portal-db, portal-db-primary)
    [dry-run] existence of pdb/portal-db portal-db-primary not required (nothing persisted)
-== DONE run=20261202T003655Z-2011429 journal=/tmp/p8c-state-verify-v5/journal-20261202T003655Z-2011429.tsv
+== DONE run=20261202T004856Z-2032617 journal=/tmp/p8c-state-verify-v5/journal-20261202T004856Z-2032617.tsv
 dry_run_1_rc=0
 
 ### dry run #2 (STATE_DIR=/tmp/p8c-state-verify-v5)
-== dep01-apply run=20261202T003704Z-2013043 dry_run=1 keep_tunnel=1 migrator_probe=1 scl=1 recreate=0 state=/tmp/p8c-state-verify-v5
+== dep01-apply run=20261202T004905Z-2034228 dry_run=1 keep_tunnel=1 migrator_probe=1 scl=1 recreate=0 state=/tmp/p8c-state-verify-v5
 -- dry-run: gate skipped (no mutation); a separate PASS of release-precondition.sh is still required for a live run
 == S1 p8c-cnpg-existing-flows
 networkpolicy.networking.k8s.io/p8c-cnpg-existing-flows
@@ -152,8 +152,8 @@ publication: NO CREDENTIALS (PORTAL_BASIC_USER/PORTAL_BASIC_PASS or PORTAL_BASIC
 -- recorded check: S3: anonymous publication stays closed (401/403)
 publication anonymous GET https://chaos.jms-learnops.ru/api/v1/health=401
 == S3b migrator probe under the final policies
-job.batch/portal-migrate-probe-20261202t003704z-2013043
-   [dry-run] job/portal-migrate-probe-20261202t003704z-2013043 accepted by the API server (nothing persisted)
+job.batch/portal-migrate-probe-20261202t004905z-2034228
+   [dry-run] job/portal-migrate-probe-20261202t004905z-2034228 accepted by the API server (nothing persisted)
 == SCL-01 HPA + SCL-02 PDB (portal only; CNPG operator PDBs untouched)
 horizontalpodautoscaler.autoscaling/portal
    [dry-run] horizontalpodautoscaler/portal accepted by the API server (nothing persisted)
@@ -165,5 +165,5 @@ poddisruptionbudget.policy/portal
    [dry-run] existence of pdb/portal not required (nothing persisted)
 -- hard check: SCL: operator PDBs untouched (portal-db, portal-db-primary)
    [dry-run] existence of pdb/portal-db portal-db-primary not required (nothing persisted)
-== DONE run=20261202T003704Z-2013043 journal=/tmp/p8c-state-verify-v5/journal-20261202T003704Z-2013043.tsv
+== DONE run=20261202T004905Z-2034228 journal=/tmp/p8c-state-verify-v5/journal-20261202T004905Z-2034228.tsv
 dry_run_2_rc=0

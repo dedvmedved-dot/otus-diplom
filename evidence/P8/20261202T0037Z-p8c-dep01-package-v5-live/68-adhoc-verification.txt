@@ -1,0 +1,31 @@
+## ad-hoc verification of the three runners in this directory (2026-12-02T00:51:31Z)
+## script: /tmp/hermes-verify-runners-341.sh (kept out of the repo; excluded from the manifest together with 99-sha256sums.txt)
+## 1 syntax
+PASS  bash -n 00-runner.sh
+PASS  bash -n 66-runner.sh
+PASS  bash -n 67-runner.sh
+## 2 lint
+PASS  shellcheck -S warning 00-runner.sh
+PASS  shellcheck -S warning 66-runner.sh
+PASS  shellcheck -S warning 67-runner.sh
+## 3 evidence integrity (99-sha256sums.txt covers every file, all digests match)
+PASS  sha256sum -c: 12 files OK
+PASS  no unlisted file in the evidence dir (12 files)
+## 4 the runners cannot mutate the cluster
+PASS  00-runner.sh: no write-shaped kubectl outside --dry-run
+PASS  00-runner.sh passes --dry-run to dep01-apply.sh
+PASS  66-runner.sh issues no kubectl
+PASS  67-runner.sh issues no kubectl
+PASS  66-runner.sh: curl -K - (credential on stdin)
+PASS  66-runner.sh: no credential in argv
+## 5 67-runner.sh inputs exist (worktrees it reads)
+PASS  worktree present: /root/otus-341-review342
+PASS  worktree present: /root/otus-341-review342-main
+PASS  worktree present: /root/otus-341-tools
+PASS  tool present: /usr/local/go/bin/go
+PASS  tool present: /root/go/bin/govulncheck
+## 6 the package suite still reproduces (ops/p8c, canonical harness of this change set)
+PASS  run-tests.sh: == summary PASS=43 FAIL=0 == RESULT=ALL_PASS 
+
+fails=0
+ADHOC_RESULT=ALL_PASS

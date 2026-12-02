@@ -1,6 +1,6 @@
 ### journal files reserved under /tmp/p8c-state-verify-v5 (two dry runs -> two files, O_EXCL)
-journal-20261202T003655Z-2011429.tsv rows=0
-journal-20261202T003704Z-2013043.tsv rows=0
+journal-20261202T004856Z-2032617.tsv rows=0
+journal-20261202T004905Z-2034228.tsv rows=0
 
 ### second dry run must not resurrect the first journal: any shared name?
 2

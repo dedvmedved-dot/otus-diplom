@@ -6,14 +6,14 @@ poddisruptionbudget.policy/portal-db           1               N/A              
 poddisruptionbudget.policy/portal-db-primary   1               N/A               0                     43d
 
 NAME                            READY   STATUS      RESTARTS   AGE    IP               NODE      NOMINATED NODE   READINESS GATES
-pod/portal-845fdc9949-6wrr4     1/1     Running     0          117m   10.244.190.41    node-01   <none>           <none>
+pod/portal-845fdc9949-6wrr4     1/1     Running     0          129m   10.244.190.41    node-01   <none>           <none>
 pod/portal-db-1                 2/2     Running     0          42d    10.244.254.108   node-03   <none>           <none>
 pod/portal-db-2                 2/2     Running     0          42d    10.244.190.50    node-01   <none>           <none>
 pod/portal-db-3                 2/2     Running     0          42d    10.244.184.22    node-02   <none>           <none>
-pod/portal-migrate-0001-jzm8p   0/1     Completed   0          118m   10.244.190.37    node-01   <none>           <none>
+pod/portal-migrate-0001-jzm8p   0/1     Completed   0          130m   10.244.190.37    node-01   <none>           <none>
 
 NAME                     READY   UP-TO-DATE   AVAILABLE   AGE    CONTAINERS   IMAGES                                  SELECTOR
-deployment.apps/portal   1/1     1            1           117m   portal       docker.io/local/otus-diplom-portal:r1   app.kubernetes.io/name=pak-portal
+deployment.apps/portal   1/1     1            1           129m   portal       docker.io/local/otus-diplom-portal:r1   app.kubernetes.io/name=pak-portal
 
 ### our object names anywhere in the cluster
 <none>

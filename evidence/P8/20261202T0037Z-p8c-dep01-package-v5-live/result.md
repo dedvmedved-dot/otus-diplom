@@ -1,6 +1,6 @@
 # #341 (review 3 → delivery): кластерный участок #340 — пакет закрыт, гейт release измерен, PR #342 отревьюирован независимо
 
-- Дата: 2026-12-02T00:35–00:45Z
+- Дата: 2026-12-02T00:35–00:50Z (live-прогон повторён в 00:48Z на тех же байтах раннера, что и в коммите — после lint-правки `export P8C_TEST_LIB=''`)
 - Код пакета: `1861211fadbe956c2b95c162cf7233db16e5a7be` (ops/p8c)
 - Предыдущее evidence-состояние: `01df112872606c13c56acec2af33c9f1edc0dbaf`
 - Роль: engineer (Implementation Engineer). Архитектор — release и OWNER_GATE, владелец — merge/dispatch.
@@ -10,7 +10,7 @@
 
 | Замечание (issue comment 00:13Z) | Изменение | Доказательство |
 |---|---|---|
-| ID с точностью до секунды, `JOURNAL` из окружения побеждает, append допускает старые строки | `RUN_ID=<ts>-<pid>`; `journal_new_run` резервирует НОВЫЙ файл атомарно (`set -o noclobber`, ретрай `-1..-99`); унаследованный `JOURNAL` печатается и **игнорируется**; `journal_init` отказывается от непустого файла; вызов в `$(...)` запрещён (иначе терялся бы export) | `65-live-selector-journal-dns-facts.txt`: два последовательных dry-run в ОДНОМ `STATE_DIR` → `journal-20261202T003655Z-2011429.tsv` и `journal-20261202T003704Z-2013043.tsv`, оба `rows=0`; dry-run сам печатает путь своего журнала (`61`, последняя строка) |
+| ID с точностью до секунды, `JOURNAL` из окружения побеждает, append допускает старые строки | `RUN_ID=<ts>-<pid>`; `journal_new_run` резервирует НОВЫЙ файл атомарно (`set -o noclobber`, ретрай `-1..-99`); унаследованный `JOURNAL` печатается и **игнорируется**; `journal_init` отказывается от непустого файла; вызов в `$(...)` запрещён (иначе терялся бы export) | `65-live-selector-journal-dns-facts.txt`: два последовательных dry-run в ОДНОМ `STATE_DIR` → `journal-20261202T004856Z-2032617.tsv` и `journal-20261202T004905Z-2034228.tsv`, оба `rows=0`; dry-run сам печатает путь своего журнала (`61`, последняя строка) |
 | `jsonpath {range $k,$v := ...}` не парсится kubectl; recreate-ветки подставляют результат функции без проверки rc/непустоты | `deploy_selector` → go-template + проброс rc + отказ на пустом/мусорном результате; обе recreate-ветки (`dep01-apply.sh`, `switch-image.sh`) читают селектор, проверяют rc и непустоту, и только потом идут в `get pods`; в `postcheck.sh` — отдельный жёсткий вердикт | `65`: `deploy_selector_rc=0 selector=app.kubernetes.io/name=pak-portal`; запрос подов этим селектором возвращает `portal-845fdc9949-6wrr4 Running`; `64`: `PASS Deployment selector read from the live Deployment` |
 | DNS-проверка читала документ, но не связывала peer + порт + протокол (5353/UDP+5353/TCP проходил) | `dns_shape_assert` — структурный разбор `spec.egress`: правила разделяются, `to:`/`from:` связывается с `ports` ТОГО ЖЕ правила, номера портов сравниваются точно (`53 != 5353`), неразбираемый документ = провал | `65`: файл из Git → rc=0 `selects kube-dns:53 UDP+TCP`; живой объект отсутствует → rc=1 (ожидаемо); отрицательный контроль 5353/UDP+5353/TCP → rc=1 |
 
@@ -72,4 +72,4 @@ registry /v2/_catalog = {"repositories":["aiopslab/fulcio"]}
 
 ## 7. Файлы этого каталога
 
-`00-runner.sh` — live read-only прогон на node-01; `60/62` — снимки, `63` — их diff, `61` — два dry-run с уникальными журналами, `64` — postcheck baseline, `65` — селектор/журнал/DNS-факты, `66-runner.sh`+`66` — гейт и registry, `67-runner.sh`+`67` — независимое ревью PR #342, `99-sha256sums.txt` — контроль целостности.
+`00-runner.sh` — live read-only прогон на node-01; `60/62` — снимки, `63` — их diff, `61` — два dry-run с уникальными журналами, `64` — postcheck baseline, `65` — селектор/журнал/DNS-факты, `66-runner.sh`+`66` — гейт и registry, `67-runner.sh`+`67` — независимое ревью PR #342, `68-adhoc-verification.txt` — ad-hoc проверка самих раннеров (`bash -n`, `shellcheck -S warning`, целостность каталога, отсутствие мутирующих `kubectl`, повтор `ops/p8c/tests` 43/43), `99-sha256sums.txt` — контроль целостности (сам манифест и транскрипт `68` в него не входят: файл не может хешировать себя).

@@ -69,24 +69,24 @@ echo "diff_rc=$diff_rc (0 = the dry runs changed nothing: same objects, uids and
   ls -1 "$STATE"/journal-*.tsv 2>/dev/null | wc -l
   echo
   echo "### deploy_selector on the live Deployment (go-template, rc propagated)"
-  ( set -uo pipefail; P8C_TEST_LIB=''; . ops/p8c/lib.sh
+  ( set -uo pipefail; export P8C_TEST_LIB=''; . ops/p8c/lib.sh
     sel=$(deploy_selector); rc=$?; echo "deploy_selector_rc=$rc selector=$sel" )
   echo
   echo "### the pod query recreate/switch perform AFTER the rc check"
-  ( set -uo pipefail; P8C_TEST_LIB=''; . ops/p8c/lib.sh
+  ( set -uo pipefail; export P8C_TEST_LIB=''; . ops/p8c/lib.sh
     sel=$(deploy_selector) || { echo "selector refused"; exit 1; }
     kubectl -n portal get pods -l "$sel" -o jsonpath='{range .items[*]}{.metadata.name}{"\t"}{.status.phase}{"\t"}{.status.containerStatuses[0].imageID}{"\n"}{end}' )
   echo
   echo "### DNS structural assertion: manifest in Git (expected rc=0)"
-  ( set -uo pipefail; P8C_TEST_LIB=''; . ops/p8c/lib.sh
+  ( set -uo pipefail; export P8C_TEST_LIB=''; . ops/p8c/lib.sh
     dns_egress_assert portal/manifests/networkpolicy.yaml baseline-allow-dns-egress; echo "file_assert_rc=$?" )
   echo
   echo "### DNS structural assertion on the LIVE object (expected rc=1: policy not applied yet)"
-  ( set -uo pipefail; P8C_TEST_LIB=''; . ops/p8c/lib.sh
+  ( set -uo pipefail; export P8C_TEST_LIB=''; . ops/p8c/lib.sh
     dns_live_assert baseline-allow-dns-egress; echo "live_assert_rc=$?" )
   echo
   echo "### negative control on a real-world-shaped wrong document (5353/UDP + 5353/TCP)"
-  ( set -uo pipefail; P8C_TEST_LIB=''; . ops/p8c/lib.sh
+  ( set -uo pipefail; export P8C_TEST_LIB=''; . ops/p8c/lib.sh
     bad='apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
